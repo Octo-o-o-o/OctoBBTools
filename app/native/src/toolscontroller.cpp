@@ -1,0 +1,1026 @@
+#include "toolscontroller.h"
+
+#include <bb/cascades/Application>
+#include <bb/cascades/ScreenIdleMode>
+#include <bb/cascades/Window>
+#include <bb/data/JsonDataAccess>
+#include <bb/system/InvokeRequest>
+#include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QRegExp>
+#include <QTextStream>
+#include <QUuid>
+#include <QVariantMap>
+
+static const char *kSharedDir = "/accounts/1000/shared/misc/octobbtools";
+static const int kMaxStdout = 512 * 1024;
+static const int kMaxStderr = 4 * 1024;
+static const char *kEmailPresets[] = {
+    "auto", "qq", "163", "126", "yeah", "sina", "aliyun", "custom"
+};
+
+static QString zh(const char *utf8)
+{
+    return QString::fromUtf8(utf8);
+}
+
+static void trace(const QString &text)
+{
+    QDir().mkpath(QString::fromLatin1(kSharedDir));
+    QFile log(QString::fromLatin1(kSharedDir) + "/debug-ui.txt");
+    if (!log.open(QIODevice::WriteOnly | QIODevice::Append)) return;
+    QTextStream out(&log);
+    out.setCodec("UTF-8");
+    out << text << "\n";
+}
+
+static void setScreenAwake(bool awake)
+{
+    bb::cascades::Application *app = bb::cascades::Application::instance();
+    if (app && app->mainWindow()) {
+        app->mainWindow()->setScreenIdleMode(
+            awake ? bb::cascades::ScreenIdleMode::KeepAwake
+                  : bb::cascades::ScreenIdleMode::Normal);
+    }
+}
+
+static QStringList collectRootBinaries(const QString &preferred)
+{
+    QStringList list;
+    const char *candidates[] = {
+        "/base/bin/u_root",
+        "/bin/u_root",
+        "/bin/__root",
+        "/base/bin/__root",
+        0
+    };
+    if (!preferred.isEmpty() && QFileInfo(preferred).isExecutable()) {
+        list << preferred;
+    }
+    for (int i = 0; candidates[i]; ++i) {
+        const QString p = QString::fromLatin1(candidates[i]);
+        if (!list.contains(p) && QFileInfo(p).isExecutable()) {
+            list << p;
+        }
+    }
+    return list;
+}
+
+ToolsController::ToolsController(QObject *parent)
+    : QObject(parent),
+      m_items(new ToolListModel(this)),
+      m_process(this),
+      m_rootCandidateIdx(0),
+      m_agentSynced(false),
+      m_retriedMissingAgent(false),
+      m_timedOut(false),
+      m_jobRunning(false),
+      m_activeTimeoutMs(30000),
+      m_activeMutating(false),
+      m_activeSilent(false),
+      m_hasPendingJob(false),
+      m_pendingTimeoutMs(30000),
+      m_pendingMutating(false),
+      m_emailLoaded(false),
+      m_allReady(false),
+      m_busy(false),
+      m_refreshing(false),
+      m_initialized(false)
+{
+    m_statusText = zh("正在准备工具箱…");
+    m_readySummary = zh("检测中");
+    m_emailStatusText = zh("正在读取系统 Hub 邮箱…");
+    m_emailAccountsText = "";
+
+    connect(&m_process, SIGNAL(started()), this, SLOT(onProcessStarted()));
+    connect(&m_process, SIGNAL(readyReadStandardOutput()), this, SLOT(onProcessStdout()));
+    connect(&m_process, SIGNAL(readyReadStandardError()), this, SLOT(onProcessStderr()));
+    connect(&m_process, SIGNAL(finished(int,QProcess::ExitStatus)),
+            this, SLOT(onProcessFinished(int,QProcess::ExitStatus)));
+    connect(&m_process, SIGNAL(error(QProcess::ProcessError)),
+            this, SLOT(onProcessError(QProcess::ProcessError)));
+
+    m_deadline.setSingleShot(true);
+    connect(&m_deadline, SIGNAL(timeout()), this, SLOT(onProcessTimeout()));
+}
+
+QString ToolsController::assetPath(const QString &name) const
+{
+    const QStringList roots = QStringList()
+        << QCoreApplication::applicationDirPath() + "/../assets/" + name
+        << QCoreApplication::applicationDirPath() + "/assets/" + name
+        << QDir::currentPath() + "/assets/" + name
+        << "app/native/assets/" + name;
+    for (int i = 0; i < roots.size(); ++i) {
+        if (QFile::exists(roots.at(i))) return QFileInfo(roots.at(i)).absoluteFilePath();
+    }
+    return roots.at(0);
+}
+
+QByteArray ToolsController::readAsset(const QString &name, QString *error) const
+{
+    QFile file(assetPath(name));
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (error) *error = zh("找不到内置文件 ") + name;
+        return QByteArray();
+    }
+    const QByteArray data = file.readAll();
+    if (data.isEmpty() || data.size() > 200000) {
+        if (error) *error = name + zh(" 无法读取");
+        return QByteArray();
+    }
+    return data;
+}
+
+bool ToolsController::ensureAssetsLoaded(QString *error)
+{
+    if (!m_cachedAgent.isEmpty() && !m_cachedCatalog.isEmpty()) {
+        return true;
+    }
+    m_cachedAgent = readAsset("agent.py", error);
+    if (m_cachedAgent.isEmpty()) return false;
+    m_cachedCatalog = readAsset("catalog.json", error);
+    if (m_cachedCatalog.isEmpty()) return false;
+    QCryptographicHash hasher(QCryptographicHash::Sha1);
+    hasher.addData(m_cachedAgent);
+    hasher.addData("\n--\n");
+    hasher.addData(m_cachedCatalog);
+    m_agentStamp = hasher.result().toHex().left(16);
+    return true;
+}
+
+QByteArray ToolsController::randomBoundary(const QByteArray &avoid1, const QByteArray &avoid2) const
+{
+    QByteArray token;
+    do {
+        QString raw = QUuid::createUuid().toString();
+        raw.remove('{').remove('}').remove('-');
+        token = ("OCTO_EOF_" + raw.left(16)).toLatin1();
+    } while (avoid1.contains(token) || avoid2.contains(token));
+    return token;
+}
+
+void ToolsController::show(const QString &status, const QString &notice)
+{
+    m_statusText = status;
+    m_notice = notice;
+    emit changed();
+}
+
+void ToolsController::initialize()
+{
+    if (m_initialized) return;
+    m_initialized = true;
+    if (!loadStatusCache()) {
+        loadInitialRows();
+    }
+    m_activeSilent = true;
+    submitJob("inspect", QString(), 40000, false, false);
+}
+
+bool ToolsController::loadStatusCache()
+{
+    const QString path = QString::fromLatin1(kSharedDir) + "/cache.json";
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return false;
+    const QByteArray raw = file.readAll();
+    file.close();
+    if (raw.isEmpty() || raw.size() > 131072) return false;
+    bb::data::JsonDataAccess json;
+    const QVariantMap map = json.loadFromBuffer(raw).toMap();
+    if (json.hasError() || !map.value("ok").toBool()) return false;
+    if (map.value("items").toList().size() != 7) return false;
+    applyItemsResult(map, raw, true);
+    return true;
+}
+
+void ToolsController::saveStatusCache(const QByteArray &jsonLine)
+{
+    const QString dir = QString::fromLatin1(kSharedDir);
+    QDir().mkpath(dir);
+    const QString tmp = dir + "/cache.json.tmp";
+    const QString dst = dir + "/cache.json";
+    QFile file(tmp);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return;
+    file.write(jsonLine);
+    file.close();
+    QFile::remove(dst);
+    QFile::rename(tmp, dst);
+}
+
+void ToolsController::loadInitialRows()
+{
+    QString err;
+    const QByteArray raw = readAsset("catalog.json", &err);
+    if (raw.isEmpty()) return;
+    bb::data::JsonDataAccess json;
+    const QVariantMap catalog = json.loadFromBuffer(raw).toMap();
+    const QVariantList items = catalog.value("items").toList();
+    if (items.isEmpty()) return;
+
+    QVariantList rows;
+    bool seenSystem = false;
+    bool seenApp = false;
+    for (int i = 0; i < items.size(); ++i) {
+        const QVariantMap src = items.at(i).toMap();
+        const QString section = src.value("section").toString();
+        if (section == "system" && !seenSystem) {
+            QVariantMap h;
+            h.insert("row_type", "header");
+            h.insert("section_title", zh("内置功能 · 装好即用"));
+            h.insert("section_sub", zh("不占桌面图标"));
+            rows.append(h);
+            seenSystem = true;
+        } else if (section == "app" && !seenApp) {
+            QVariantMap h;
+            h.insert("row_type", "header");
+            h.insert("section_title", zh("扩展应用 · 按需安装"));
+            h.insert("section_sub", zh("独立桌面图标"));
+            rows.append(h);
+            seenApp = true;
+        }
+        QVariantMap row = src;
+        row.insert("row_type", "item");
+        row.insert("state", "checking");
+        row.insert("status_badge", zh("检测中"));
+        row.insert("display_detail", zh("正在核对当前手机状态…"));
+        row.insert("action_label", zh("稍候"));
+        row.insert("is_ready", false);
+        row.insert("is_primary_cta", false);
+        rows.append(row);
+    }
+    updateRowsInPlace(rows);
+    m_statusText = zh("正在核对本机功能状态…");
+    m_readySummary = zh("检测中");
+    emit changed();
+}
+
+void ToolsController::refresh()
+{
+    m_activeSilent = false;
+    submitJob("inspect", QString(), 40000, false, false);
+}
+
+void ToolsController::installAll()
+{
+    if (m_busy) return;
+    m_activeSilent = false;
+    submitJob("install-all", QString(), 900000, true, false);
+}
+
+void ToolsController::openVoice()
+{
+    emit openVoicePage();
+}
+
+void ToolsController::openEmail()
+{
+    emit openEmailPage();
+}
+
+void ToolsController::installVoice()
+{
+    if (m_busy) return;
+    m_activeSilent = false;
+    submitJob("reinstall", "voice", 120000, true, false);
+}
+
+void ToolsController::activate(const QVariantList &indexPath)
+{
+    if (indexPath.isEmpty()) return;
+    const QVariantMap item = m_items->data(indexPath).toMap();
+    if (item.value("row_type").toString() != "item") return;
+
+    const QString id = item.value("id").toString();
+    const QString title = item.value("title").toString();
+    const QString state = item.value("state").toString();
+    if (id.isEmpty() || state == "checking") return;
+
+    if (id == "email") {
+        emit openEmailPage();
+        return;
+    }
+    if (id == "voice" && (state == "installed" || state == "newer_on_phone")) {
+        emit openVoicePage();
+        return;
+    }
+
+    if (state == "installed" || state == "newer_on_phone") {
+        const QString target = item.value("invoke").toString();
+        if (!target.isEmpty()) {
+            bb::system::InvokeRequest request;
+            request.setTarget(target);
+            request.setAction("bb.action.OPEN");
+            m_invoke.invoke(request);
+            trace("invoke-sent " + target);
+            emit toastMessage(zh("正在打开 ") + title);
+            return;
+        }
+        m_activeSilent = false;
+        emit toastMessage(zh("正在打开 ") + title);
+        submitJob("open", id, 20000, false, false);
+        return;
+    }
+
+    if (id == "browser" && state == "absent" && !item.value("external_ready").toBool()) {
+        emit browserGuideNeeded();
+        return;
+    }
+
+    if (m_busy) return;
+    m_activeSilent = false;
+    submitJob("install", id, 240000, true, false);
+}
+
+void ToolsController::reinstallItem(const QVariantList &indexPath)
+{
+    if (m_busy || indexPath.isEmpty()) return;
+    const QVariantMap item = m_items->data(indexPath).toMap();
+    if (item.value("row_type").toString() != "item") return;
+    const QString id = item.value("id").toString();
+    if (id.isEmpty() || id == "email") return;
+    if (id == "browser" && !item.value("external_ready").toBool()) {
+        emit browserGuideNeeded();
+        return;
+    }
+    m_activeSilent = false;
+    submitJob("reinstall", id, 240000, true, false);
+}
+
+void ToolsController::submitJob(const QString &action, const QString &itemId, int timeoutMs,
+                                bool mutating, bool forceSyncAssets,
+                                const QByteArray &emailPayload)
+{
+    if (action != "inspect" && action != "install" && action != "reinstall"
+            && action != "install-all" && action != "open"
+            && action != "email-status" && action != "email-add") {
+        return;
+    }
+    if ((action == "install" || action == "reinstall" || action == "open")
+            && itemId.contains(QRegExp("[^a-z-]"))) {
+        return;
+    }
+
+    if (m_jobRunning) {
+        if (!m_activeMutating && action != "inspect") {
+            m_hasPendingJob = true;
+            m_pendingAction = action;
+            m_pendingItemId = itemId;
+            m_pendingTimeoutMs = timeoutMs;
+            m_pendingMutating = mutating;
+            m_pendingEmailPayload = emailPayload;
+        }
+        return;
+    }
+
+    m_rootCandidates = collectRootBinaries(m_workingRootBin);
+    m_rootCandidateIdx = 0;
+    if (m_rootCandidates.isEmpty()) {
+        const QString msg = zh("请先确认已刷入 AutoRoot V4，并在开机后等待系统弹出“Root 成功”提示，再点底部“刷新状态”。");
+        if (action == "email-status" || action == "email-add") {
+            m_emailStatusText = zh("本机 Root 尚未就绪");
+            m_emailNotice = msg;
+            emit emailChanged();
+        } else {
+            show(zh("本机 Root 权限尚未就绪"), msg);
+        }
+        return;
+    }
+    const QString rootBin = m_rootCandidates.at(0);
+
+    QString assetErr;
+    if (!ensureAssetsLoaded(&assetErr)) {
+        if (action == "email-status" || action == "email-add") {
+            m_emailNotice = assetErr;
+            emit emailChanged();
+        } else {
+            show(zh("无法读取内置组件"), assetErr);
+        }
+        return;
+    }
+
+    const bool writeFull = forceSyncAssets || !m_agentSynced;
+    QByteArray command;
+    command = "unset PYTHONOPTIMIZE PYTHONINSPECT PYTHONSTARTUP PYTHONUSERBASE PYTHONPATH PYTHONHOME LD_PRELOAD ENV BASH_ENV\n"
+              "export PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin:/base/usr/bin\n"
+              "export LD_LIBRARY_PATH=/base/usr/lib:/base/lib:/base/lib/dll:/radio/lib:/radio/lib/dll:/radio/usr/lib:/proc/boot\n"
+              "export PYTHONHOME=/usr PYTHONDONTWRITEBYTECODE=1\n"
+              "export PYTHONPATH=/usr/lib/python32.zip:/usr/lib/python3.2/lib-dynload\n"
+              "umask 077\n";
+    if (writeFull) {
+        const QByteArray bnd = randomBoundary(m_cachedAgent, m_cachedCatalog);
+        command.append(
+            "[ -d /var/octobbtools ] || mkdir -m 700 /var/octobbtools\n"
+            "[ -d /var/octobbtools ] || exit 73\n"
+            "STAMP=\"");
+        command.append(m_agentStamp);
+        command.append("\"\n"
+            "CUR=$(cat /var/octobbtools/agent.stamp 2>/dev/null)\n"
+            "if [ \"$CUR\" != \"$STAMP\" ] || [ ! -f /var/octobbtools/agent.py ] || [ ! -f /var/octobbtools/catalog.json ]; then\n"
+            "cat > /var/octobbtools/agent.py << '");
+        command.append(bnd);
+        command.append("'\n");
+        command.append(m_cachedAgent);
+        if (!command.endsWith('\n')) command.append('\n');
+        command.append(bnd);
+        command.append("\ncat > /var/octobbtools/catalog.json << '");
+        command.append(bnd);
+        command.append("'\n");
+        command.append(m_cachedCatalog);
+        if (!command.endsWith('\n')) command.append('\n');
+        command.append(bnd);
+        command.append("\n/proc/boot/pathtrust !/var/octobbtools/agent.py || exit 75\n"
+                       "echo \"$STAMP\" > /var/octobbtools/agent.stamp\nfi\n");
+    } else {
+        command.append("[ -f /var/octobbtools/agent.py ] && [ -f /var/octobbtools/catalog.json ] || { echo OCTO_AGENT_MISSING; exit 74; }\n");
+    }
+
+    if (action == "email-add" && !emailPayload.isEmpty()) {
+        // Keep credentials strictly inside root-only 0700 /var/octobbtools (never shared storage)
+        const QByteArray ebnd = randomBoundary(emailPayload, QByteArray());
+        command.append("[ -d /var/octobbtools ] || mkdir -m 700 /var/octobbtools\n"
+                       "cat > /var/octobbtools/email.req << '");
+        command.append(ebnd);
+        command.append("'\n");
+        command.append(emailPayload);
+        if (!command.endsWith('\n')) command.append('\n');
+        command.append(ebnd);
+        command.append("\n");
+    }
+
+    command.append("/usr/bin/python3.2 -B /var/octobbtools/agent.py ");
+    command.append(action.toAscii());
+    if (!itemId.isEmpty()) {
+        command.append(' ');
+        command.append(itemId.toAscii());
+    }
+    command.append("\nexit $?\n");
+
+    m_command = command;
+    m_stdout.clear();
+    m_stderr.clear();
+    m_timedOut = false;
+    m_jobRunning = true;
+    m_activeAction = action;
+    m_activeItemId = itemId;
+    m_activeTimeoutMs = timeoutMs;
+    m_activeMutating = mutating;
+    m_activeEmailPayload = emailPayload;
+    m_busy = mutating;
+    m_refreshing = !mutating;
+
+    if (mutating) {
+        setScreenAwake(true);
+    }
+
+    QStringList env;
+    env << "PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin:/base/usr/bin"
+        << "LD_LIBRARY_PATH=/base/usr/lib:/base/lib:/base/lib/dll:/radio/lib:/radio/lib/dll:/radio/usr/lib:/proc/boot"
+        << "LANG=C" << "TERM=dumb";
+    m_process.setEnvironment(env);
+    m_process.setProcessChannelMode(QProcess::SeparateChannels);
+    m_deadline.start(timeoutMs);
+    m_process.start(rootBin, QStringList(), QIODevice::ReadWrite);
+    trace("queued " + action + (itemId.isEmpty() ? "" : (" " + itemId)));
+
+    if (action == "email-status") {
+        if (!m_emailLoaded) {
+            m_emailStatusText = zh("正在读取系统 Hub 邮箱…");
+        }
+        m_emailNotice = "";
+        emit changed();
+        emit emailChanged();
+    } else if (action == "email-add") {
+        m_emailNotice = zh("正在写入系统邮箱，请稍候…");
+        emit changed();
+        emit emailChanged();
+    } else if (action == "inspect") {
+        if (!m_activeSilent) {
+            show(zh("正在刷新手机状态…"), "");
+        } else {
+            emit changed();
+        }
+    } else if (action == "open") {
+        emit changed();
+    } else if (action == "install-all") {
+        show(zh("正在一键安装全部可用项，请稍候…"), "");
+    } else {
+        show(zh("正在执行本机安装与校验，请稍候…"), "");
+    }
+}
+
+void ToolsController::onProcessStarted()
+{
+    m_process.write(m_command);
+    m_process.closeWriteChannel();
+}
+
+void ToolsController::onProcessStdout()
+{
+    const QByteArray chunk = m_process.readAllStandardOutput();
+    if (m_stdout.size() + chunk.size() <= kMaxStdout) {
+        m_stdout.append(chunk);
+    }
+}
+
+void ToolsController::onProcessStderr()
+{
+    const QByteArray chunk = m_process.readAllStandardError();
+    if (m_stderr.size() < kMaxStderr) {
+        m_stderr.append(chunk.left(kMaxStderr - m_stderr.size()));
+    }
+}
+
+void ToolsController::onProcessTimeout()
+{
+    if (!m_jobRunning) return;
+    m_timedOut = true;
+    m_process.kill();
+}
+
+void ToolsController::onProcessError(QProcess::ProcessError error)
+{
+    if (!m_jobRunning || error != QProcess::FailedToStart) return;
+    if (m_rootCandidateIdx + 1 < m_rootCandidates.size()) {
+        m_rootCandidateIdx++;
+        const QString nextBin = m_rootCandidates.at(m_rootCandidateIdx);
+        trace("root-fallback " + nextBin);
+        m_stdout.clear();
+        m_stderr.clear();
+        m_deadline.start(m_activeTimeoutMs);
+        m_process.start(nextBin, QStringList(), QIODevice::ReadWrite);
+        return;
+    }
+    m_deadline.stop();
+    m_command.clear();
+    m_activeEmailPayload.clear();
+    trace("root-start-failed " + m_activeAction + " " + m_process.errorString());
+    finishJob(false, QByteArray(),
+              zh("无法调用本机 Root，请确认已刷入 AutoRoot V4 并等到开机 Root 成功提示后再试"));
+}
+
+void ToolsController::onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus)
+{
+    Q_UNUSED(exitCode);
+    Q_UNUSED(exitStatus);
+    if (!m_jobRunning) return;
+    m_deadline.stop();
+    onProcessStdout();
+    onProcessStderr();
+
+    if (m_timedOut) {
+        m_command.clear();
+        m_activeEmailPayload.clear();
+        trace("root-timeout " + m_activeAction);
+        finishJob(false, QByteArray(), zh("本机执行超时，请稍后重试"));
+        return;
+    }
+
+    if (m_stdout.contains("OCTO_AGENT_MISSING") && !m_retriedMissingAgent) {
+        m_retriedMissingAgent = true;
+        m_agentSynced = false;
+        m_command.clear();
+        const QString action = m_activeAction;
+        const QString itemId = m_activeItemId;
+        const int timeoutMs = m_activeTimeoutMs;
+        const bool mutating = m_activeMutating;
+        const QByteArray emailPayload = m_activeEmailPayload;
+        m_jobRunning = false;
+        submitJob(action, itemId, timeoutMs, mutating, true, emailPayload);
+        return;
+    }
+
+    m_retriedMissingAgent = false;
+
+    const int marker = m_stdout.lastIndexOf("OCTO_JSON ");
+    if (marker < 0) {
+        if (m_rootCandidateIdx + 1 < m_rootCandidates.size()) {
+            m_rootCandidateIdx++;
+            const QString nextBin = m_rootCandidates.at(m_rootCandidateIdx);
+            trace("root-retry-next " + nextBin);
+            m_stdout.clear();
+            m_stderr.clear();
+            m_deadline.start(m_activeTimeoutMs);
+            m_process.start(nextBin, QStringList(), QIODevice::ReadWrite);
+            return;
+        }
+        m_command.clear();
+        m_activeEmailPayload.clear();
+        trace("root-no-json " + m_activeAction + " stderr=" + QString::fromUtf8(m_stderr.left(120)).trimmed());
+        QString detail = QString::fromUtf8(m_stdout.left(180)).trimmed();
+        if (detail.isEmpty()) {
+            detail = zh("本机 Root 执行未返回结果，请确认开机 Root 成功提示已出现后再试");
+        }
+        finishJob(false, QByteArray(), detail);
+        return;
+    }
+
+    m_command.clear();
+    m_activeEmailPayload.clear();
+    if (m_rootCandidateIdx >= 0 && m_rootCandidateIdx < m_rootCandidates.size()) {
+        m_workingRootBin = m_rootCandidates.at(m_rootCandidateIdx);
+    }
+    m_agentSynced = true;
+    const QByteArray rest = m_stdout.mid(marker + 10);
+    const int eol = rest.indexOf('\n');
+    const QByteArray jsonLine = (eol >= 0 ? rest.left(eol) : rest).trimmed();
+    finishJob(true, jsonLine, QString());
+}
+
+void ToolsController::finishJob(bool ok, const QByteArray &jsonLine, const QString &errorText)
+{
+    const QString action = m_activeAction;
+    const QString itemId = m_activeItemId;
+    const bool wasMutating = m_activeMutating;
+    m_jobRunning = false;
+    m_busy = false;
+    m_refreshing = false;
+    if (wasMutating) {
+        setScreenAwake(false);
+    }
+
+    if (action == "email-status") {
+        applyEmailStatusResult(ok, jsonLine, errorText);
+        dispatchPendingJob();
+        return;
+    }
+    if (action == "email-add") {
+        applyEmailAddResult(ok, jsonLine, errorText);
+        dispatchPendingJob();
+        return;
+    }
+    if (action == "open") {
+        if (!ok) {
+            show(m_statusText, errorText.isEmpty() ? zh("无法打开该应用，请从主屏幕启动") : errorText);
+        } else {
+            bb::data::JsonDataAccess parser;
+            const QVariantMap map = parser.loadFromBuffer(jsonLine).toMap();
+            if (!map.value("ok").toBool()) {
+                show(m_statusText, zh("无法拉起该应用，请从主屏幕打开"));
+            } else {
+                emit changed();
+            }
+        }
+        dispatchPendingJob();
+        return;
+    }
+
+    if (!ok) {
+        show(zh("操作未完成"), errorText);
+        dispatchPendingJob();
+        return;
+    }
+
+    bb::data::JsonDataAccess parser;
+    const QVariantMap map = parser.loadFromBuffer(jsonLine).toMap();
+    if (parser.hasError() || map.isEmpty()) {
+        show(zh("工具箱未返回有效结果"), QString::fromUtf8(jsonLine.left(180)));
+        dispatchPendingJob();
+        return;
+    }
+
+    applyItemsResult(map, jsonLine, false);
+    if (map.value("ok").toBool()) {
+        saveStatusCache(jsonLine);
+    }
+    if ((action == "install" || action == "reinstall") && itemId == "voice") {
+        emit voiceServiceUpdated();
+    }
+    dispatchPendingJob();
+}
+
+void ToolsController::dispatchPendingJob()
+{
+    if (!m_hasPendingJob || m_jobRunning) return;
+    const QString action = m_pendingAction;
+    const QString itemId = m_pendingItemId;
+    const int timeoutMs = m_pendingTimeoutMs;
+    const bool mutating = m_pendingMutating;
+    const QByteArray emailPayload = m_pendingEmailPayload;
+    m_hasPendingJob = false;
+    m_pendingAction.clear();
+    m_pendingItemId.clear();
+    m_pendingEmailPayload.clear();
+    submitJob(action, itemId, timeoutMs, mutating, false, emailPayload);
+}
+
+void ToolsController::updateRowsInPlace(const QVariantList &newRows)
+{
+    if (m_items->size() == newRows.size()) {
+        for (int i = 0; i < newRows.size(); ++i) {
+            if (m_items->value(i) != newRows.at(i)) {
+                m_items->replace(i, newRows.at(i));
+            }
+        }
+        return;
+    }
+    m_items->clear();
+    for (int i = 0; i < newRows.size(); ++i) {
+        m_items->append(newRows.at(i));
+    }
+}
+
+void ToolsController::applyItemsResult(const QVariantMap &map, const QByteArray &rawLine, bool fromCache)
+{
+    Q_UNUSED(rawLine);
+    const QVariantList items = map.value("items").toList();
+    QVariantList newRows;
+    int readyCount = 0;
+    bool seenSystem = false;
+    bool seenApp = false;
+
+    for (int i = 0; i < items.size(); ++i) {
+        QVariantMap row = items.at(i).toMap();
+        const QString section = row.value("section").toString();
+        const QString state = row.value("state").toString();
+        const bool isReady = (state == "installed" || state == "newer_on_phone" || state == "ready");
+        if (isReady) readyCount++;
+
+        if (section == "system" && !seenSystem) {
+            QVariantMap h;
+            h.insert("row_type", "header");
+            h.insert("section_title", zh("内置功能 · 装好即用"));
+            h.insert("section_sub", zh("不占桌面图标"));
+            newRows.append(h);
+            seenSystem = true;
+        } else if (section == "app" && !seenApp) {
+            QVariantMap h;
+            h.insert("row_type", "header");
+            h.insert("section_title", zh("扩展应用 · 按需安装"));
+            h.insert("section_sub", zh("独立桌面图标"));
+            newRows.append(h);
+            seenApp = true;
+        }
+
+        QString badge;
+        if (state == "ready") {
+            badge = zh("可用");
+        } else if (state == "installed" || state == "newer_on_phone") {
+            badge = (section == "system") ? zh("已启用") : zh("已安装");
+        } else if (state == "upgrade") {
+            badge = zh("可更新");
+        } else {
+            badge = (section == "system") ? zh("未启用") : zh("未安装");
+        }
+
+        row.insert("row_type", "item");
+        row.insert("status_badge", badge);
+        row.insert("is_ready", isReady);
+        row.insert("is_primary_cta", !isReady);
+        row.insert("display_detail", row.value("detail").toString());
+        newRows.append(row);
+    }
+
+    updateRowsInPlace(newRows);
+
+    if (map.contains("email_accounts") && map.value("email_accounts").type() == QVariant::List) {
+        formatEmailAccounts(map.value("email_accounts").toList());
+        m_emailLoaded = true;
+        emit emailChanged();
+    }
+
+    m_allReady = (items.size() > 0 && readyCount == items.size());
+    m_readySummary = QString("%1/%2 ").arg(readyCount).arg(items.size()) + zh("就绪");
+
+    if (fromCache) {
+        m_statusText = m_allReady
+            ? zh("全部功能已就绪，点击任意项即可使用")
+            : zh("常用的内置即用，大的按需安装");
+        m_notice = "";
+        emit changed();
+        return;
+    }
+
+    const QString error = map.value("error").toString();
+    if (map.value("ok").toBool()) {
+        if (m_activeAction == "inspect") {
+            show(m_allReady
+                 ? zh("全部功能已就绪，点击任意项打开或设置")
+                 : zh("还有 ") + QString::number(items.size() - readyCount) + zh(" 项待启用或安装，点击对应卡片即可处理"),
+                 "");
+            consumeOpenRequest();
+            consumePageRequest();
+        } else {
+            show(m_allReady
+                 ? zh("安装完成，全部功能已就绪")
+                 : zh("安装已完成，状态已更新"),
+                 "");
+            emit toastMessage(zh("已完成安装并更新状态"));
+        }
+    } else if (error == "package_not_staged") {
+        show(zh("未找到简览浏览器安装包"), zh("请将 bb10-browser.bar 放入手机 downloads 目录后再试"));
+    } else if (error == "package_hash_mismatch") {
+        show(zh("安装包校验不一致"), zh("请重新下载与当前版本匹配的 bb10-browser.bar"));
+    } else if (error == "root_required") {
+        show(zh("Root 权限尚未就绪"), zh("请等开机 Root 成功提示后再试"));
+    } else if (error == "open_unavailable" || error == "not_installed") {
+        show(m_statusText, zh("请从主屏幕打开该应用"));
+    } else {
+        show(zh("操作未能完成"), error);
+    }
+}
+
+void ToolsController::formatEmailAccounts(const QVariantList &accounts)
+{
+    if (accounts.isEmpty()) {
+        m_emailStatusText = zh("还没有添加系统邮箱");
+        m_emailAccountsText = "";
+        return;
+    }
+    m_emailStatusText = zh("已添加 ") + QString::number(accounts.size()) + zh(" 个系统 Hub 邮箱");
+    QStringList lines;
+    for (int i = 0; i < accounts.size(); ++i) {
+        const QVariantMap acc = accounts.at(i).toMap();
+        const QString name = acc.value("name").toString();
+        const QString email = acc.value("email_address").toString();
+        const QString server = acc.value("server").toString();
+        QString entry = QString("%1. ").arg(i + 1) + (name.isEmpty() ? email : (name + " · " + email));
+        if (!server.isEmpty()) {
+            entry += " (" + server + ")";
+        }
+        lines << entry;
+    }
+    m_emailAccountsText = lines.join("\n");
+}
+
+void ToolsController::updateEmailRowSummary(int accountCount)
+{
+    const int count = m_items->size();
+    for (int i = 0; i < count; ++i) {
+        QVariantMap row = m_items->value(i).toMap();
+        if (row.value("id").toString() != "email") continue;
+        if (accountCount > 0) {
+            row.insert("display_detail",
+                       zh("已添加 ") + QString::number(accountCount) + zh(" 个 Hub 邮箱，点此查看或添加"));
+            row.insert("action_label", zh("管理"));
+        } else {
+            row.insert("display_detail", zh("一键把 QQ / 163 等邮箱添加到系统 Hub"));
+            row.insert("action_label", zh("添加"));
+        }
+        m_items->replace(i, row);
+        break;
+    }
+}
+
+void ToolsController::refreshEmail()
+{
+    submitJob("email-status", QString(), 45000, false, false);
+}
+
+void ToolsController::applyEmailStatusResult(bool ok, const QByteArray &line, const QString &err)
+{
+    if (!ok) {
+        m_emailStatusText = zh("暂时无法读取系统邮箱");
+        m_emailNotice = err;
+        emit changed();
+        emit emailChanged();
+        return;
+    }
+    bb::data::JsonDataAccess json;
+    const QVariantMap map = json.loadFromBuffer(line).toMap();
+    if (json.hasError() || !map.value("ok").toBool()) {
+        m_emailStatusText = zh("暂时无法读取系统邮箱");
+        m_emailNotice = map.value("error").toString();
+        emit changed();
+        emit emailChanged();
+        return;
+    }
+    const QVariantList accounts = map.value("accounts").toList();
+    formatEmailAccounts(accounts);
+    m_emailLoaded = true;
+    m_emailNotice = "";
+    updateEmailRowSummary(accounts.size());
+    emit changed();
+    emit emailChanged();
+}
+
+void ToolsController::addEmail(int presetIndex, int protocolIndex,
+                               const QString &email, const QString &password,
+                               const QString &yourName,
+                               const QString &incomingServer,
+                               const QString &smtpServer)
+{
+    if (m_busy) return;
+    const QString trimmedEmail = email.trimmed();
+    const QString trimmedPass = password.trimmed();
+    if (trimmedEmail.isEmpty() || !trimmedEmail.contains("@")) {
+        m_emailNotice = zh("请先填写正确的邮箱地址，例如 you@qq.com");
+        emit emailChanged();
+        return;
+    }
+    if (trimmedPass.isEmpty()) {
+        m_emailNotice = zh("请填写网页邮箱生成的授权码或密码");
+        emit emailChanged();
+        return;
+    }
+    int pIdx = presetIndex;
+    if (pIdx < 0 || pIdx > 7) pIdx = 0;
+    const QString preset = QString::fromLatin1(kEmailPresets[pIdx]);
+    const QString protocol = (protocolIndex == 1) ? QString("pop") : QString("imap");
+
+    QVariantMap req;
+    req.insert("preset", preset);
+    req.insert("protocol", protocol);
+    req.insert("email", trimmedEmail);
+    req.insert("password", trimmedPass);
+    req.insert("your_name", yourName.trimmed());
+    req.insert("incoming_server", incomingServer.trimmed());
+    req.insert("smtp_server", smtpServer.trimmed());
+
+    QByteArray payload;
+    bb::data::JsonDataAccess writer;
+    writer.saveToBuffer(req, &payload);
+    if (writer.hasError() || payload.isEmpty()) {
+        m_emailNotice = zh("无法生成邮箱配置，请重试");
+        emit emailChanged();
+        return;
+    }
+
+    submitJob("email-add", QString(), 90000, true, false, payload);
+}
+
+void ToolsController::applyEmailAddResult(bool ok, const QByteArray &line, const QString &err)
+{
+    if (!ok) {
+        m_emailNotice = err;
+        emit changed();
+        emit emailChanged();
+        return;
+    }
+    bb::data::JsonDataAccess parser;
+    const QVariantMap map = parser.loadFromBuffer(line).toMap();
+    if (parser.hasError() || map.isEmpty()) {
+        m_emailNotice = zh("系统邮箱服务未返回有效结果，请重试");
+        emit changed();
+        emit emailChanged();
+        return;
+    }
+    if (map.contains("accounts")) {
+        const QVariantList accounts = map.value("accounts").toList();
+        formatEmailAccounts(accounts);
+        m_emailLoaded = true;
+        updateEmailRowSummary(accounts.size());
+    }
+    if (map.value("ok").toBool()) {
+        m_emailNotice = map.value("message").toString();
+        emit emailAdded();
+        emit toastMessage(zh("邮箱已添加到系统 Hub"));
+    } else {
+        m_emailNotice = map.value("error").toString();
+    }
+    emit changed();
+    emit emailChanged();
+}
+
+void ToolsController::consumeOpenRequest()
+{
+    const QString path = QString::fromLatin1(kSharedDir) + "/open-request";
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return;
+    const QString id = QString::fromUtf8(file.readAll()).trimmed();
+    file.close();
+    if (id.isEmpty() || id.contains(QRegExp("[^a-z-]"))) {
+        QFile::remove(path);
+        return;
+    }
+    const int count = m_items->size();
+    for (int i = 0; i < count; ++i) {
+        const QVariantMap item = m_items->value(i).toMap();
+        if (item.value("id").toString() != id) continue;
+        QFile::remove(path);
+        const QString state = item.value("state").toString();
+        const QString target = item.value("invoke").toString();
+        if ((state == "installed" || state == "newer_on_phone") && !target.isEmpty()) {
+            bb::system::InvokeRequest request;
+            request.setTarget(target);
+            request.setAction("bb.action.OPEN");
+            m_invoke.invoke(request);
+            trace("invoke-sent " + target);
+            emit toastMessage(zh("正在打开 ") + item.value("title").toString());
+        }
+        return;
+    }
+}
+
+void ToolsController::consumePageRequest()
+{
+    const QString path = QString::fromLatin1(kSharedDir) + "/page-request";
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return;
+    const QString page = QString::fromUtf8(file.readAll()).trimmed();
+    file.close();
+    QFile::remove(path);
+    if (page == "voice") {
+        trace("page-open voice");
+        emit openVoicePage();
+    } else if (page == "email") {
+        trace("page-open email");
+        emit openEmailPage();
+    } else if (page == "about") {
+        trace("page-open about");
+        emit openAboutPage();
+    }
+}

@@ -1,0 +1,405 @@
+"""Build the pinned OctoBBTools catalog and package payloads."""
+from __future__ import print_function
+
+import hashlib
+import io
+import os
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WEATHER = Path(r"C:\LifeSpace\bb10-weather-repair")
+MAPS = Path(r"C:\LifeSpace\bb10-map-repair")
+VOICE = Path(r"C:\LifeSpace\bb10-voice-input\phone")
+
+SOURCES = (
+    {
+        "id": "weather",
+        "title": "系统天气",
+        "section": "system",
+        "kind": "patch",
+        "bundled": True,
+        "invoke_target": "",
+        "path": None,
+    },
+    {
+        "id": "map",
+        "title": "系统地图",
+        "section": "system",
+        "kind": "patch",
+        "bundled": True,
+        "invoke_target": "",
+        "path": None,
+    },
+    {
+        "id": "voice",
+        "title": "语音输入",
+        "section": "system",
+        "kind": "patch",
+        "bundled": True,
+        "invoke_target": "",
+        "path": None,
+    },
+    {
+        "id": "email",
+        "title": "系统邮箱",
+        "section": "system",
+        "kind": "tool",
+        "bundled": True,
+        "invoke_target": "",
+        "path": None,
+    },
+    {
+        "id": "recorder",
+        "title": "通话录音",
+        "section": "app",
+        "kind": "app",
+        "bundled": True,
+        "invoke_target": "com.octolab.bb10recorder.open",
+        "path": Path(r"C:\LifeSpace\bbq10\opensource\bb10-call-recorder\assets\mobile\bb10-call-recorder.bar"),
+    },
+    {
+        "id": "volte",
+        "title": "BB10 VoLTE",
+        "section": "app",
+        "kind": "app",
+        "bundled": True,
+        "invoke_target": "com.octolab.bb10volte.open",
+        "path": Path(r"C:\LifeSpace\bbq10\opensource\q10-unicom-volte\assets\mobile\bb10-volte.bar"),
+    },
+    {
+        "id": "browser",
+        "title": "简览浏览器",
+        "section": "app",
+        "kind": "app",
+        "bundled": False,
+        "external_filename": "bb10-browser.bar",
+        "invoke_target": "com.octolab.bb10browser.open",
+        "path": Path(r"C:\LifeSpace\bb10-browser-repair\dist\bb10-browser.bar"),
+    },
+)
+
+WEATHER_FILES = (
+    "install.sh",
+    "device/weather_shim.py",
+    "device/start.sh",
+    "device/patch_lib.py",
+    "device/boot_hook.sh",
+)
+
+MAP_FILES = (
+    "install.sh",
+    "uninstall.sh",
+    "device/map_shim.py",
+    "device/patch_host.py",
+    "device/set_prefs.py",
+    "device/start.sh",
+)
+
+VOICE_SOURCE_FILES = (
+    ("phone/local_gateway.py", "local_gateway.py"),
+    ("phone/edge_client.py", "edge_client.py"),
+    ("phone/point_dragon.py", "point_dragon.py"),
+    ("phone/start_local.sh", "start_local.sh"),
+    ("phone/addon-start.sh", "addon-start.sh"),
+)
+
+VOICE_FILES = ("install.sh",) + tuple(dest for dest, _src in VOICE_SOURCE_FILES)
+
+VOICE_INSTALL_SH = """#!/bin/sh
+# Install the BlackBerry 10 on-device dictation gateway and Dragon redirect.
+# Preserves any existing /accounts/1000/sysdata/asr/config.json and deepseek.key.
+
+PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin:$PATH
+export PATH
+export PYTHONHOME=/usr
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONPATH=/usr/lib/python32.zip:/usr/lib/python3.2/lib-dynload
+
+HERE=$(CDPATH= cd "$(dirname "$0")" && pwd)
+BASE=/accounts/1000/sysdata/asr
+
+if [ ! -x /usr/bin/python3.2 ]; then
+    echo "missing /usr/bin/python3.2"
+    exit 1
+fi
+if [ ! -x /proc/boot/pathtrust ]; then
+    echo "missing /proc/boot/pathtrust"
+    exit 1
+fi
+
+mkdir -p "$BASE" /var/addons/bb10-voice-input/init
+
+cp "$HERE/phone/local_gateway.py" "$BASE/local_gateway.py"
+cp "$HERE/phone/edge_client.py" "$BASE/edge_client.py"
+cp "$HERE/phone/point_dragon.py" "$BASE/point_dragon.py"
+cp "$HERE/phone/start_local.sh" "$BASE/start_local.sh"
+cp "$HERE/phone/addon-start.sh" /var/addons/bb10-voice-input/init/start.sh
+
+chmod 644 "$BASE/local_gateway.py" "$BASE/edge_client.py" "$BASE/point_dragon.py"
+chmod 755 "$BASE/start_local.sh" /var/addons/bb10-voice-input/init/start.sh
+
+/proc/boot/pathtrust "!$BASE/local_gateway.py" || exit 1
+/proc/boot/pathtrust "!$BASE/edge_client.py" || exit 1
+/proc/boot/pathtrust "!$BASE/point_dragon.py" || exit 1
+/proc/boot/pathtrust "!$BASE/start_local.sh" || exit 1
+/proc/boot/pathtrust "!/var/addons/bb10-voice-input/init/start.sh" || exit 1
+
+# Stop old voice gateway instances cleanly before starting the updated copy
+for pattern in "[a]sr/start_local.sh" "[l]ocal_gateway.py"; do
+    pidin ar | grep "$pattern" | awk '{print $1}' | while read old_pid; do
+        [ -n "$old_pid" ] && kill -9 "$old_pid"
+    done
+done
+sleep 1
+
+# Register bounded Autoroot V4 boot hook without disturbing weather/map/octobbtools hooks
+if [ -f /var/rootdata/install.sh ]; then
+    tmp_hook="$BASE/install.sh.new"
+    awk 'BEGIN{skip=0} /^# bb10-voice-boot-start/{skip=1;next} /^# bb10-voice-boot-end/{skip=0;next} !skip{print}' \\
+        /var/rootdata/install.sh > "$tmp_hook"
+    cat >> "$tmp_hook" << 'EOF'
+
+# bb10-voice-boot-start
+/base/bin/__root << 'ENDHOOK'
+PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin
+export PATH
+export PYTHONHOME=/usr
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONPATH=/usr/lib/python32.zip:/usr/lib/python3.2/lib-dynload
+if [ -f /var/addons/bb10-voice-input/init/start.sh ]; then
+    if ! pidin ar | grep -q "[l]ocal_gateway.py"; then
+        /proc/boot/pathtrust "!/var/addons/bb10-voice-input/init/start.sh"
+        /bin/sh /var/addons/bb10-voice-input/init/start.sh >> /accounts/1000/sysdata/asr/boot.log 2>&1 &
+    fi
+fi
+exit
+ENDHOOK
+# bb10-voice-boot-end
+EOF
+    cat "$tmp_hook" > /var/rootdata/install.sh
+    rm -f "$tmp_hook"
+fi
+
+/bin/sh "$BASE/start_local.sh" </dev/null >> "$BASE/boot.log" 2>&1
+sleep 1
+
+if pidin ar | grep -q "[l]ocal_gateway.py"; then
+    echo "VOICE_INSTALLED"
+    exit 0
+fi
+echo "voice gateway did not start"
+exit 1
+"""
+
+INVOKE_PATCH = {
+    "recorder": (
+        "BB10 通话录音",
+        "com.octolab.bb10recorder.open",
+        "BB10 通话录音",
+        "native/assets/icon.png",
+        "actions=bb.action.OPEN;types=*;uris=bb10recorder://;",
+    ),
+    "volte": (
+        "BB10 VoLTE",
+        "com.octolab.bb10volte.open",
+        "BB10 VoLTE",
+        "native/assets/icon.png",
+        "actions=bb.action.OPEN;types=*;uris=bb10volte://;",
+    ),
+    "browser": (
+        "BB-Chromium",
+        "com.octolab.bb10browser.open",
+        "BB-Chromium",
+        "{114x114}native/assets/icon.png",
+        "actions=bb.action.OPEN,bb.action.VIEW;types=*;uris=http://,https://;",
+    ),
+}
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def read_bytes(path):
+    data = Path(path).read_bytes()
+    if not data:
+        raise ValueError("empty file: %s" % path)
+    return data
+
+
+def manifest_headers(raw):
+    values = {}
+    for line in raw.decode("utf-8", "replace").splitlines():
+        if ": " not in line or line.startswith(" "):
+            continue
+        key, value = line.split(": ", 1)
+        if key.startswith(("Package-", "Application-")) and key not in values:
+            values[key] = value.strip()
+    return values
+
+
+def ensure_invoke_target(data, entry_name, target_key, label, icon, uri_filter):
+    """The toolchain packager drops invoke-target XML. The phone registers the manifest fields."""
+    marker = ("Invoke-Target-Key: %s" % target_key).encode("utf-8")
+    if marker in data:
+        return data
+    source = zipfile.ZipFile(io.BytesIO(data))
+    buffer = io.BytesIO()
+    patched = zipfile.ZipFile(buffer, "w")
+    try:
+        for info in source.infolist():
+            payload = source.read(info.filename)
+            if info.filename == "META-INF/MANIFEST.MF":
+                text = payload.decode("utf-8")
+                newline = "\r\n" if "\r\n" in text else "\n"
+                text = text.replace("\r\n", "\n")
+                entry = "Entry-Point-Name: %s\n" % entry_name
+                if entry not in text or "\nArchive-Asset-Name:" not in text:
+                    raise ValueError("manifest has no entry point: %s" % entry_name)
+                if "Entry-Point-Key: e1\n" not in text:
+                    text = text.replace(entry, entry + "Entry-Point-Key: e1\n", 1)
+                invoke = (
+                    "\nInvoke-Target-Key: %s\n"
+                    "Invoke-Target-Label: %s\n"
+                    "Invoke-Target-Icon: %s\n"
+                    "Invoke-Target-Entry-Point-Ref: e1\n"
+                    "Invoke-Target-Type: application\n"
+                    "Invoke-Target-Filter: %s\n\n"
+                ) % (target_key, label, icon, uri_filter)
+                text = text.replace("\nArchive-Asset-Name:", invoke + "Archive-Asset-Name:", 1)
+                if newline != "\n":
+                    text = text.replace("\n", newline)
+                payload = text.encode("utf-8")
+            patched.writestr(info, payload)
+    finally:
+        patched.close()
+        source.close()
+    return buffer.getvalue()
+
+
+def bar_identity(data):
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        header = manifest_headers(archive.read("META-INF/MANIFEST.MF"))
+    name = header.get("Package-Name", "")
+    version = header.get("Package-Version", "")
+    if not name.startswith(("com.octoooo.", "com.octolab.")) or not version:
+        raise ValueError("BAR identity is incomplete")
+    return {"package_name": name, "version": version}
+
+
+def zip_entry(name, data):
+    info = zipfile.ZipInfo(name, date_time=(2026, 12, 1, 0, 0, 0))
+    info.create_system = 3
+    info.external_attr = 0o100644 << 16
+    info.compress_type = zipfile.ZIP_DEFLATED
+    return info, data
+
+
+def weather_payload():
+    files = {}
+    for name in WEATHER_FILES:
+        files[name] = read_bytes(WEATHER / name.replace("/", os.sep))
+    script = files["install.sh"]
+    if script.count(b"bb10-weather-boot2") != 2:
+        raise ValueError("weather install.sh boot marker changed")
+    if b'grep -q "bb10-weather-boot2"' not in script:
+        raise ValueError("weather install.sh no longer guards the boot hook")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name in WEATHER_FILES:
+            info, data = zip_entry(name, files[name])
+            archive.writestr(info, data)
+    return buffer.getvalue()
+
+
+def map_payload():
+    files = {}
+    for name in MAP_FILES:
+        files[name] = read_bytes(MAPS / name.replace("/", os.sep)).replace(b"\r\n", b"\n")
+    script = files["install.sh"]
+    if b"# bb10-map-boot-start" not in script or b"# bb10-map-boot-end" not in script:
+        raise ValueError("map install.sh boot markers missing")
+    if b"/radio/" in script:
+        raise ValueError("map install.sh must not touch /radio/")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name in MAP_FILES:
+            info, data = zip_entry(name, files[name])
+            archive.writestr(info, data)
+    return buffer.getvalue()
+
+
+def voice_payload():
+    files = {"install.sh": VOICE_INSTALL_SH.replace("\r\n", "\n").encode("utf-8")}
+    for dest, src in VOICE_SOURCE_FILES:
+        files[dest] = read_bytes(VOICE / src).replace(b"\r\n", b"\n")
+    script = files["install.sh"]
+    if b"# bb10-voice-boot-start" not in script or b"# bb10-voice-boot-end" not in script:
+        raise ValueError("voice install.sh boot markers missing")
+    if b"/radio/" in script:
+        raise ValueError("voice install.sh must not touch /radio/")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name in VOICE_FILES:
+            info, data = zip_entry(name, files[name])
+            archive.writestr(info, data)
+    return buffer.getvalue()
+
+
+def installer_zip(package_id, title, version, bar):
+    manifest = (
+        "Package-Id: %s\nPackage-Name: %s\nPackage-Version: %s\n"
+        % (package_id, title, version)
+    ).encode("ascii")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, data in (("MANIFEST", manifest), ("pkg.bar", bar)):
+            info = zipfile.ZipInfo(name, date_time=(2026, 12, 1, 0, 0, 0))
+            info.create_system = 3
+            info.external_attr = 0o100600 << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, data)
+    return buffer.getvalue()
+
+
+def catalog_items():
+    items = []
+    blobs = {}
+    for source in SOURCES:
+        item = {
+            "id": source["id"],
+            "title": source["title"],
+            "section": source["section"],
+            "kind": source["kind"],
+            "bundled": bool(source["bundled"]),
+            "invoke_target": source["invoke_target"],
+        }
+        if source.get("external_filename"):
+            item["external_filename"] = source["external_filename"]
+        if source["kind"] == "tool":
+            item["sha256"] = ""
+            item["size"] = 0
+            items.append(item)
+            continue
+        if source["kind"] == "patch":
+            if source["id"] == "weather":
+                data = weather_payload()
+            elif source["id"] == "map":
+                data = map_payload()
+            elif source["id"] == "voice":
+                data = voice_payload()
+            else:
+                raise ValueError("unknown patch source: %s" % source["id"])
+            identity = {}
+        else:
+            data = read_bytes(source["path"])
+            if source["id"] in INVOKE_PATCH:
+                data = ensure_invoke_target(data, *INVOKE_PATCH[source["id"]])
+            identity = bar_identity(data)
+        item["sha256"] = sha256(data)
+        item["size"] = len(data)
+        item.update(identity)
+        items.append(item)
+        blobs[source["id"]] = data
+    return {"schema": 2, "items": items}, blobs

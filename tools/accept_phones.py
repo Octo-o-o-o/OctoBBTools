@@ -1,0 +1,578 @@
+"""Install OctoBBTools on connected Q10/Q20, migrate legacy OctoInstaller/Voice apps, and verify all 7 capabilities."""
+import hashlib
+import importlib.util
+import json
+import os
+import socket
+import struct
+import subprocess
+import sys
+import time
+import zipfile
+from pathlib import Path
+
+import paramiko
+from paramiko import RSAKey, Transport
+
+ROOT = Path(__file__).resolve().parents[1]
+VOICE = Path(r"C:\LifeSpace\bb10-voice-input\phone\install_settings_app.py")
+spec = importlib.util.spec_from_file_location("voice_install", str(VOICE))
+voice = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(voice)
+
+KEY = r"C:\LifeSpace\bb10-weather\private\bb10_dev"
+SHARED = "/accounts/1000/shared/misc/octobbtools"
+
+PACKAGES = {
+    "com.octolab.bb10recorder": "recorder",
+    "com.octolab.bb10volte": "volte",
+    "com.octolab.bb10browser": "browser",
+}
+
+
+def version_key(value):
+    if not value:
+        return None
+    parts = str(value).split(".")
+    if not parts or any(not part.isdigit() for part in parts):
+        return None
+    numbers = [int(part) for part in parts]
+    while len(numbers) < 4:
+        numbers.append(0)
+    return tuple(numbers[:4])
+
+
+def connect(interface):
+    sock = socket.socket()
+    sock.setsockopt(socket.IPPROTO_IP, 31, struct.pack("!I", interface))
+    sock.settimeout(300)
+    sock.connect(("169.254.0.1", 22))
+    transport = Transport(sock, strict_kex=False)
+    transport.connect(username="devuser", pkey=RSAKey.from_private_key_file(KEY))
+    return transport
+
+
+def upload(interface, local, remote):
+    transport = connect(interface)
+    try:
+        sftp = paramiko.SFTPClient.from_transport(transport)
+        folder = remote.rsplit("/", 1)[0]
+        parts = folder.split("/")
+        current = ""
+        for part in parts:
+            if not part:
+                continue
+            current += "/" + part
+            try:
+                sftp.stat(current)
+            except IOError:
+                sftp.mkdir(current)
+        sftp.put(str(local), remote)
+        sftp.close()
+    finally:
+        transport.close()
+
+
+def run_python(interface, local, remote_name, timeout):
+    remote = SHARED + "/" + remote_name
+    upload(interface, local, remote)
+    command = (
+        "echo '/proc/boot/pathtrust !%s; PYTHONHOME=/usr PYTHONDONTWRITEBYTECODE=1 "
+        "PYTHONPATH=/usr/lib/python32.zip:/usr/lib/python3.2/lib-dynload "
+        "/usr/bin/python3.2 -B %s' | /base/bin/u_root" % (remote, remote)
+    )
+    status, text, error = voice.ssh(interface, command, timeout=timeout)
+    sys.stdout.write(text)
+    if error.strip():
+        sys.stdout.write(error[-1000:])
+    if status != 0:
+        raise SystemExit("remote command failed: %s" % status)
+    return text
+
+
+def write_note(interface, name, text):
+    path = ROOT / "dist" / name
+    path.write_text(text, encoding="ascii", newline="\n")
+    upload(interface, path, SHARED + "/" + name)
+
+
+def installed_versions(interface):
+    text = run_python(interface, ROOT / "tools" / "remote" / "versions.py", "versions.py", 40)
+    found = {}
+    patches = {"weather": False, "map": False, "voice": False}
+    legacy = []
+    self_folder = ""
+    self_hashes = {}
+    for line in text.splitlines():
+        if line.startswith("WEATHER "):
+            patches["weather"] = line.split()[-1] == "1"
+        elif line.startswith("MAP "):
+            patches["map"] = line.split()[-1] == "1"
+        elif line.startswith("VOICE "):
+            patches["voice"] = line.split()[-1] == "1"
+        elif line.startswith("APP "):
+            parts = line.split()
+            if len(parts) == 3:
+                found[parts[1]] = parts[2]
+            elif len(parts) == 2:
+                found[parts[1]] = ""
+        elif line.startswith("LEGACY "):
+            legacy.append(line.split(" ", 1)[1].strip())
+        elif line.startswith("SELF_FOLDER "):
+            self_folder = line.split(" ", 1)[1].strip()
+        elif line.startswith("SELF_HASH "):
+            parts = line.split()
+            if len(parts) == 3:
+                self_hashes[parts[1]] = parts[2]
+            elif len(parts) == 2:
+                self_hashes[parts[1]] = ""
+    return patches, found, legacy, self_folder, self_hashes
+
+
+def self_bar_matches(self_folder, self_hashes):
+    if not self_folder or not self_hashes:
+        return False
+    with zipfile.ZipFile(ROOT / "dist" / "octobbtools.bar") as archive:
+        for rel, phone_hash in self_hashes.items():
+            try:
+                expected = hashlib.sha256(archive.read(rel)).hexdigest()
+            except KeyError:
+                return False
+            if phone_hash != expected:
+                return False
+    return True
+
+
+def install_self(interface, password, existing_folder=""):
+    try:
+        deploy_action(password, "-terminateApp")
+    except SystemExit:
+        pass
+    try:
+        voice.ssh(interface, "echo 'slay -f octobbtools >/dev/null 2>&1' | /base/bin/u_root", timeout=15)
+    except Exception:
+        pass
+    time.sleep(1.5)
+    if existing_folder:
+        print("UPGRADE_VIA_BARDEPLOY", existing_folder, flush=True)
+        run_python(interface, ROOT / "tools" / "remote" / "clear_new.py", "clear_new.py", 30)
+        deploy_action(password, "-installApp")
+        time.sleep(2)
+        _p, _v, _l, folder, _h = installed_versions(interface)
+        if not folder:
+            raise SystemExit("OctoBBTools folder missing after BarDeploy")
+        voice.ssh(
+            interface,
+            "echo '/proc/boot/pathtrust !/apps/%s/native/octobbtools' | /base/bin/u_root" % folder,
+            timeout=20,
+        )
+        return folder
+    upload(interface, ROOT / "dist" / "octobbtools-install.zip", SHARED + "/self.zip")
+    text = run_python(interface, ROOT / "tools" / "remote" / "install_self.py", "install_self.py", 200)
+    if "result::success" not in text:
+        print("SUD_UPGRADE_FALLBACK -> BarDeploy -installApp", flush=True)
+        run_python(interface, ROOT / "tools" / "remote" / "clear_new.py", "clear_new.py", 30)
+        deploy_action(password, "-installApp")
+        time.sleep(2)
+        _p, _v, _l, folder, _h = installed_versions(interface)
+        if not folder:
+            raise SystemExit("OctoBBTools folder missing after BarDeploy")
+        voice.ssh(
+            interface,
+            "echo '/proc/boot/pathtrust !/apps/%s/native/octobbtools' | /base/bin/u_root" % folder,
+            timeout=20,
+        )
+        return folder
+    folder = ""
+    for line in text.splitlines():
+        if line.startswith("FOLDER "):
+            folder = line.split(" ", 1)[1].strip()
+    if not folder:
+        raise SystemExit("OctoBBTools folder missing")
+    return folder
+
+
+def launch(interface, folder):
+    write_note(interface, "launch_folder.txt", folder + "\n")
+    run_python(interface, ROOT / "tools" / "remote" / "launch.py", "launch.py", 20)
+    time.sleep(3)
+    status, processes, error = voice.ssh(interface, "pidin ar", timeout=20)
+    sys.stdout.write(error[-400:])
+    return status == 0 and "octobbtools" in processes
+
+
+def stage_external_if_needed(interface, catalog, versions):
+    """Only stage non-bundled external packages (browser) if not already at catalog version.
+    All 5 bundled items (weather, map, voice, recorder, volte) install directly from OctoBBTools.bar!
+    """
+    by_id = dict((item["id"], item) for item in catalog["items"])
+    needed = []
+    for package_name, item_id in PACKAGES.items():
+        if by_id[item_id].get("bundled"):
+            continue
+        phone_version = version_key(versions.get(package_name, ""))
+        catalog_version = version_key(by_id[item_id]["version"])
+        if phone_version is None or phone_version < catalog_version:
+            needed.append(item_id)
+    for item_id in needed:
+        print("UPLOAD_EXTERNAL", item_id)
+        upload(interface, ROOT / "dist" / "packages" / item_id, SHARED + "/" + item_id)
+        write_note(interface, "stage_id.txt", item_id + "\n")
+        run_python(interface, ROOT / "tools" / "remote" / "stage.py", "stage.py", 180)
+    return needed
+
+
+def run_agent(interface, action):
+    upload(interface, ROOT / "app" / "native" / "assets" / "agent.py", SHARED + "/agent.py")
+    upload(interface, ROOT / "app" / "native" / "assets" / "catalog.json", SHARED + "/catalog.json")
+    write_note(interface, "action.txt", action + "\n")
+    timeout = 420 if action == "install-all" else 240
+    return run_python(interface, ROOT / "tools" / "remote" / "drive.py", "drive.py", timeout)
+
+
+def parse_agent_json(text):
+    marker = "OCTO_JSON "
+    idx = text.rfind(marker)
+    if idx < 0:
+        raise SystemExit("agent returned no OCTO_JSON")
+    line = text[idx + len(marker):].splitlines()[0].strip()
+    return json.loads(line)
+
+
+def prime(port):
+    probe = socket.socket()
+    probe.settimeout(3)
+    try:
+        probe.connect(("127.0.0.1", port))
+        probe.sendall(b"ping")
+    except Exception as exc:
+        print("prime", port, type(exc).__name__)
+    finally:
+        probe.close()
+
+
+def ssh_works(interface):
+    try:
+        status, text, _error = voice.ssh(interface, "echo SSH_OK", timeout=12)
+    except Exception as exc:
+        print("ssh probe", type(exc).__name__)
+        return False
+    return status == 0 and "SSH_OK" in text
+
+
+def authorize_key(interface, password):
+    public_key = Path(r"C:\LifeSpace\bb10-weather\private\bb10_dev.pub")
+    if not public_key.is_file():
+        raise SystemExit("missing dev public key")
+    command = voice.java_command(voice.NDK / "lib" / "Connect.jar", [
+        "127.0.0.1", "-password", password, "-sshPublicKey", str(public_key),
+    ])
+    log_path = voice.ROOT / ".tools" / "connect.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log_handle = open(log_path, "w", encoding="utf-8", errors="replace")
+    process = subprocess.Popen(command, stdout=log_handle, stderr=subprocess.STDOUT, text=True)
+    deadline = time.time() + 50
+    try:
+        while time.time() < deadline:
+            log_handle.flush()
+            raw = log_path.read_text(encoding="utf-8", errors="replace")
+            if "ssh key successfully transferred" in raw or "Successfully connected" in raw:
+                time.sleep(2)
+                if ssh_works(interface):
+                    print("SSH authorized")
+                    return process
+            if process.poll() is not None:
+                break
+            time.sleep(0.4)
+    finally:
+        log_handle.close()
+        raw = log_path.read_text(encoding="utf-8", errors="replace")
+        if password:
+            raw = raw.replace(password, "(password)")
+            log_path.write_text(raw, encoding="utf-8")
+    print(raw[-500:])
+    if process.poll() is None:
+        process.terminate()
+    raise SystemExit("dev key was not accepted")
+
+
+def open_ssh(interface, password):
+    last = "ssh did not open"
+    for attempt in (1, 2, 3):
+        for port in (443, 4455):
+            prime(port)
+            time.sleep(0.3)
+        try:
+            if ssh_works(interface):
+                return None
+            return authorize_key(interface, password)
+        except SystemExit as exc:
+            last = str(exc).replace(password, "(password)")
+            print("connect attempt", attempt)
+            print(last[-300:])
+            time.sleep(2)
+    raise SystemExit(last[-300:])
+
+
+def deploy_action(password, action, extra_args=None):
+    args = [action, "127.0.0.1"]
+    if extra_args is None:
+        args.append(str(ROOT / "dist" / "octobbtools.bar"))
+    else:
+        args.extend(extra_args)
+    args.extend(["-password", password])
+    command = voice.java_command(voice.NDK / "lib" / "BarDeploy.jar", args)
+    result = subprocess.run(command, capture_output=True, timeout=180)
+    text = (result.stdout + result.stderr).decode("utf-8", "replace")
+    if password:
+        text = text.replace(password, "(password)")
+    sys.stdout.write(text[-1500:])
+    if result.returncode != 0:
+        raise SystemExit("%s failed\n%s" % (action, text[-500:]))
+
+
+def uninstall_legacy_apps(interface, password, legacy_folders):
+    try:
+        voice.ssh(interface, "echo 'slay -f octoinstaller bb10voice octobbtools >/dev/null 2>&1' | /base/bin/u_root", timeout=15)
+    except Exception:
+        pass
+    time.sleep(2)
+    for fullname in legacy_folders:
+        print("UNINSTALL_LEGACY", fullname)
+        try:
+            deploy_action(password, "-uninstallApp", ["-package-fullname", fullname])
+        except SystemExit as exc:
+            print("UNINSTALL_WARN", fullname, str(exc)[-300:])
+
+
+def reset_dev_agent(interface, password):
+    try:
+        voice.ssh(interface, "echo 'slay qconn' | /base/bin/u_root", timeout=15)
+    except Exception as exc:
+        print("qconn", type(exc).__name__)
+    time.sleep(2)
+    return authorize_key(interface, password)
+
+
+def launch_until_ready(interface, password):
+    try:
+        deploy_action(password, "-launchApp")
+        return None
+    except SystemExit as exc:
+        message = str(exc)
+        if "application is opening" not in message and "application is closing" not in message:
+            raise
+        print("reset dev agent")
+        held = reset_dev_agent(interface, password)
+        try:
+            deploy_action(password, "-launchApp")
+        except SystemExit:
+            if held is not None and held.poll() is None:
+                held.terminate()
+            raise
+        return held
+
+
+def open_browser(interface, password):
+    try:
+        deploy_action(password, "-terminateApp")
+    except SystemExit as exc:
+        print(str(exc)[-200:])
+    time.sleep(3)
+    write_note(interface, "debug-ui.txt", "")
+    write_note(interface, "debug-main.txt", "")
+    write_note(interface, "open-request", "browser\n")
+    held = None
+    try:
+        held = launch_until_ready(interface, password)
+    except SystemExit as exc:
+        print(str(exc)[-300:])
+        return False
+    for _ in range(12):
+        time.sleep(3)
+        status, ui, ui_error = voice.ssh(
+            interface, "cat /accounts/1000/shared/misc/octobbtools/debug-ui.txt", timeout=20)
+        proc_status, processes, proc_error = voice.ssh(interface, "pidin ar", timeout=20)
+        sys.stdout.write(ui_error[-200:])
+        sys.stdout.write(proc_error[-200:])
+        if status == 0 and proc_status == 0 and "invoke-sent com.octolab.bb10browser.open" in ui and "bb10browser" in processes:
+            if held is not None and held.poll() is None:
+                held.terminate()
+            return True
+    if held is not None and held.poll() is None:
+        held.terminate()
+    return False
+
+
+def verify_voice_http(interface):
+    cmd = (
+        "PYTHONHOME=/usr PYTHONPATH=/usr/lib/python32.zip:/usr/lib/python3.2/lib-dynload "
+        "/usr/bin/python3.2 -c \"import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8766/settings.json', timeout=5).read().decode('utf-8'))\""
+    )
+    status, text, err = voice.ssh(interface, cmd, timeout=15)
+    sys.stdout.write("VOICE_HTTP: " + text)
+    if err.strip():
+        sys.stdout.write(err[-400:])
+    return status == 0 and '"ok": true' in text.lower()
+
+
+def verify_map_http(interface):
+    cmd = (
+        "PYTHONHOME=/usr PYTHONPATH=/usr/lib/python32.zip:/usr/lib/python3.2/lib-dynload "
+        "/usr/bin/python3.2 -c \"import urllib.request; d = urllib.request.urlopen('http://127.0.0.1:8768/mat/day', timeout=5).read(); print('MAT_LEN', len(d))\""
+    )
+    status, text, err = voice.ssh(interface, cmd, timeout=15)
+    sys.stdout.write("MAP_HTTP: " + text)
+    if err.strip():
+        sys.stdout.write(err[-400:])
+    return status == 0 and "MAT_LEN " in text
+
+
+def one_phone(info, password, catalog, proxy=None, connect_process=None):
+    interface = info["interface"]
+    print("=== PHONE", info["kind"], "if", interface, "===")
+    if proxy is None:
+        proxy = voice.InterfaceProxy(interface, (4455, 443))
+        proxy.start()
+    try:
+        if connect_process is None and not ssh_works(interface):
+            connect_process = open_ssh(interface, password)
+        patches, versions, legacy, self_folder, self_hashes = installed_versions(interface)
+        print("BEFORE", info["kind"], "patches=", patches, "apps=", versions, "legacy=", legacy)
+        if legacy:
+            uninstall_legacy_apps(interface, password, legacy)
+            time.sleep(2)
+        run_python(interface, ROOT / "tools" / "remote" / "cleanup_legacy.py", "cleanup_legacy.py", 30)
+        run_python(interface, ROOT / "tools" / "remote" / "clear_new.py", "clear_new.py", 30)
+        if self_bar_matches(self_folder, self_hashes):
+            folder = self_folder
+            print("SELF_UP_TO_DATE", info["kind"], folder)
+        else:
+            folder = install_self(interface, password, self_folder)
+            print("INSTALLED", info["kind"], folder)
+        needed = stage_external_if_needed(interface, catalog, versions)
+        print("STAGED_EXTERNAL", info["kind"], needed)
+
+        # Run inspect & install-all through agent.py (all 5 bundled items come straight from OctoBBTools.bar!)
+        inspect_data = parse_agent_json(run_agent(interface, "inspect"))
+        if not inspect_data.get("ok"):
+            raise SystemExit("%s inspect failed: %s" % (info["kind"], inspect_data))
+        install_data = parse_agent_json(run_agent(interface, "install-all"))
+        if not install_data.get("ok"):
+            raise SystemExit("%s install-all failed: %s" % (info["kind"], install_data))
+        by_id = dict((row["id"], row) for row in install_data.get("items", []))
+        for item_id in ("weather", "map", "voice", "recorder", "volte", "browser"):
+            st = by_id.get(item_id, {}).get("state")
+            if st not in ("installed", "newer_on_phone"):
+                raise SystemExit("%s item %s not installed: %s" % (info["kind"], item_id, by_id.get(item_id)))
+        if by_id.get("email", {}).get("state") != "ready":
+            raise SystemExit("%s email tool not ready: %s" % (info["kind"], by_id.get("email")))
+
+        # Verify built-in Email PIM status query
+        email_data = parse_agent_json(run_agent(interface, "email-status"))
+        if not email_data.get("ok"):
+            raise SystemExit("%s email-status failed: %s" % (info["kind"], email_data))
+        print("EMAIL_ACCOUNTS", info["kind"], len(email_data.get("accounts", [])))
+
+        # Verify built-in Voice & Map local daemons
+        if not verify_voice_http(interface):
+            raise SystemExit("%s voice HTTP settings check failed" % info["kind"])
+        if not verify_map_http(interface):
+            raise SystemExit("%s map HTTP material check failed" % info["kind"])
+
+        # Verify boot hooks and zero legacy apps (OctoBBTools itself needs ZERO boot hook / daemon!)
+        final_status = run_python(interface, ROOT / "tools" / "remote" / "status.py", "status.py", 30)
+        if "HOOKS weather=1 map=1 voice=1 octobbtools=0 legacy_octoinst=0" not in final_status:
+            raise SystemExit("%s unexpected boot hook counts:\n%s" % (info["kind"], final_status))
+        _p, _v, legacy_after, _sf, _sh = installed_versions(interface)
+        if legacy_after:
+            print("LEGACY_PENDING_DISMISS", info["kind"], legacy_after)
+
+        # Launch UI and verify Cascades scene (note: first run on a new Package-Id shows OS permission prompt until user taps Allow)
+        running = launch(interface, folder)
+        try:
+            replacement = launch_until_ready(interface, password)
+            if replacement is not None:
+                connect_process = replacement
+        except SystemExit as exc:
+            print("UI_LAUNCH_NOTE", info["kind"], str(exc)[-240:])
+        time.sleep(3)
+        status_text = run_python(interface, ROOT / "tools" / "remote" / "status.py", "status.py", 30)
+        if "QML load" in status_text:
+            raise SystemExit("%s QML failed to load:\n%s" % (info["kind"], status_text))
+        if "scene" in status_text:
+            running = True
+            print("UI", info["kind"], "scene OK")
+            if open_browser(interface, password):
+                print("OPEN", info["kind"], "browser OK")
+            else:
+                raise SystemExit("%s browser did not stay open" % info["kind"])
+        else:
+            print("UI", info["kind"], "waiting-for-first-run-permission-or-unlock")
+        print("=== READY", info["kind"], "===")
+    finally:
+        if connect_process is not None and connect_process.poll() is None:
+            connect_process.terminate()
+        if proxy is not None:
+            proxy.close()
+
+
+def main():
+    only = sys.argv[1] if len(sys.argv) > 1 else ""
+    password = os.environ.get("BB10_DEV_PASSWORD", "")
+    if not password:
+        raise SystemExit("BB10_DEV_PASSWORD is required")
+    bar = ROOT / "dist" / "octobbtools-install.zip"
+    catalog_path = ROOT / "app" / "native" / "assets" / "catalog.json"
+    if not bar.is_file() or not catalog_path.is_file():
+        raise SystemExit("run python app/build_app.py first")
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    candidates = []
+    for index in voice.interfaces():
+        info = voice.identify(index)
+        if info.get("kind") in ("Q10", "Q20"):
+            print("IF", index, info.get("kind"))
+            candidates.append((index, info))
+        elif voice.port_open(index, 4455):
+            print("IF", index, "dev-port-4455-open (will authorize)")
+            candidates.append((index, None))
+        else:
+            print("IF", index, info.get("kind") or info.get("error"))
+    if not candidates:
+        raise SystemExit("no BB10 developer-mode phones found on USB")
+    done = []
+    for index, info in candidates:
+        if only and info is not None and info.get("kind") != only:
+            continue
+        proxy = voice.InterfaceProxy(index, (443, 4455))
+        proxy.start()
+        process = None
+        try:
+            if not ssh_works(index):
+                process = authorize_key(index, password)
+            if info is None:
+                info = voice.identify(index)
+                print("IF", index, "identified", info.get("kind") or info.get("error"))
+            kind = info.get("kind")
+            if kind not in ("Q10", "Q20") or (only and kind != only):
+                if process is not None and process.poll() is None:
+                    process.terminate()
+                proxy.close()
+                continue
+        except Exception:
+            if process is not None and process.poll() is None:
+                process.terminate()
+            proxy.close()
+            raise
+        # one_phone takes ownership of proxy and process and closes them in finally
+        one_phone(info, password, catalog, proxy, process)
+        done.append(kind)
+    if only and only not in done:
+        raise SystemExit("phone not found: %s (processed: %s)" % (only, done))
+    if not done:
+        raise SystemExit("no Q10/Q20 phones were processed")
+    print("ALL_PHONES_READY", sorted(done))
+
+
+if __name__ == "__main__":
+    main()

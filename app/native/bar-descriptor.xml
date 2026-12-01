@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<qnx xmlns="http://www.qnx.com/schemas/application/1.0">
+    <id>com.octoooo.octobbtools</id>
+    <name>OctoBBTools</name>
+    <versionNumber>1.0.0</versionNumber>
+    <buildId>4</buildId>
+    <description>OctoLab (octoooo.com) BlackBerry 10 toolkit: built-in stock weather, maps, voice dictation, and Hub email configuration, plus one-tap installation for companion apps.</description>
+    <author>OctoLab (octoooo.com)</author>
+    <authorId>gYAOctooooBB10Tools20261201</authorId>
+    <icon><image>assets/icon.png</image></icon>
+    <initialWindow>
+        <autoOrients>false</autoOrients>
+        <systemChrome>none</systemChrome>
+    </initialWindow>
+    <configuration name="Device-Debug">
+        <platformArchitecture>armle-v7</platformArchitecture>
+        <asset path="build/cmake/arm/o.le-v7-g/octobbtools" entry="true" type="Qnx/Elf">octobbtools</asset>
+    </configuration>
+    <asset path="assets">assets</asset>
+    <invoke-target id="com.octoooo.octobbtools.open">
+        <invoke-target-type>application</invoke-target-type>
+        <invoke-target-name>OctoBBTools</invoke-target-name>
+        <filter>
+            <action>bb.action.OPEN</action>
+            <mime-type>application/vnd.octoooo.bbtools</mime-type>
+        </filter>
+    </invoke-target>
+    <permission system="true">run_native</permission>
+    <permission>access_shared</permission>
+    <permission>access_internet</permission>
+    <env var="LD_LIBRARY_PATH" value="app/native/lib:/usr/lib/qt4/lib"/>
+</qnx>

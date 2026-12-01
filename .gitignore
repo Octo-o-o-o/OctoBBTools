@@ -1,0 +1,10 @@
+dist/
+app/native/build/
+app/native/assets/catalog.json
+app/native/assets/packages/
+website/dist/
+website/.wrangler/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://bbtools.octoooo.com/sitemap.xml

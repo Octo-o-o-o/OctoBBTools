@@ -1,0 +1,711 @@
+<!doctype html>
+<html lang="zh-CN" data-lang="zh" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OctoBBTools — 黑莓 10 一站式工具箱 · 千手实验室</title>
+  <meta name="description" content="OctoBBTools：黑莓 10 一站式工具箱。天气、地图、语音输入与系统邮箱内置即用，通话录音与 VoLTE 离线一键装，简览浏览器按需安装。针对个人永久免费，暂不开源。">
+  <meta name="theme-color" content="#F6F3EC">
+  <link rel="icon" type="image/svg+xml" href="/site-assets/favicon.svg">
+  <link rel="icon" type="image/png" sizes="64x64" href="/site-assets/favicon-64-dark.png">
+  <link rel="apple-touch-icon" href="/site-assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="octo-ambient" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand-lockup" href="#top">
+        <svg class="brand-mark" viewBox="0 0 100 100" aria-hidden="true">
+          <path stroke="currentColor" fill="none" stroke-width="11.4" stroke-linecap="round" stroke-linejoin="round" d="M87.57 39.93 C87.64 42.03 88.14 48.28 87.99 52.49 C87.84 56.70 87.85 61.08 86.70 65.20 C85.54 69.33 83.80 73.92 81.06 77.24 C78.32 80.56 74.19 83.35 70.27 85.11 C66.35 86.87 61.73 87.33 57.52 87.80 C53.31 88.27 49.22 88.23 45.01 87.93 C40.79 87.63 36.29 87.45 32.24 86.01 C28.20 84.56 23.79 82.30 20.75 79.25 C17.70 76.21 15.44 71.80 13.99 67.76 C12.55 63.71 12.37 59.21 12.07 54.99 C11.77 50.78 11.73 46.69 12.20 42.48 C12.67 38.27 13.13 33.65 14.89 29.73 C16.65 25.81 19.44 21.68 22.76 18.94 C26.08 16.20 30.67 14.46 34.80 13.30 C38.92 12.15 43.30 12.16 47.51 12.01 C51.72 11.86 57.97 12.36 60.07 12.43"/>
+          <line stroke="#C97353" x1="50" y1="50" x2="78.85" y2="21.15" stroke-width="8.4" stroke-linecap="round"/>
+          <circle fill="#C97353" cx="50" cy="50" r="7.6"/>
+        </svg>
+        <span class="brand-name">Octo<span class="copper">BB</span>Tools</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#system" data-zh="内置功能" data-en="Built-in">内置功能</a>
+        <a href="#apps" data-zh="扩展应用" data-en="Apps">扩展应用</a>
+        <a href="#kernel" data-zh="安全设计" data-en="Safety">安全设计</a>
+        <a href="#install" data-zh="下载安装" data-en="Install">下载安装</a>
+        <a href="https://octoooo.com" target="_blank" rel="noopener" data-zh="千手实验室 ↗" data-en="OctoLab ↗">千手实验室 ↗</a>
+      </nav>
+
+      <div class="header-tools">
+        <button id="langToggle" class="tool-btn" type="button" aria-label="Switch language">EN / 中</button>
+        <button id="themeToggle" class="tool-btn tool-icon" type="button" aria-label="切换深浅色主题" title="切换深浅色主题">
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <span class="eyebrow"><span class="dot"></span><span data-zh="BlackBerry 10 专用 · __BAR_MB__ · 个人永久免费" data-en="For BlackBerry 10 · __BAR_MB__ · Free for Personal Use">BlackBerry 10 专用 · __BAR_MB__ · 个人永久免费</span></span>
+          <h1>
+            <span data-zh="黑莓 10 一站式工具箱：" data-en="BlackBerry 10 Toolkit:">黑莓 10 一站式工具箱：</span><br>
+            <span class="copper" data-zh="常用的直接用，大的按需装。" data-en="Essentials built in, large apps on demand.">常用的直接用，大的按需装。</span>
+          </h1>
+          <p class="hero-lead"
+             data-zh="把天气、地图、语音输入和系统邮箱合进一个单文件轻量应用，装好即用、免装后台助手、不占桌面图标；通话录音与 BB10 VoLTE 随包离线安装，简览浏览器按需添加。"
+             data-en="Brings stock Weather, Maps, Voice Input, and Hub Email into one single-file app with zero background daemon and zero icon clutter. Call Recorder and BB10 VoLTE install offline, while the 63 MB browser stays optional.">
+            把天气、地图、语音输入和系统邮箱合进一个单文件轻量应用，装好即用、免装后台助手、不占桌面图标；通话录音与 BB10 VoLTE 随包离线安装，简览浏览器按需添加。
+          </p>
+
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="/downloads/octobbtools.bar" download="octobbtools.bar">
+              <span data-zh="下载 OctoBBTools.bar (__BAR_MB__)" data-en="Download OctoBBTools.bar (__BAR_MB__)">下载 OctoBBTools.bar (__BAR_MB__)</span>
+            </a>
+            <a class="btn btn-secondary" href="#install" data-zh="安装指南" data-en="Install Guide">安装指南</a>
+            <a class="btn btn-secondary" href="https://bb10-volte.octoooo.com" target="_blank" rel="noopener" data-zh="BB10 VoLTE ↗" data-en="BB10 VoLTE ↗">BB10 VoLTE ↗</a>
+          </div>
+
+          <div class="hero-meta-strip">
+            <div class="meta-cell">
+              <div class="meta-label" data-zh="运行前提" data-en="REQUIRES">运行前提</div>
+              <div class="meta-val">BB10 10.3.3 · AutoRoot V4</div>
+            </div>
+            <div class="meta-cell">
+              <div class="meta-label" data-zh="已验机型" data-en="VERIFIED">已验机型</div>
+              <div class="meta-val">Q10 / Q20 · v__VERSION__</div>
+            </div>
+            <div class="meta-cell">
+              <div class="meta-label" data-zh="授权方式" data-en="LICENSE">授权方式</div>
+              <div class="meta-val" data-zh="个人永久免费 · 暂不开源" data-en="Free Personal · Closed">个人永久免费 · 暂不开源</div>
+            </div>
+          </div>
+
+          <div class="hash-bar">
+            <span class="hash-code">SHA-256: __BAR_SHA256__</span>
+            <button class="btn btn-secondary btn-sm" type="button" data-copy-sha="__BAR_SHA256__" data-zh="复制校验" data-en="Copy SHA">复制校验</button>
+          </div>
+        </div>
+
+        <!-- Interactive BB10 720x720 Device Preview (Aligned 1:1 with real OctoBBTools v1.0.0.4 UI) -->
+        <div class="device-stage">
+          <div class="stage-top">
+            <span class="stage-fig" data-zh="手机实机界面" data-en="REAL APP UI">手机实机界面</span>
+            <div class="stage-tabs" role="tablist">
+              <button class="stage-tab active" type="button" data-tab="home" data-zh="主界面" data-en="Home">主界面</button>
+              <button class="stage-tab" type="button" data-tab="voice" data-zh="语音" data-en="Voice">语音</button>
+              <button class="stage-tab" type="button" data-tab="email" data-zh="邮箱" data-en="Email">邮箱</button>
+              <button class="stage-tab" type="button" data-tab="about" data-zh="关于" data-en="About">关于</button>
+            </div>
+          </div>
+
+          <div class="bb-bezel">
+            <div class="bb-screen">
+              <!-- Pane 1: Home (matches main.qml 1:1) -->
+              <div class="bb-pane active" data-pane="home">
+                <div class="bb-titlebar">
+                  <span class="bb-tb-title">OctoBBTools</span>
+                  <span class="bb-tb-btn">OctoLab</span>
+                </div>
+                <div class="bb-masthead">
+                  <div class="bb-mast-left">
+                    <svg width="18" height="18" viewBox="0 0 100 100" aria-hidden="true" style="color:var(--bb-ink)">
+                      <path stroke="currentColor" fill="none" stroke-width="11.4" stroke-linecap="round" stroke-linejoin="round" d="M87.57 39.93 C87.64 42.03 88.14 48.28 87.99 52.49 C87.84 56.70 87.85 61.08 86.70 65.20 C85.54 69.33 83.80 73.92 81.06 77.24 C78.32 80.56 74.19 83.35 70.27 85.11 C66.35 86.87 61.73 87.33 57.52 87.80 C53.31 88.27 49.22 88.23 45.01 87.93 C40.79 87.63 36.29 87.45 32.24 86.01 C28.20 84.56 23.79 82.30 20.75 79.25 C17.70 76.21 15.44 71.80 13.99 67.76 C12.55 63.71 12.37 59.21 12.07 54.99 C11.77 50.78 11.73 46.69 12.20 42.48 C12.67 38.27 13.13 33.65 14.89 29.73 C16.65 25.81 19.44 21.68 22.76 18.94 C26.08 16.20 30.67 14.46 34.80 13.30 C38.92 12.15 43.30 12.16 47.51 12.01 C51.72 11.86 57.97 12.36 60.07 12.43"/>
+                      <line stroke="var(--bb-accent-ink)" x1="50" y1="50" x2="78.85" y2="21.15" stroke-width="8.4" stroke-linecap="round"/>
+                      <circle fill="var(--brand-copper)" cx="50" cy="50" r="7.6"/>
+                    </svg>
+                    <div>
+                      <div class="bb-mast-title">Octo<span class="c">BB</span>Tools</div>
+                      <div class="bb-mast-sub" data-zh="全部功能已就绪，点击任意项打开" data-en="All 7 items ready — tap to open">全部功能已就绪，点击任意项打开</div>
+                    </div>
+                  </div>
+                  <div class="bb-ready-pill" data-zh="7/7 就绪" data-en="7/7 READY">7/7 就绪</div>
+                </div>
+                <div class="bb-body">
+                  <div class="bb-sec-label" data-zh="内置功能 · 装好即用" data-en="BUILT-IN · READY TO USE">内置功能 · 装好即用</div>
+                  <div class="bb-card">
+                    <div class="bb-card-main">
+                      <div class="bb-card-head"><span class="bb-card-t" data-zh="系统天气 · 系统地图" data-en="Weather & Maps">系统天气 · 系统地图</span><span class="bb-tag-ok" data-zh="已启用" data-en="Active">已启用</span></div>
+                      <div class="bb-card-d" data-zh="已修复自带应用，点此直接打开" data-en="Stock apps restored, tap to open">已修复自带应用，点此直接打开</div>
+                    </div>
+                    <div class="bb-pill" data-zh="打开" data-en="Open">打开</div>
+                  </div>
+                  <div class="bb-card">
+                    <div class="bb-card-main">
+                      <div class="bb-card-head"><span class="bb-card-t" data-zh="语音输入" data-en="Voice Input">语音输入</span><span class="bb-tag-ok" data-zh="已启用" data-en="Active">已启用</span></div>
+                      <div class="bb-card-d" data-zh="长按 0 键说话输入，点此切换引擎" data-en="Hold key 0 to dictate, tap to configure">长按 0 键说话输入，点此切换引擎</div>
+                    </div>
+                    <div class="bb-pill" data-zh="设置" data-en="Setup">设置</div>
+                  </div>
+                  <div class="bb-card">
+                    <div class="bb-card-main">
+                      <div class="bb-card-head"><span class="bb-card-t" data-zh="系统邮箱" data-en="Hub Email">系统邮箱</span><span class="bb-tag-ok" data-zh="可用" data-en="Ready">可用</span></div>
+                      <div class="bb-card-d" data-zh="已添加 1 个 Hub 邮箱，点此管理" data-en="1 Hub mailbox active, tap to manage">已添加 1 个 Hub 邮箱，点此管理</div>
+                    </div>
+                    <div class="bb-pill" data-zh="管理" data-en="Manage">管理</div>
+                  </div>
+                  <div class="bb-sec-label" data-zh="扩展应用 · 按需安装" data-en="APPS · ON DEMAND">扩展应用 · 按需安装</div>
+                  <div class="bb-card">
+                    <div class="bb-card-main">
+                      <div class="bb-card-head"><span class="bb-card-t" data-zh="通话录音 · BB10 VoLTE" data-en="Recorder & VoLTE">通话录音 · BB10 VoLTE</span><span class="bb-tag-ok" data-zh="已安装" data-en="Installed">已安装</span></div>
+                      <div class="bb-card-d" data-zh="内置离线包，点此打开" data-en="Bundled offline, tap to open">内置离线包，点此打开</div>
+                    </div>
+                    <div class="bb-pill" data-zh="打开" data-en="Open">打开</div>
+                  </div>
+                  <div class="bb-card pending">
+                    <div class="bb-card-main">
+                      <div class="bb-card-head"><span class="bb-card-t" data-zh="简览浏览器" data-en="BB10 Browser">简览浏览器</span><span class="bb-tag-cta" data-zh="未安装" data-en="Optional">未安装</span></div>
+                      <div class="bb-card-d" data-zh="请将 bb10-browser.bar 放入 downloads" data-en="Place bb10-browser.bar in downloads">请将 bb10-browser.bar 放入 downloads</div>
+                    </div>
+                    <div class="bb-pill cta" data-zh="说明" data-en="Guide">说明</div>
+                  </div>
+                </div>
+                <div class="bb-actionbar">
+                  <div class="hi" data-zh="一键安装" data-en="Install All">一键安装</div>
+                  <div data-zh="刷新状态" data-en="Refresh">刷新状态</div>
+                  <div>···</div>
+                </div>
+              </div>
+
+              <!-- Pane 2: Voice (matches VoicePage.qml 1:1) -->
+              <div class="bb-pane" data-pane="voice">
+                <div class="bb-titlebar">
+                  <span class="bb-tb-title" data-zh="语音输入" data-en="Voice Input">语音输入</span>
+                </div>
+                <div class="bb-body">
+                  <div class="bb-card">
+                    <div class="bb-card-main">
+                      <div class="bb-card-head"><span class="bb-card-t" data-zh="语音输入已开启" data-en="Voice Input Active">语音输入已开启</span><span class="bb-tag-ok" data-zh="运行中" data-en="Running">运行中</span></div>
+                      <div class="bb-card-d" data-zh="当前使用免费 Edge，无需填写密钥" data-en="Free Edge active — no API key required">当前使用免费 Edge，无需填写密钥</div>
+                    </div>
+                  </div>
+                  <div class="bb-form-box">
+                    <div class="bb-sec-label" data-zh="识别引擎" data-en="ENGINE">识别引擎</div>
+                    <div class="bb-field"><span data-zh="选择引擎" data-en="Provider">选择引擎</span><span data-zh="Edge（免费免配置，推荐） ▾" data-en="Edge (Free, Recommended) ▾">Edge（免费免配置，推荐） ▾</span></div>
+                    <div class="bb-field"><span data-zh="识别语言" data-en="Language">识别语言</span><span>zh-CN</span></div>
+                    <div class="bb-btn-fill" data-zh="保存设置" data-en="Save Settings">保存设置</div>
+                  </div>
+                  <div class="bb-tip-box" data-zh="在任意输入框长按实体键盘 0 键说话，说完松开即可转写。需要时可随时切换 DeepSeek / Azure / 自定义接口。" data-en="Hold physical key 0 in any text field to dictate. Switch to DeepSeek, Azure, or custom OpenAI endpoints anytime.">
+                    在任意输入框长按实体键盘 0 键说话，说完松开即可转写。需要时可随时切换 DeepSeek / Azure / 自定义接口。
+                  </div>
+                </div>
+                <div class="bb-actionbar">
+                  <div data-zh="← 返回" data-en="← Back">← 返回</div>
+                  <div class="hi" data-zh="保存设置" data-en="Save">保存设置</div>
+                  <div data-zh="重启服务" data-en="Restart">重启服务</div>
+                </div>
+              </div>
+
+              <!-- Pane 3: Email (matches EmailPage.qml 1:1) -->
+              <div class="bb-pane" data-pane="email">
+                <div class="bb-titlebar">
+                  <span class="bb-tb-title" data-zh="系统邮箱" data-en="Hub Email">系统邮箱</span>
+                </div>
+                <div class="bb-body">
+                  <div class="bb-card">
+                    <div class="bb-card-main">
+                      <div class="bb-card-t" data-zh="已添加 1 个系统 Hub 邮箱" data-en="1 System Hub Mailbox">已添加 1 个系统 Hub 邮箱</div>
+                      <div class="bb-card-d mono">1. QQ · you@qq.com (imap.qq.com)</div>
+                    </div>
+                  </div>
+                  <div class="bb-form-box">
+                    <div class="bb-sec-label" data-zh="添加新邮箱" data-en="ADD MAILBOX">添加新邮箱</div>
+                    <div class="bb-field"><span data-zh="邮箱类型" data-en="Preset">邮箱类型</span><span data-zh="自动识别（推荐） ▾" data-en="Auto Detect ▾">自动识别（推荐） ▾</span></div>
+                    <div class="bb-field"><span data-zh="邮箱地址" data-en="Address">邮箱地址</span><span>you@qq.com</span></div>
+                    <div class="bb-field"><span data-zh="IMAP 授权码" data-en="Auth Code">IMAP 授权码</span><span data-zh="••••••••（用完即清）" data-en="•••••••• (never stored)">••••••••（用完即清）</span></div>
+                    <div class="bb-btn-fill" data-zh="添加到系统 Hub" data-en="Add to BlackBerry Hub">添加到系统 Hub</div>
+                  </div>
+                </div>
+                <div class="bb-actionbar">
+                  <div data-zh="← 返回" data-en="← Back">← 返回</div>
+                  <div class="hi" data-zh="添加到 Hub" data-en="Add">添加到 Hub</div>
+                  <div data-zh="刷新列表" data-en="Refresh">刷新列表</div>
+                </div>
+              </div>
+
+              <!-- Pane 4: About (matches AboutPage.qml 1:1) -->
+              <div class="bb-pane" data-pane="about">
+                <div class="bb-titlebar">
+                  <span class="bb-tb-title">OctoLab</span>
+                  <span class="bb-tb-btn" data-zh="关闭" data-en="Close">关闭</span>
+                </div>
+                <div class="bb-body">
+                  <div class="bb-about-head">
+                    <svg width="24" height="24" viewBox="0 0 100 100" aria-hidden="true" style="color:var(--bb-ink)">
+                      <path stroke="currentColor" fill="none" stroke-width="11.4" stroke-linecap="round" stroke-linejoin="round" d="M87.57 39.93 C87.64 42.03 88.14 48.28 87.99 52.49 C87.84 56.70 87.85 61.08 86.70 65.20 C85.54 69.33 83.80 73.92 81.06 77.24 C78.32 80.56 74.19 83.35 70.27 85.11 C66.35 86.87 61.73 87.33 57.52 87.80 C53.31 88.27 49.22 88.23 45.01 87.93 C40.79 87.63 36.29 87.45 32.24 86.01 C28.20 84.56 23.79 82.30 20.75 79.25 C17.70 76.21 15.44 71.80 13.99 67.76 C12.55 63.71 12.37 59.21 12.07 54.99 C11.77 50.78 11.73 46.69 12.20 42.48 C12.67 38.27 13.13 33.65 14.89 29.73 C16.65 25.81 19.44 21.68 22.76 18.94 C26.08 16.20 30.67 14.46 34.80 13.30 C38.92 12.15 43.30 12.16 47.51 12.01 C51.72 11.86 57.97 12.36 60.07 12.43"/>
+                      <line stroke="var(--bb-accent-ink)" x1="50" y1="50" x2="78.85" y2="21.15" stroke-width="8.4" stroke-linecap="round"/>
+                      <circle fill="var(--brand-copper)" cx="50" cy="50" r="7.6"/>
+                    </svg>
+                    <div>
+                      <div class="bb-mast-title" data-zh="让老黑莓再多用一阵。" data-en="Keep BlackBerry going.">让老黑莓再多用一阵。</div>
+                      <div class="bb-mast-sub" data-zh="OCTOLAB · 千手实验室" data-en="OCTOLAB STUDIO">OCTOLAB · 千手实验室</div>
+                    </div>
+                  </div>
+                  <div class="bb-card pending">
+                    <div class="bb-card-main">
+                      <div class="bb-card-t" data-zh="免费与授权说明" data-en="License & Policy">免费与授权说明</div>
+                      <div class="bb-card-d" style="white-space:normal" data-zh="针对个人用户永久免费使用；本项目暂不开源，请勿用于商业分发。" data-en="Free forever for personal use. Currently closed-source; no commercial redistribution.">针对个人用户永久免费使用；本项目暂不开源，请勿用于商业分发。</div>
+                    </div>
+                  </div>
+                  <div class="bb-about-btns">
+                    <div class="bb-pill" style="flex:1" data-zh="工具箱官网" data-en="Website">工具箱官网</div>
+                    <div class="bb-pill" style="flex:1" data-zh="OctoLab 主页" data-en="OctoLab">OctoLab 主页</div>
+                  </div>
+                  <div class="bb-btn-fill" data-zh="请作者喝杯咖啡（支付宝 / 微信）" data-en="Buy Maker a Coffee (Alipay / WeChat)">请作者喝杯咖啡（支付宝 / 微信）</div>
+                </div>
+                <div class="bb-actionbar">
+                  <div data-zh="← 返回" data-en="← Back">← 返回</div>
+                  <div data-zh="v__VERSION__" data-en="v__VERSION__">v__VERSION__</div>
+                  <div>octoooo.com</div>
+                </div>
+              </div>
+            </div>
+            <div class="bb-frets" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 01: Built-in System Capabilities -->
+    <section id="system" class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">01 · BUILT-IN</div>
+            <h2 class="section-title" data-zh="四项常用功能，装好直接用" data-en="Four Everyday Essentials, Built Right In">四项常用功能，装好直接用</h2>
+          </div>
+          <p class="section-sub" data-zh="都是围绕黑莓 10 自带功能的修复与配置，不再在主屏幕上堆满零散小图标，打开工具箱就能一键启用。" data-en="Restores native BlackBerry 10 features inside one clean app — no extra icon clutter on your home screen.">
+            都是围绕黑莓 10 自带功能的修复与配置，不再在主屏幕上堆满零散小图标，打开工具箱就能一键启用。
+          </p>
+        </div>
+
+        <div class="grid-2">
+          <article class="card">
+            <div class="card-top">
+              <span class="card-code">01 · WEATHER</span>
+              <span class="badge ok" data-zh="内置 · 11 KB" data-en="Built-in · 11 KB">内置 · 11 KB</span>
+            </div>
+            <h3 data-zh="系统天气" data-en="Stock Weather">系统天气</h3>
+            <p data-zh="让黑莓自带天气应用与锁屏卡片恢复联网更新，无需连接电脑，手机重启后自动生效。" data-en="Restores live forecasts in the native Weather app and lock screen — completely standalone and persistent across reboots.">
+              让黑莓自带天气应用与锁屏卡片恢复联网更新，无需连接电脑，手机重启后自动生效。
+            </p>
+            <ul class="card-points">
+              <li data-zh="启用后点击卡片可直接打开系统天气，长按卡片可单独重新修复" data-en="Tap to open stock Weather; long-press to repair again">启用后点击卡片可直接打开系统天气，长按卡片可单独重新修复</li>
+              <li data-zh="本机独立运行，无需任何第三方账号" data-en="Runs on-device with no external account needed">本机独立运行，无需任何第三方账号</li>
+            </ul>
+            <div class="card-foot">
+              <span data-zh="自带天气修复" data-en="Native Weather Repair">自带天气修复</span>
+              <span data-zh="开机自动生效" data-en="Persists Across Reboot">开机自动生效</span>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-top">
+              <span class="card-code">02 · MAPS</span>
+              <span class="badge ok" data-zh="内置 · 21 KB" data-en="Built-in · 21 KB">内置 · 21 KB</span>
+            </div>
+            <h3 data-zh="系统地图" data-en="Stock Maps">系统地图</h3>
+            <p data-zh="让原生黑莓地图彻底复活：国内自动切换高德、海外自动切 Bing，支持地点搜索、附近分类与路线规划，无需 API Key。" data-en="Brings stock BlackBerry Maps back to life with AMap (China) and Bing (global) tiles, place search, reverse geocoding, and routing — zero API keys.">
+              让原生黑莓地图彻底复活：国内自动切换高德、海外自动切 Bing，支持地点搜索、附近分类与路线规划，无需 API Key。
+            </p>
+            <ul class="card-points">
+              <li data-zh="自动备份原版地图文件，随时可一键还原" data-en="Backs up stock files with one-step restore">自动备份原版地图文件，随时可一键还原</li>
+              <li data-zh="内置精确坐标校准，国内位置显示准确不偏移" data-en="Built-in coordinate alignment for accurate pins">内置精确坐标校准，国内位置显示准确不偏移</li>
+            </ul>
+            <div class="card-foot">
+              <span data-zh="自带地图修复" data-en="Native Maps Repair">自带地图修复</span>
+              <span data-zh="零 API Key · 可还原" data-en="Zero Key · Reversible">零 API Key · 可还原</span>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-top">
+              <span class="card-code">03 · VOICE</span>
+              <span class="badge ok" data-zh="内置服务 + 设置页" data-en="Engine + Settings UI">内置服务 + 设置页</span>
+            </div>
+            <h3 data-zh="语音输入" data-en="Voice Input">语音输入</h3>
+            <p data-zh="在任意输入框长按物理键盘 0 键说话，松开即可把语音转成文字。引擎和设置页都已内置在工具箱中。" data-en="Hold physical key 0 in any text field to dictate directly into BB10 apps. Both engine and settings live inside OctoBBTools.">
+              在任意输入框长按物理键盘 0 键说话，松开即可把语音转成文字。引擎和设置页都已内置在工具箱中。
+            </p>
+            <ul class="card-points">
+              <li data-zh="默认 Edge 引擎免费免配置，界面简洁不干扰" data-en="Default Edge engine works free with zero API key clutter">默认 Edge 引擎免费免配置，界面简洁不干扰</li>
+              <li data-zh="支持随时切换 DeepSeek / Azure / 自定义接口，更新不丢配置" data-en="Switch to DeepSeek, Azure, or custom endpoints anytime">支持随时切换 DeepSeek / Azure / 自定义接口，更新不丢配置</li>
+            </ul>
+            <div class="card-foot">
+              <span data-zh="长按 0 键语音转文字" data-en="Hold Key 0 to Dictate">长按 0 键语音转文字</span>
+              <span data-zh="Edge 免费免配置" data-en="Free Edge Default">Edge 免费免配置</span>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-top">
+              <span class="card-code">04 · EMAIL</span>
+              <span class="badge ok" data-zh="内置向导 · 无需电脑" data-en="On-Device Wizard">内置向导 · 无需电脑</span>
+            </div>
+            <h3 data-zh="系统邮箱" data-en="Hub Email">系统邮箱</h3>
+            <p data-zh="告别插电脑敲命令。在手机里填好邮箱和授权码，一键添加到 BlackBerry Hub，之后手机直接收发邮件。" data-en="No PC or scripts needed. Enter your address and auth code on-device to add IMAP/POP mailboxes directly into BlackBerry Hub.">
+              告别插电脑敲命令。在手机里填好邮箱和授权码，一键添加到 BlackBerry Hub，之后手机直接收发邮件。
+            </p>
+            <ul class="card-points">
+              <li data-zh="自动识别 QQ、Foxmail、163、126、Yeah、新浪、阿里云及自定义服务器" data-en="Auto-detects QQ, 163, 126, Yeah, Sina, Aliyun, plus custom servers">自动识别 QQ、Foxmail、163、126、Yeah、新浪、阿里云及自定义服务器</li>
+              <li data-zh="授权码经内存管道传入隔离目录，写完即刻销毁，绝不落盘共享目录" data-en="Auth codes flow only through a private root pipe and are deleted immediately">授权码经内存管道传入隔离目录，写完即刻销毁，绝不落盘共享目录</li>
+            </ul>
+            <div class="card-foot">
+              <span data-zh="直连系统 Hub" data-en="Direct to BB10 Hub">直连系统 Hub</span>
+              <span data-zh="不经过任何中转" data-en="Direct Mail Server">不经过任何中转</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 02: Standalone Companion Apps -->
+    <section id="apps" class="section" style="padding-top: 12px;">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">02 · APPS</div>
+            <h2 class="section-title" data-zh="三款独立应用，轻重分开装" data-en="Three Standalone Apps, Right-Sized">三款独立应用，轻重分开装</h2>
+          </div>
+          <p class="section-sub" data-zh="需要独立桌面入口的应用保持各自图标。小体积应用直接随工具箱离线装，大体积浏览器按需传入，避免冗余占空间。" data-en="Full apps keep their own home-screen icons. Compact apps ship bundled offline; the 63 MB browser installs on demand.">
+            需要独立桌面入口的应用保持各自图标。小体积应用直接随工具箱离线装，大体积浏览器按需传入，避免冗余占空间。
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <article class="card">
+            <div class="card-top">
+              <span class="card-code">05 · RECORDER</span>
+              <span class="badge ok" data-zh="内置离线装 · 301 KB" data-en="Bundled · 301 KB">内置离线装 · 301 KB</span>
+            </div>
+            <h3 data-zh="通话录音" data-en="Call Recorder">通话录音</h3>
+            <p data-zh="黑莓 10 原生通话录音与回放管理应用。在工具箱内点击即可离线安装、检查更新或直接打开。" data-en="Native BlackBerry 10 call recording manager — install, upgrade, or launch offline right from OctoBBTools.">
+              黑莓 10 原生通话录音与回放管理应用。在工具箱内点击即可离线安装、检查更新或直接打开。
+            </p>
+            <div class="card-foot">
+              <span>v__RECORDER_VER__</span>
+              <span data-zh="内置离线安装" data-en="Offline Bundled">内置离线安装</span>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-top">
+              <span class="card-code">06 · VOLTE</span>
+              <span class="badge ok" data-zh="内置离线装 · 699 KB" data-en="Bundled · 699 KB">内置离线装 · 699 KB</span>
+            </div>
+            <h3>BB10 VoLTE</h3>
+            <p data-zh="一键安装 VoLTE 手机端管理应用。工具箱只负责安全安装和打开，绝不私自修改基带或运营商设置。" data-en="One-tap installer for the BB10 VoLTE mobile app. Registers and launches cleanly without modifying radio files.">
+              一键安装 VoLTE 手机端管理应用。工具箱只负责安全安装和打开，绝不私自修改基带或运营商设置。
+            </p>
+            <div class="card-foot">
+              <span>v__VOLTE_VER__</span>
+              <a href="https://bb10-volte.octoooo.com" target="_blank" rel="noopener">bb10-volte ↗</a>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-top">
+              <span class="card-code">07 · BROWSER</span>
+              <span class="badge copper" data-zh="按需安装 · 63.3 MB" data-en="Optional · 63.3 MB">按需安装 · 63.3 MB</span>
+            </div>
+            <h3 data-zh="简览浏览器" data-en="BB10 Browser">简览浏览器</h3>
+            <p data-zh="更现代的网页渲染内核，轻松浏览日常网站。将安装包放入手机 downloads 目录，工具箱自动校验并安装。" data-en="Modern browser engine for everyday websites. Drop bb10-browser.bar in the phone's downloads folder to install.">
+              更现代的网页渲染内核，轻松浏览日常网站。将安装包放入手机 downloads 目录，工具箱自动校验并安装。
+            </p>
+            <div class="card-foot">
+              <span>v__BROWSER_VER__</span>
+              <span>downloads/bb10-browser.bar</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 03: Safety & Architecture Band -->
+    <section id="kernel" class="section monolith">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">03 · SAFETY &amp; DESIGN</div>
+            <h2 class="section-title" data-zh="单文件即装即用，清爽克制不乱改" data-en="Single-File, Zero Daemon, Respectful of Your Phone">单文件即装即用，清爽克制不乱改</h2>
+          </div>
+          <p class="section-sub" data-zh="直接调用 AutoRoot V4 原生入口，无需额外装后台助手；每项修复均有校验、备份与明确安全边界。" data-en="Calls AutoRoot V4 natively with zero background daemon, strict SHA-256 verification, and clean safety boundaries.">
+            直接调用 AutoRoot V4 原生入口，无需额外装后台助手；每项修复均有校验、备份与明确安全边界。
+          </p>
+        </div>
+
+        <div class="harness-grid">
+          <div class="layer-list">
+            <button class="layer-item active" type="button">
+              <div>
+                <div class="layer-id">01</div>
+                <div class="layer-title" data-zh="单文件直连 Root，免装后台助手" data-en="Single BAR, Zero Extra Daemon">单文件直连 Root，免装后台助手</div>
+                <div class="layer-desc" data-zh="装完一个 BAR 就能直接用，按需直调 AutoRoot V4 原生入口，不常驻后台、不占内存" data-en="Install one BAR and go — calls AutoRoot V4 natively on demand with zero background daemon">装完一个 BAR 就能直接用，按需直调 AutoRoot V4 原生入口，不常驻后台、不占内存</div>
+              </div>
+              <span class="layer-tag">DIRECT</span>
+            </button>
+            <button class="layer-item" type="button">
+              <div>
+                <div class="layer-id">02</div>
+                <div class="layer-title" data-zh="安装前自动验真，不降级覆盖" data-en="Verified Integrity & No Downgrade">安装前自动验真，不降级覆盖</div>
+                <div class="layer-desc" data-zh="内置与外部包均校验 SHA-256，手机已是新版会自动跳过" data-en="Every payload is SHA-256 verified and newer versions are preserved">内置与外部包均校验 SHA-256，手机已是新版会自动跳过</div>
+              </div>
+              <span class="layer-tag">VERIFY</span>
+            </button>
+            <button class="layer-item" type="button">
+              <div>
+                <div class="layer-id">03</div>
+                <div class="layer-title" data-zh="仅保留必要自启，关机重启自动恢复" data-en="Minimal, Isolated Cold-Boot Hooks">仅保留必要自启，关机重启自动恢复</div>
+                <div class="layer-desc" data-zh="天气、地图、语音各自独立自启，工具箱本身零开机钩子、秒开缓存" data-en="Only Weather, Maps, and Voice keep boot hooks; toolkit itself adds zero boot hooks">天气、地图、语音各自独立自启，工具箱本身零开机钩子、秒开缓存</div>
+              </div>
+              <span class="layer-tag">CLEAN</span>
+            </button>
+            <button class="layer-item" type="button">
+              <div>
+                <div class="layer-id">04</div>
+                <div class="layer-title" data-zh="隐私与安全红线，永久免费声明" data-en="Privacy Boundaries & Free Policy">隐私与安全红线，永久免费声明</div>
+                <div class="layer-desc" data-zh="不改基带、不删商店，邮箱授权码不落共享目录；个人永久免费，暂不开源" data-en="Untouched radio, zero shared-storage secrets; free for personal use, source closed">不改基带、不删商店，邮箱授权码不落共享目录；个人永久免费，暂不开源</div>
+              </div>
+              <span class="layer-tag">GUARD</span>
+            </button>
+          </div>
+
+          <div class="layer-panel">
+            <div>
+              <div id="layerKicker" class="layer-panel-kicker">01 · DIRECT ROOT BRIDGE</div>
+              <h3 id="layerTitle">单文件直连 Root，免装后台助手</h3>
+              <p id="layerBody"></p>
+            </div>
+            <pre id="layerCode" class="code-slab"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 04: Download & User-Friendly Two-Track Install Guide -->
+    <section id="install" class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">04 · DOWNLOAD &amp; INSTALL GUIDE</div>
+            <h2 class="section-title" data-zh="选择你的情况，按步骤轻松安装" data-en="Step-by-Step Install Guide">选择你的情况，按步骤轻松安装</h2>
+          </div>
+          <p class="section-sub" data-zh="适用条件：BlackBerry 10.3.3.3216 且已刷入 AutoRoot V4。无需运行任何电脑脚本，装好单个 BAR 即可全部在手机上完成。" data-en="Requires BlackBerry 10.3.3.3216 with AutoRoot V4. No PC scripts needed — install one BAR and manage everything on-device.">
+            适用条件：BlackBerry 10.3.3.3216 且已刷入 AutoRoot V4。无需运行任何电脑脚本，装好单个 BAR 即可全部在手机上完成。
+          </p>
+        </div>
+
+        <div class="install-grid">
+          <div class="panel">
+            <div class="track-header">
+              <h3 data-zh="安装步骤" data-en="How to Install">安装步骤</h3>
+              <div class="track-tabs" role="tablist">
+                <button class="track-tab active" type="button" data-track="volte" data-zh="已装过 BB10 VoLTE / 已 Root" data-en="Already Rooted / VoLTE User">已装过 BB10 VoLTE / 已 Root</button>
+                <button class="track-tab" type="button" data-track="new" data-zh="全新用户（从零开始）" data-en="New BB10 User">全新用户（从零开始）</button>
+              </div>
+            </div>
+
+            <!-- Track A: Existing BB10 VoLTE / AutoRoot V4 users -->
+            <div class="track-pane active" data-track-pane="volte">
+              <p class="track-intro" data-zh="你手机里已经装好 AutoRoot V4 了，不需要重做任何 Root，直接装这一个安装包就行，全程不到 1 分钟。" data-en="Your phone already has AutoRoot V4 ready. Just install this single BAR file — takes under a minute.">
+                你手机里已经装好 AutoRoot V4 了，不需要重做任何 Root，直接装这一个安装包就行，全程不到 1 分钟。
+              </p>
+              <ol class="step-list">
+                <li>
+                  <span class="step-num">01</span>
+                  <div>
+                    <strong data-zh="确认手机已弹出「Root 成功」提示" data-en="Wait for the Root Ready notice">确认手机已弹出「Root 成功」提示</strong>
+                    <div class="step-desc" data-zh="如果刚重启完手机，先解锁稍等几秒，看到系统顶部弹出 Root 成功提示再继续。" data-en="After a reboot, unlock your phone and wait a few seconds for the AutoRoot success notification.">
+                      如果刚重启完手机，先解锁稍等几秒，看到系统顶部弹出 Root 成功提示再继续。
+                    </div>
+                  </div>
+                </li>
+                <li>
+                  <span class="step-num">02</span>
+                  <div>
+                    <strong data-zh="下载 OctoBBTools.bar（__BAR_MB__）" data-en="Download OctoBBTools.bar (__BAR_MB__)">下载 OctoBBTools.bar（__BAR_MB__）</strong>
+                    <div class="step-desc" data-zh="单个文件已内置天气、地图、语音输入、通话录音和 BB10 VoLTE，无需分开找资源。" data-en="One compact file includes Weather, Maps, Voice Input, Call Recorder, and BB10 VoLTE offline.">
+                      单个文件已内置天气、地图、语音输入、通话录音和 BB10 VoLTE，无需分开找资源。
+                    </div>
+                    <div class="step-downloads">
+                      <a class="btn btn-primary btn-sm" href="/downloads/octobbtools.bar" download="octobbtools.bar">octobbtools.bar (__BAR_MB__)</a>
+                      <a class="btn btn-secondary btn-sm" href="/downloads/SHA256SUMS.txt" target="_blank">SHA256SUMS.txt</a>
+                      <a class="btn btn-secondary btn-sm" href="/downloads/release.json" target="_blank">release.json</a>
+                    </div>
+                  </div>
+                </li>
+                <li>
+                  <span class="step-num">03</span>
+                  <div>
+                    <strong data-zh="用手机 BARinstaller 或电脑 Sachesi 安装" data-en="Install via BARinstaller or Sachesi">用手机 BARinstaller 或电脑 Sachesi 安装</strong>
+                    <div class="step-desc" data-zh="手机里有兼容的 BARinstaller 时，直接点下载好的 BAR 即可安装；也可以用电脑上的 Sachesi / Darcy's BlackBerry Tools 连线拖入安装。" data-en="Open the downloaded BAR directly with BARinstaller on your phone, or drag it into Sachesi on your computer.">
+                      手机里有兼容的 BARinstaller 时，直接点下载好的 BAR 即可安装；也可以用电脑上的 Sachesi / Darcy's BlackBerry Tools 连线拖入安装。
+                    </div>
+                  </div>
+                </li>
+                <li>
+                  <span class="step-num">04</span>
+                  <div>
+                    <strong data-zh="打开 OctoBBTools，点「一键安装」即可" data-en="Open OctoBBTools and tap Install All">打开 OctoBBTools，点「一键安装」即可</strong>
+                    <div class="step-desc" data-zh="首次打开请允许一次系统权限提示。点底部「一键安装」会自动启用天气/地图/语音并装好通话录音（已装过的 VoLTE 会自动跳过、绝不覆盖你的配置）。" data-en="Tap Allow on the initial BB10 permission prompt. Tap Install All — existing VoLTE setup is preserved untouched.">
+                      首次打开请允许一次系统权限提示。点底部「一键安装」会自动启用天气/地图/语音并装好通话录音（已装过的 VoLTE 会自动跳过、绝不覆盖你的配置）。
+                    </div>
+                  </div>
+                </li>
+              </ol>
+            </div>
+
+            <!-- Track B: Brand-new BB10 users -->
+            <div class="track-pane" data-track-pane="new">
+              <p class="track-intro" data-zh="第一次给黑莓 10 装增强工具？只需两步准备（确认系统 + 完成 AutoRoot V4），之后就能全部在手机里点一点搞定。" data-en="First time setting up BlackBerry 10 enhancements? Complete AutoRoot V4 once, then manage everything right on your phone.">
+                第一次给黑莓 10 装增强工具？只需两步准备（确认系统 + 完成 AutoRoot V4），之后就能全部在手机里点一点搞定。
+              </p>
+              <ol class="step-list">
+                <li>
+                  <span class="step-num">01</span>
+                  <div>
+                    <strong data-zh="核对手机系统版本" data-en="Verify Your OS Version">核对手机系统版本</strong>
+                    <div class="step-desc" data-zh="打开「设置 → 关于 → 操作系统」，确认版本为 10.3.3.3216（已实测支持 Q10 / Q20）。" data-en="Open Settings → About → OS and verify version 10.3.3.3216 (verified on Q10 and Q20).">
+                      打开「设置 → 关于 → 操作系统」，确认版本为 10.3.3.3216（已实测支持 Q10 / Q20）。
+                    </div>
+                  </div>
+                </li>
+                <li>
+                  <span class="step-num">02</span>
+                  <div>
+                    <strong data-zh="开启开发模式并完成 AutoRoot V4" data-en="Enable Dev Mode & Complete AutoRoot V4">开启开发模式并完成 AutoRoot V4</strong>
+                    <div class="step-desc">
+                      <span data-zh="在「设置 → 安全和隐私 → 开发模式」打开开关并设个简单密码，按准备指南用电脑完成一次 AutoRoot V4，重启后看到「Root 成功」即可。" data-en="Turn on Development Mode in Settings, apply AutoRoot V4 once following the prep guide, and reboot until you see Root succeeded.">在「设置 → 安全和隐私 → 开发模式」打开开关并设个简单密码，按准备指南用电脑完成一次 AutoRoot V4，重启后看到「Root 成功」即可。</span>
+                      <a class="inline-link" href="https://bb10-volte.octoooo.com/guide.html#prepare" target="_blank" rel="noopener" data-zh="查看 AutoRoot 准备指南 ↗" data-en="AutoRoot Prep Guide ↗">查看 AutoRoot 准备指南 ↗</a>
+                    </div>
+                  </div>
+                </li>
+                <li>
+                  <span class="step-num">03</span>
+                  <div>
+                    <strong data-zh="把 OctoBBTools.bar 装进手机" data-en="Sideload OctoBBTools.bar">把 OctoBBTools.bar 装进手机</strong>
+                    <div class="step-desc" data-zh="下载下方安装包，用电脑上的 Sachesi（Windows/Mac 通用）连上手机数据线，把 octobbtools.bar 拖进安装页等待完成即可。" data-en="Download the BAR below, connect your phone via USB, and drop octobbtools.bar into Sachesi to install.">
+                      下载下方安装包，用电脑上的 Sachesi（Windows/Mac 通用）连上手机数据线，把 octobbtools.bar 拖进安装页等待完成即可。
+                    </div>
+                    <div class="step-downloads">
+                      <a class="btn btn-primary btn-sm" href="/downloads/octobbtools.bar" download="octobbtools.bar">octobbtools.bar (__BAR_MB__)</a>
+                      <a class="btn btn-secondary btn-sm" href="/downloads/SHA256SUMS.txt" target="_blank">SHA256SUMS.txt</a>
+                    </div>
+                  </div>
+                </li>
+                <li>
+                  <span class="step-num">04</span>
+                  <div>
+                    <strong data-zh="在手机里一键启用全部常用能力" data-en="Enable Everything On-Device">在手机里一键启用全部常用能力</strong>
+                    <div class="step-desc" data-zh="打开桌面的 OctoBBTools，首次弹窗点「允许」→ 点底部「一键安装」。天气、地图、语音输入、通话录音与 VoLTE 会自动装好；点「系统邮箱」填 QQ/163 授权码即可直连 Hub。" data-en="Open OctoBBTools, tap Allow once, then tap Install All. Weather, Maps, Voice, Recorder, and VoLTE set up offline; add mailboxes in Hub Email.">
+                      打开桌面的 OctoBBTools，首次弹窗点「允许」→ 点底部「一键安装」。天气、地图、语音输入、通话录音与 VoLTE 会自动装好；点「系统邮箱」填 QQ/163 授权码即可直连 Hub。
+                    </div>
+                  </div>
+                </li>
+              </ol>
+            </div>
+
+            <div class="install-note">
+              <strong data-zh="安装简览浏览器（可选）与小贴士" data-en="Optional Browser & Tips">安装简览浏览器（可选）与小贴士</strong>
+              <p data-zh="简览浏览器包体约 63 MB，按需把 bb10-browser.bar 复制到手机 downloads 目录，在工具箱里点击「简览浏览器」即可离线安装。长按任意卡片可单独重新修复；工具箱针对个人永久免费使用，本项目暂不开源。" data-en="To add the 63 MB Browser later, copy bb10-browser.bar to your phone's downloads folder and tap Browser inside OctoBBTools. Long-press any card to repair/reinstall individually. Free for personal use; currently closed-source.">
+                简览浏览器包体约 63 MB，按需把 <code>bb10-browser.bar</code> 复制到手机 <code>downloads</code> 目录，在工具箱里点击「简览浏览器」即可离线安装。长按任意卡片可单独重新修复；工具箱针对个人永久免费使用，本项目暂不开源。
+              </p>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3 data-zh="实机测试记录" data-en="Verified Devices">实机测试记录</h3>
+            <p style="font-size:13.5px;color:var(--muted);margin:0 0 8px;" data-zh="以下结果均来自真机完整走查，包含单包直连 Root（零后台常驻进程）与“卸载还原 → 离线重装”闭环实测。" data-en="Verified on physical Q10 and Q20 hardware with single-BAR direct Root execution (zero background daemon) and full offline restore-and-reinstall testing.">
+              以下结果均来自真机完整走查，包含单包直连 Root（零后台常驻进程）与“卸载还原 → 离线重装”闭环实测。
+            </p>
+            <div class="table-scroll">
+              <table class="ledger-table">
+                <thead>
+                  <tr>
+                    <th data-zh="测试项目" data-en="Check">测试项目</th>
+                    <th>Q10 (SQN100-3)</th>
+                    <th>Q20 (SQC100-2)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td data-zh="系统版本" data-en="OS Version">系统版本</td>
+                    <td class="mono">10.3.3.3216</td>
+                    <td class="mono">10.3.3.3216</td>
+                  </tr>
+                  <tr>
+                    <td data-zh="单包直连 Root（免后台助手）" data-en="Single BAR Direct Root">单包直连 Root（免后台助手）</td>
+                    <td class="status-ok" data-zh="支持" data-en="READY">支持</td>
+                    <td class="status-ok" data-zh="通过" data-en="PASS">通过</td>
+                  </tr>
+                  <tr>
+                    <td data-zh="4 项内置功能（天气/地图/语音/邮箱）" data-en="4 Built-in Capabilities">4 项内置功能（天气/地图/语音/邮箱）</td>
+                    <td class="status-ok" data-zh="通过" data-en="PASS">通过</td>
+                    <td class="status-ok" data-zh="通过" data-en="PASS">通过</td>
+                  </tr>
+                  <tr>
+                    <td data-zh="3 款独立应用（录音/VoLTE/简览）" data-en="3 Standalone Apps">3 款独立应用（录音/VoLTE/简览）</td>
+                    <td class="status-ok" data-zh="通过" data-en="PASS">通过</td>
+                    <td class="status-ok" data-zh="通过" data-en="PASS">通过</td>
+                  </tr>
+                  <tr>
+                    <td data-zh="四页浅色界面与冷启动秒开" data-en="4-Page Light UI & Fast Boot">四页浅色界面与冷启动秒开</td>
+                    <td class="status-ok" data-zh="支持" data-en="READY">支持</td>
+                    <td class="status-ok" data-zh="通过 (~138ms)" data-en="PASS (~138ms)">通过 (~138ms)</td>
+                  </tr>
+                  <tr>
+                    <td data-zh="离线还原与重装闭环" data-en="Offline Restore & Reinstall">离线还原与重装闭环</td>
+                    <td class="mono">—</td>
+                    <td class="status-ok" data-zh="通过" data-en="PASS">通过</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-top">
+        <a class="brand-lockup" href="https://octoooo.com" target="_blank" rel="noopener">
+          <svg class="brand-mark" style="width:24px;height:24px" viewBox="0 0 100 100" aria-hidden="true">
+            <path stroke="currentColor" fill="none" stroke-width="11.4" stroke-linecap="round" stroke-linejoin="round" d="M87.57 39.93 C87.64 42.03 88.14 48.28 87.99 52.49 C87.84 56.70 87.85 61.08 86.70 65.20 C85.54 69.33 83.80 73.92 81.06 77.24 C78.32 80.56 74.19 83.35 70.27 85.11 C66.35 86.87 61.73 87.33 57.52 87.80 C53.31 88.27 49.22 88.23 45.01 87.93 C40.79 87.63 36.29 87.45 32.24 86.01 C28.20 84.56 23.79 82.30 20.75 79.25 C17.70 76.21 15.44 71.80 13.99 67.76 C12.55 63.71 12.37 59.21 12.07 54.99 C11.77 50.78 11.73 46.69 12.20 42.48 C12.67 38.27 13.13 33.65 14.89 29.73 C16.65 25.81 19.44 21.68 22.76 18.94 C26.08 16.20 30.67 14.46 34.80 13.30 C38.92 12.15 43.30 12.16 47.51 12.01 C51.72 11.86 57.97 12.36 60.07 12.43"/>
+            <line stroke="#C97353" x1="50" y1="50" x2="78.85" y2="21.15" stroke-width="8.4" stroke-linecap="round"/>
+            <circle fill="#C97353" cx="50" cy="50" r="7.6"/>
+          </svg>
+          <span class="brand-name"><span class="copper">O</span>ctoLab</span>
+          <span class="brand-sep" aria-hidden="true"></span>
+          <span class="brand-lab" data-zh="千手实验室" data-en="OctoLab">千手实验室</span>
+        </a>
+        <div class="footer-links">
+          <a href="https://octoooo.com" target="_blank" rel="noopener" data-zh="千手实验室官网" data-en="OctoLab Home">千手实验室官网</a>
+          <a href="https://bb10-volte.octoooo.com" target="_blank" rel="noopener">BB10 VoLTE</a>
+          <a href="https://octoooo.com/skills" target="_blank" rel="noopener">Skills</a>
+          <a href="https://octoooo.com/blog" target="_blank" rel="noopener" data-zh="工程博客" data-en="Blog">工程博客</a>
+          <a href="mailto:octoooo@octoooo.com">octoooo@octoooo.com</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <div class="footer-legal">
+          <span data-zh="© 2026 千手实验室 · 个人永久免费，暂不开源" data-en="© 2026 OctoLab · Free for personal use, source closed">© 2026 千手实验室 · 个人永久免费，暂不开源</span>
+          <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">京ICP备2025153079号-1</a>
+          <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11011502039306" target="_blank" rel="noopener">京公网安备11011502039306号</a>
+        </div>
+        <a href="#top" class="mono" data-zh="回到顶部 ↑" data-en="Top ↑">回到顶部 ↑</a>
+      </div>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

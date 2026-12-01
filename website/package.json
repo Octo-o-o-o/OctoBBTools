@@ -1,0 +1,11 @@
+{
+  "name": "octobbtools-website",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "OctoBBTools official product website (bbtools.octoooo.com)",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "deploy": "node scripts/build.mjs && npx --yes wrangler deploy"
+  }
+}
