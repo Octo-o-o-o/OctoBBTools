@@ -13,6 +13,6 @@ add_executable(octobbtools
     ${MOC_SOURCES})
 target_include_directories(octobbtools PRIVATE src)
 target_link_libraries(octobbtools PRIVATE
-    bbcascades bbdata bbsystem
+    bbcascades bbcascadespickers bbdata bbsystem
     QtDeclarative QtScript QtSvg QtSql sqlite3 z QtXmlPatterns
     QtGui QtNetwork socket QtCore crypto)

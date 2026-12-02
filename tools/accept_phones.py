@@ -467,12 +467,18 @@ def one_phone(info, password, catalog, proxy=None, connect_process=None):
                 raise SystemExit("%s item %s not installed: %s" % (info["kind"], item_id, by_id.get(item_id)))
         if by_id.get("email", {}).get("state") != "ready":
             raise SystemExit("%s email tool not ready: %s" % (info["kind"], by_id.get("email")))
+        if by_id.get("font", {}).get("state") != "ready":
+            raise SystemExit("%s font tool not ready: %s" % (info["kind"], by_id.get("font")))
 
-        # Verify built-in Email PIM status query
+        # Verify built-in Email PIM & System Font status queries
         email_data = parse_agent_json(run_agent(interface, "email-status"))
         if not email_data.get("ok"):
             raise SystemExit("%s email-status failed: %s" % (info["kind"], email_data))
         print("EMAIL_ACCOUNTS", info["kind"], len(email_data.get("accounts", [])))
+        font_data = parse_agent_json(run_agent(interface, "font-status"))
+        if not font_data.get("ok"):
+            raise SystemExit("%s font-status failed: %s" % (info["kind"], font_data))
+        print("FONT_ACTIVE", info["kind"], bool((font_data.get("summary") or {}).get("active")))
 
         # Verify built-in Voice & Map local daemons
         if not verify_voice_http(interface):

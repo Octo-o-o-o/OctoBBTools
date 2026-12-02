@@ -3,6 +3,12 @@
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: SAMEORIGIN
 
+/
+  Cache-Control: no-cache
+
+/index.html
+  Cache-Control: no-cache
+
 /downloads/*.bar
   Content-Type: application/octet-stream
   Content-Disposition: attachment; filename="octobbtools.bar"
@@ -10,3 +16,6 @@
 
 /site-assets/fonts/*
   Cache-Control: public, max-age=31536000, immutable
+
+/site-assets/media/*
+  Cache-Control: public, max-age=86400

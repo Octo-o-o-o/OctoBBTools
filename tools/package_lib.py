@@ -50,6 +50,15 @@ SOURCES = (
         "path": None,
     },
     {
+        "id": "font",
+        "title": "系统字体",
+        "section": "system",
+        "kind": "tool",
+        "bundled": True,
+        "invoke_target": "",
+        "path": None,
+    },
+    {
         "id": "recorder",
         "title": "通话录音",
         "section": "app",

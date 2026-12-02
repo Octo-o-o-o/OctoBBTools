@@ -33,6 +33,25 @@ if (fs.existsSync(supportSrc)) {
   }
 }
 
+// Sync 16:9 desktop website walkthrough video, poster & VTT subtitles when available
+const demoDir = path.join(repoRoot, 'docs', 'recordings', 'octobbtools-showcase-web');
+const mediaDst = path.join(distDir, 'site-assets', 'media');
+if (fs.existsSync(demoDir)) {
+  fs.mkdirSync(mediaDst, { recursive: true });
+  const mp4Files = fs.readdirSync(demoDir).filter((n) => n.endsWith('.mp4') && !n.startsWith('body-'));
+  if (mp4Files.length > 0) {
+    fs.copyFileSync(path.join(demoDir, mp4Files[0]), path.join(mediaDst, 'octobbtools-demo.mp4'));
+  }
+  const posterSrc = path.join(demoDir, 'cover.png');
+  if (fs.existsSync(posterSrc)) {
+    fs.copyFileSync(posterSrc, path.join(mediaDst, 'octobbtools-demo-poster.png'));
+  }
+  const vttSrc = path.join(demoDir, 'subtitles.vtt');
+  if (fs.existsSync(vttSrc)) {
+    fs.copyFileSync(vttSrc, path.join(mediaDst, 'octobbtools-demo.vtt'));
+  }
+}
+
 const barBytes = fs.readFileSync(barSrc);
 const barSha = crypto.createHash('sha256').update(barBytes).digest('hex');
 const barMb = `${(barBytes.length / (1024 * 1024)).toFixed(2)} MB`;
@@ -41,10 +60,10 @@ const byId = Object.fromEntries(catalog.items.map((item) => [item.id, item]));
 
 const barDesc = fs.readFileSync(path.join(repoRoot, 'app', 'native', 'bar-descriptor.xml'), 'utf-8');
 const verNum = (barDesc.match(/<versionNumber>([^<]+)<\/versionNumber>/) || [])[1] || '1.0.0';
-const buildId = (barDesc.match(/<buildId>([^<]+)<\/buildId>/) || [])[1] || '5';
+const buildId = (barDesc.match(/<buildId>([^<]+)<\/buildId>/) || [])[1] || '11';
 const appVersion = `${verNum}.${buildId}`;
 
-const browserSize = byId.browser?.size || 63271277;
+const browserSize = byId.browser?.size || 63340534;
 const browserSha = byId.browser?.sha256 || '';
 const browserMb = `${(browserSize / (1024 * 1024)).toFixed(1)} MB`;
 const browserUrl = 'https://bb10-downloads.octoooo.com/bbtools/bb10-browser.bar';
@@ -83,7 +102,7 @@ const releaseMeta = {
     browser: {
       name: 'BB-Chromium',
       package_id: byId.browser?.package_name || 'com.octoooo.bb10browser',
-      version: byId.browser?.version || '2.0.0.5',
+      version: byId.browser?.version || '2.0.0.6',
       file: 'bb10-browser.bar',
       url: browserUrl,
       size: browserSize,
@@ -114,13 +133,17 @@ fs.writeFileSync(path.join(downloadsDir, 'release.json'), JSON.stringify(release
 
 const indexPath = path.join(distDir, 'index.html');
 let html = fs.readFileSync(indexPath, 'utf-8');
+const cssHash = crypto.createHash('sha256').update(fs.readFileSync(path.join(distDir, 'styles.css'))).digest('hex').slice(0, 8);
+const jsHash = crypto.createHash('sha256').update(fs.readFileSync(path.join(distDir, 'app.js'))).digest('hex').slice(0, 8);
 const replacements = {
   '__VERSION__': appVersion,
+  '__CSS_HASH__': cssHash,
+  '__JS_HASH__': jsHash,
   '__BAR_MB__': barMb,
   '__BAR_SHA256__': barSha,
-  '__RECORDER_VER__': byId.recorder?.version || '0.1.0.2',
-  '__VOLTE_VER__': byId.volte?.version || '0.2.7.0',
-  '__BROWSER_VER__': byId.browser?.version || '2.0.0.5',
+  '__RECORDER_VER__': byId.recorder?.version || '0.1.0.3',
+  '__VOLTE_VER__': byId.volte?.version || '0.2.8.0',
+  '__BROWSER_VER__': byId.browser?.version || '2.0.0.6',
   '__BROWSER_MB__': browserMb,
   '__SACHESI_MB__': sachesiMb,
 };

@@ -37,6 +37,13 @@ NavigationPane {
         }
     }
 
+    function showFont() {
+        if (nav.top !== homePage) return
+        var page = fontPageDef.createObject()
+        nav.push(page)
+        tools.refreshFont()
+    }
+
     function showAbout() {
         if (nav.top !== homePage) return
         var page = aboutPageDef.createObject()
@@ -86,6 +93,13 @@ NavigationPane {
                 enabled: !tools.busy
                 shortcuts: [ Shortcut { key: "E" } ]
                 onTriggered: nav.showEmail()
+            },
+            ActionItem {
+                title: "\u7cfb\u7edf\u5b57\u4f53"
+                imageSource: "asset:///icons/ic_font.png"
+                enabled: !tools.busy
+                shortcuts: [ Shortcut { key: "F" } ]
+                onTriggered: nav.showFont()
             },
             ActionItem {
                 title: "\u5173\u4e8e OctoLab"
@@ -317,7 +331,7 @@ NavigationPane {
                                     ActionItem {
                                         title: "\u91cd\u65b0\u4fee\u590d / \u91cd\u88c5"
                                         imageSource: "asset:///icons/ic_restart.png"
-                                        enabled: cardRoot.ListItem.view.canMutate && ListItemData.id !== "email"
+                                        enabled: cardRoot.ListItem.view.canMutate && ListItemData.id !== "email" && ListItemData.id !== "font"
                                         onTriggered: cardRoot.ListItem.view.triggerReinstall(cardRoot.ListItem.indexPath)
                                     }
                                 }
@@ -434,6 +448,10 @@ NavigationPane {
             source: "EmailPage.qml"
         },
         ComponentDefinition {
+            id: fontPageDef
+            source: "FontPage.qml"
+        },
+        ComponentDefinition {
             id: aboutPageDef
             source: "AboutPage.qml"
         },
@@ -444,7 +462,7 @@ NavigationPane {
         SystemDialog {
             id: browserGuideDialog
             title: "\u5982\u4f55\u5b89\u88c5 BB-Chromium"
-            body: "BB-Chromium \u5b89\u88c5\u5305\u7ea6 63 MB\uff0c\u4e3a\u4fdd\u6301\u5de5\u5177\u7bb1\u8f7b\u5de7\uff0c\u672a\u5185\u7f6e\u5728\u672c\u5305\u4e2d\u3002\n\n\u8bf7\u4ece\u5b98\u7f51\u4e0b\u8f7d bb10-browser.bar \u5e76\u590d\u5236\u5230\u624b\u673a\u7684 downloads \u76ee\u5f55\uff0c\u7136\u540e\u56de\u5230\u8fd9\u91cc\u70b9\u51fb\u201cBB-Chromium\u201d\u5373\u53ef\u4e00\u952e\u79bb\u7ebf\u5b89\u88c5\u3002"
+            body: "BB-Chromium \u5b89\u88c5\u5305\u7ea6 60 MB\uff0c\u4e3a\u4fdd\u6301\u5de5\u5177\u7bb1\u8f7b\u5de7\uff0c\u672a\u5185\u7f6e\u5728\u672c\u5305\u4e2d\u3002\n\n\u8bf7\u4ece\u5b98\u7f51\u4e0b\u8f7d bb10-browser.bar \u5e76\u590d\u5236\u5230\u624b\u673a\u7684 downloads \u76ee\u5f55\uff0c\u7136\u540e\u56de\u5230\u8fd9\u91cc\u70b9\u51fb\u201cBB-Chromium\u201d\u5373\u53ef\u4e00\u952e\u79bb\u7ebf\u5b89\u88c5\u3002"
             confirmButton.label: "\u77e5\u9053\u4e86"
             cancelButton.label: ""
         }
@@ -458,6 +476,7 @@ NavigationPane {
     onCreationCompleted: {
         tools.openVoicePage.connect(nav.showVoice)
         tools.openEmailPage.connect(nav.showEmail)
+        tools.openFontPage.connect(nav.showFont)
         tools.openAboutPage.connect(nav.showAbout)
         tools.toastMessage.connect(function(text) {
             toast.body = text

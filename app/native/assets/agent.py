@@ -2,10 +2,12 @@
 """On-phone OctoBBTools agent. Python 3.2 on BlackBerry 10. One JSON line on stdout."""
 from __future__ import print_function
 
+import array
 import hashlib
 import io
 import json
 import os
+import struct
 import subprocess
 import sys
 import time
@@ -19,6 +21,31 @@ SHARED = "/accounts/1000/shared/misc/octobbtools"
 DOWNLOADS = "/accounts/1000/shared/downloads"
 EMAIL_REQ_PRIVATE = BASE + "/email.req"
 EMAIL_REQ_SHARED = SHARED + "/email.req"
+FONT_STORE = "/var/octobbtools_fonts"
+FONT_REGULAR_FILE = FONT_STORE + "/custom_regular.ttf"
+FONT_BOLD_FILE = FONT_STORE + "/custom_bold.ttf"
+FONT_STATE_FILE = FONT_STORE + "/state.json"
+FONT_BOOT_SCRIPT = FONT_STORE + "/apply_boot.sh"
+FONT_REQ_PRIVATE = BASE + "/font.req"
+FONT_TARGET_MHEIM = "/base/usr/fonts/font_repository/monotype/MHeiM.GB18030_200910.ttf"
+FONT_TARGET_MHEIB = "/base/usr/fonts/font_repository/monotype/MHeiB.GB18030_200910.ttf"
+FONT_USR_MHEIM = "/usr/fonts/font_repository/monotype/MHeiM.GB18030_200910.ttf"
+FONT_USR_MHEIB = "/usr/fonts/font_repository/monotype/MHeiB.GB18030_200910.ttf"
+FONT_MIN_BYTES = 1024
+FONT_MAX_BYTES = 64 * 1024 * 1024
+FONT_BOOT_START = "# bb10-font-boot-start"
+FONT_BOOT_END = "# bb10-font-boot-end"
+FONT_REQUIRED_TABLES = ("head", "hhea", "maxp", "hmtx", "cmap", "loca", "glyf", "name", "OS/2", "post")
+FONT_SCAN_DIRS = (
+    ("/accounts/1000/shared/downloads", 2),
+    ("/accounts/1000/shared/documents", 2),
+    ("/accounts/1000/shared/misc/fonts", 2),
+    ("/accounts/1000/shared/misc/octobbtools/fonts", 2),
+    ("/accounts/1000/shared/misc", 1),
+    ("/accounts/1000/removable/sdcard/downloads", 2),
+    ("/accounts/1000/removable/sdcard/fonts", 2),
+    ("/accounts/1000/removable/sdcard", 1),
+)
 PPS = "/pps/system/installer/upd/current"
 INSTALLER = "/var/rootdata/installer"
 LIB_PATH = "/base/usr/lib:/base/lib:/base/lib/dll:/radio/lib:/radio/lib/dll:/radio/usr/lib:/proc/boot"
@@ -32,7 +59,7 @@ STD_ENV = {
 
 WEATHER_URL = b"http://127.0.0.1:8765/xxxxxxxxxxwidget/rimbb10/"
 MAP_HOST_MARKER = b"704b5c4f7e7d666d74\x00\x00"
-ALLOWED_ORDER = ["weather", "map", "voice", "email", "recorder", "volte", "browser"]
+ALLOWED_ORDER = ["weather", "map", "voice", "email", "font", "recorder", "volte", "browser"]
 PATCH_APP_PREFIX = {
     "weather": "sys.weather.",
     "map": "com.tcs.maps.",
@@ -99,10 +126,12 @@ def emit(payload):
     return 0 if payload.get("ok") else 1
 
 
-def result(ok, items, error="", email_accounts=None):
+def result(ok, items, error="", email_accounts=None, font_summary=None):
     payload = {"ok": True if ok else False, "error": error, "items": items}
     if email_accounts is not None:
         payload["email_accounts"] = email_accounts
+    if font_summary is not None:
+        payload["font_summary"] = font_summary
     return emit(payload)
 
 
@@ -705,7 +734,831 @@ def email_add_action():
                 pass
 
 
-def describe(item, data, email_accounts=None):
+def _array_u32_type():
+    return "I" if array.array("I").itemsize == 4 else "L"
+
+
+def sfnt_checksum(data):
+    code = _array_u32_type()
+    need_swap = (sys.byteorder == "little")
+    total = 0
+    length = len(data)
+    pos = 0
+    chunk_size = 262144
+    while pos < length:
+        chunk = data[pos:pos + chunk_size]
+        pos += chunk_size
+        rem = len(chunk) & 3
+        if rem:
+            chunk = chunk + (b"\x00" * (4 - rem))
+        arr = array.array(code)
+        if hasattr(arr, "frombytes"):
+            arr.frombytes(chunk)
+        else:
+            arr.fromstring(chunk)
+        if need_swap:
+            arr.byteswap()
+        total = (total + sum(arr)) & 0xFFFFFFFF
+    return total
+
+
+def parse_ttf_header(header_bytes, total_size):
+    if len(header_bytes) < 12:
+        raise AgentError("\u4e0d\u662f\u6709\u6548\u7684 TrueType (.ttf) \u5b57\u4f53\u6587\u4ef6")
+    sfnt = header_bytes[:4]
+    if sfnt == b"ttcf":
+        raise AgentError("\u6682\u4e0d\u652f\u6301\u5b57\u4f53\u5408\u96c6 (.ttc)\uff0c\u8bf7\u5148\u63d0\u53d6\u4e3a\u5355\u4e2a .ttf \u6587\u4ef6")
+    if sfnt == b"OTTO":
+        raise AgentError("\u6682\u4e0d\u652f\u6301 CFF \u683c\u5f0f (.otf)\uff0c\u8bf7\u9009\u62e9 TrueType (.ttf) \u5b57\u4f53")
+    if sfnt not in (b"\x00\x01\x00\x00", b"true"):
+        raise AgentError("\u4e0d\u662f\u6709\u6548\u7684 TrueType (.ttf) \u5b57\u4f53\u6587\u4ef6")
+    num_tables = struct.unpack(">H", header_bytes[4:6])[0]
+    if num_tables < 10 or num_tables > 256:
+        raise AgentError("\u5b57\u4f53\u8868\u76ee\u5f55\u5f02\u5e38\uff0c\u6587\u4ef6\u53ef\u80fd\u5df2\u635f\u574f")
+    dir_end = 12 + num_tables * 16
+    if len(header_bytes) < dir_end:
+        raise AgentError("\u5b57\u4f53\u6587\u4ef6\u4e0d\u5b8c\u6574\uff0c\u65e0\u6cd5\u89e3\u6790\u8868\u76ee\u5f55")
+    tables = {}
+    for idx in range(num_tables):
+        rec_off = 12 + idx * 16
+        tag_bytes, csum, offset, length = struct.unpack(">4sIII", header_bytes[rec_off:rec_off + 16])
+        try:
+            tag = tag_bytes.decode("ascii")
+        except UnicodeDecodeError:
+            raise AgentError("\u5b57\u4f53\u8868\u6807\u7b7e\u975e\u6cd5")
+        if offset < dir_end or offset + length > total_size:
+            raise AgentError("\u5b57\u4f53\u6570\u636e\u8868\u8d8a\u754c\uff0c\u6587\u4ef6\u53ef\u80fd\u5df2\u635f\u574f")
+        tables[tag] = (csum, offset, length)
+    missing = [req for req in FONT_REQUIRED_TABLES if req not in tables]
+    if missing:
+        raise AgentError("\u5b57\u4f53\u7f3a\u5c11\u5fc5\u8981\u6570\u636e\u8868 (%s)\uff0c\u65e0\u6cd5\u4f5c\u4e3a\u7cfb\u7edf\u5b57\u4f53" % ", ".join(missing))
+    return sfnt, tables
+
+
+def validate_head_table(head_bytes):
+    if len(head_bytes) < 54:
+        raise AgentError("\u5b57\u4f53 head \u8868\u957f\u5ea6\u5f02\u5e38")
+    magic, _flags, upem = struct.unpack(">IHH", head_bytes[12:20])
+    if magic != 0x5F0F3CF5 or upem < 16 or upem > 16384:
+        raise AgentError("\u5b57\u4f53 head \u8868\u6821\u9a8c\u5931\u8d25\uff0c\u6587\u4ef6\u53ef\u80fd\u5df2\u635f\u574f")
+    return upem
+
+
+def extract_ttf_family(name_bytes):
+    if len(name_bytes) < 6:
+        return ""
+    _fmt, count, str_off = struct.unpack(">HHH", name_bytes[:6])
+    if 6 + count * 12 > len(name_bytes) or str_off > len(name_bytes):
+        return ""
+    best = None
+    best_rank = 99
+    for idx in range(count):
+        off = 6 + idx * 12
+        plat, enc, lang, nid, slen, soff = struct.unpack(">HHHHHH", name_bytes[off:off + 12])
+        if nid not in (1, 4):
+            continue
+        start = str_off + soff
+        end = start + slen
+        if end > len(name_bytes) or slen <= 0:
+            continue
+        raw = name_bytes[start:end]
+        text = ""
+        rank = 99
+        if plat == 3 and enc in (1, 10):
+            try:
+                text = raw.decode("utf-16-be", "ignore")
+            except Exception:
+                continue
+            if lang == 0x0804 and nid == 1:
+                rank = 1
+            elif lang == 0x0409 and nid == 1:
+                rank = 2
+            elif lang == 0x0804 and nid == 4:
+                rank = 3
+            elif lang == 0x0409 and nid == 4:
+                rank = 4
+            elif nid == 1:
+                rank = 5
+            else:
+                rank = 6
+        elif plat == 1 and enc == 0:
+            text = raw.decode("latin-1", "ignore")
+            rank = 7 if nid == 1 else 8
+        else:
+            continue
+        text = text.replace("\x00", "").strip()
+        if text and rank < best_rank:
+            best = text
+            best_rank = rank
+    return (best or "")[:64]
+
+
+def build_aligned_name_table(role):
+    if role == "bold":
+        subfamily = "Bold"
+        unique_id = "Monotype Hei GB18030 Bold 20091015"
+        full_name = "Monotype Hei GB18030 Bold"
+        ps_name = "MHeiBoldGB18030"
+    else:
+        subfamily = "Medium"
+        unique_id = "Monotype Hei GB18030 Medium 20091015"
+        full_name = "Monotype Hei GB18030 Medium"
+        ps_name = "MHeiMediumGB18030"
+    entries = (
+        (1, "Monotype Hei GB18030"),
+        (2, subfamily),
+        (3, unique_id),
+        (4, full_name),
+        (5, "Version 3.20"),
+        (6, ps_name),
+    )
+    records = []
+    storage = bytearray()
+    for nid, text in entries:
+        raw = text.encode("ascii")
+        records.append((1, 0, 0, nid, len(raw), len(storage)))
+        storage.extend(raw)
+    for nid, text in entries:
+        raw = text.encode("utf-16-be")
+        records.append((3, 1, 0x0409, nid, len(raw), len(storage)))
+        storage.extend(raw)
+    records.sort()
+    str_offset = 6 + len(records) * 12
+    out = bytearray(struct.pack(">HHH", 0, len(records), str_offset))
+    for rec in records:
+        out.extend(struct.pack(">HHHHHH", *rec))
+    out.extend(storage)
+    return bytes(out)
+
+
+def probe_ttf_file(path):
+    try:
+        st = os.stat(path)
+    except OSError:
+        raise AgentError("\u65e0\u6cd5\u8bfb\u53d6\u5b57\u4f53\u6587\u4ef6")
+    size = int(st.st_size)
+    if size < FONT_MIN_BYTES:
+        raise AgentError("\u5b57\u4f53\u6587\u4ef6\u8fc7\u5c0f\uff0c\u4e0d\u662f\u6709\u6548\u7684 .ttf \u5b57\u4f53")
+    if size > FONT_MAX_BYTES:
+        raise AgentError("\u5b57\u4f53\u6587\u4ef6\u8d85\u8fc7 64 MB \u4e0a\u9650")
+    fp = open(path, "rb")
+    try:
+        prefix = fp.read(4108)
+        sfnt, tables = parse_ttf_header(prefix, size)
+        _cs, head_off, head_len = tables["head"]
+        fp.seek(head_off)
+        upem = validate_head_table(fp.read(min(head_len, 64)))
+        _cs, name_off, name_len = tables["name"]
+        family = ""
+        if name_len <= 1048576:
+            fp.seek(name_off)
+            family = extract_ttf_family(fp.read(name_len))
+    finally:
+        fp.close()
+    if not family:
+        base = os.path.basename(path)
+        family = base[:-4] if base.lower().endswith(".ttf") else base
+    return {
+        "path": path,
+        "size": size,
+        "units_per_em": upem,
+        "family": family,
+        "num_tables": len(tables),
+        "sfnt": "true" if sfnt == b"true" else "ttf",
+    }
+
+
+def align_ttf_bytes(raw_bytes, role="regular"):
+    size = len(raw_bytes)
+    if size < FONT_MIN_BYTES:
+        raise AgentError("\u5b57\u4f53\u6587\u4ef6\u8fc7\u5c0f\uff0c\u4e0d\u662f\u6709\u6548\u7684 .ttf \u5b57\u4f53")
+    if size > FONT_MAX_BYTES:
+        raise AgentError("\u5b57\u4f53\u6587\u4ef6\u8d85\u8fc7 64 MB \u4e0a\u9650")
+    sfnt, tables = parse_ttf_header(raw_bytes[:4108], size)
+    _cs, head_off, head_len = tables["head"]
+    head_bytes = raw_bytes[head_off:head_off + head_len]
+    upem = validate_head_table(head_bytes)
+    _cs, name_off, name_len = tables["name"]
+    orig_family = extract_ttf_family(raw_bytes[name_off:name_off + name_len])
+    aligned_name = build_aligned_name_table(role)
+    head_zero = head_bytes[:8] + b"\x00\x00\x00\x00" + head_bytes[12:]
+    out_tags = sorted(tag for tag in tables.keys() if tag != "DSIG")
+    n = len(out_tags)
+    entry_selector = 0
+    max_pow2 = 1
+    while max_pow2 * 2 <= n:
+        max_pow2 *= 2
+        entry_selector += 1
+    search_range = max_pow2 * 16
+    range_shift = n * 16 - search_range
+    offset_table = struct.pack(">4sHHHH", sfnt, n, search_range, entry_selector, range_shift)
+    cur_offset = 12 + n * 16
+    dir_entries = []
+    chunks = []
+    head_chunk_idx = -1
+    sum_tables = 0
+    for tag in out_tags:
+        if tag == "name":
+            tdata = aligned_name
+        elif tag == "head":
+            tdata = head_zero
+            head_chunk_idx = len(chunks)
+        else:
+            _cs, off, length = tables[tag]
+            tdata = raw_bytes[off:off + length]
+        tlen = len(tdata)
+        tcsum = sfnt_checksum(tdata)
+        sum_tables = (sum_tables + tcsum) & 0xFFFFFFFF
+        pad_len = (4 - (tlen & 3)) & 3
+        dir_entries.append(struct.pack(">4sIII", tag.encode("ascii"), tcsum, cur_offset, tlen))
+        chunks.append(tdata if not pad_len else (tdata + (b"\x00" * pad_len)))
+        cur_offset += tlen + pad_len
+    header_and_dir = offset_table + b"".join(dir_entries)
+    full_csum = (sfnt_checksum(header_and_dir) + sum_tables) & 0xFFFFFFFF
+    adj = (0xB1B0AFBA - full_csum) & 0xFFFFFFFF
+    hchunk = chunks[head_chunk_idx]
+    chunks[head_chunk_idx] = hchunk[:8] + struct.pack(">I", adj) + hchunk[12:]
+    out_bytes = header_and_dir + b"".join(chunks)
+    info = {
+        "family": orig_family,
+        "units_per_em": upem,
+        "size": len(out_bytes),
+        "role": role,
+    }
+    return out_bytes, info
+
+
+def format_size_mb(num_bytes):
+    if num_bytes >= 1024 * 1024:
+        return "%.1f MB" % (float(num_bytes) / (1024.0 * 1024.0))
+    return "%d KB" % max(1, int(num_bytes // 1024))
+
+
+def validate_user_font_path(path):
+    raw_path = str(path or "").strip()
+    if not raw_path or "\x00" in raw_path:
+        raise AgentError("\u8bf7\u5148\u9009\u62e9 TrueType (.ttf) \u5b57\u4f53\u6587\u4ef6")
+    if raw_path.startswith("file://"):
+        raw_path = urllib.parse.unquote(raw_path[7:])
+    if not raw_path.startswith("/"):
+        raise AgentError("\u5b57\u4f53\u8def\u5f84\u65e0\u6548")
+    real = os.path.realpath(raw_path)
+    allowed_roots = (
+        "/accounts/1000/shared/",
+        "/accounts/1000/removable/",
+        FONT_STORE + "/",
+    )
+    if not any(real.startswith(root) for root in allowed_roots):
+        raise AgentError("\u4ec5\u5141\u8bb8\u4ece\u624b\u673a\u5171\u4eab\u5b58\u50a8\u6216\u5b58\u50a8\u5361\u9009\u62e9 .ttf \u5b57\u4f53")
+    if not os.path.isfile(real):
+        raise AgentError("\u627e\u4e0d\u5230\u6240\u9009\u5b57\u4f53\u6587\u4ef6")
+    return real
+
+
+def ensure_font_store():
+    if not os.path.isdir(FONT_STORE):
+        os.mkdir(FONT_STORE, 0o755)
+    os.chmod(FONT_STORE, 0o755)
+    try:
+        os.chown(FONT_STORE, 0, 0)
+    except (OSError, AttributeError):
+        pass
+
+
+def write_public_file(path, data, mode):
+    temporary = path + ".tmp"
+    if os.path.lexists(temporary):
+        os.unlink(temporary)
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    try:
+        view = data
+        while view:
+            written = os.write(descriptor, view)
+            view = view[written:]
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+    os.chmod(temporary, mode)
+    try:
+        os.chown(temporary, 0, 0)
+    except (OSError, AttributeError):
+        pass
+    os.rename(temporary, path)
+
+
+def read_font_state():
+    if not os.path.isfile(FONT_STATE_FILE):
+        return {}
+    try:
+        raw = read_file(FONT_STATE_FILE, 65536)
+        parsed = json.loads(raw.decode("utf-8"))
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        return {}
+
+
+def strip_font_boot_block(text):
+    out_lines = []
+    skip = False
+    for line in text.splitlines():
+        if line.strip() == FONT_BOOT_START:
+            skip = True
+            continue
+        if line.strip() == FONT_BOOT_END:
+            skip = False
+            continue
+        if not skip:
+            out_lines.append(line)
+    while out_lines and not out_lines[-1].strip():
+        out_lines.pop()
+    return ("\n".join(out_lines) + "\n") if out_lines else ""
+
+
+def build_font_boot_script():
+    return (
+        "#!/bin/sh\n"
+        "export PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin:/base/usr/bin\n"
+        "export LD_LIBRARY_PATH=/base/usr/lib:/base/lib:/base/lib/dll:/proc/boot\n"
+        "REG=\"" + FONT_REGULAR_FILE + "\"\n"
+        "BOLD=\"" + FONT_BOLD_FILE + "\"\n"
+        "TGT_M=\"" + FONT_TARGET_MHEIM + "\"\n"
+        "TGT_B=\"" + FONT_TARGET_MHEIB + "\"\n"
+        "find_launcher() {\n"
+        "    pidin -F \"%a %e %n\" 2>/dev/null | while read p e n; do\n"
+        "        case \"$e:$n\" in\n"
+        "            1:*sbin/launcher) echo \"$p\"; break ;;\n"
+        "        esac\n"
+        "    done\n"
+        "}\n"
+        "if [ -f \"$REG\" ]; then\n"
+        "    ln -sPf \"$REG\" \"$TGT_M\" >/dev/null 2>&1\n"
+        "    if [ -f \"$BOLD\" ]; then\n"
+        "        ln -sPf \"$BOLD\" \"$TGT_B\" >/dev/null 2>&1\n"
+        "    else\n"
+        "        ln -sPf \"$REG\" \"$TGT_B\" >/dev/null 2>&1\n"
+        "    fi\n"
+        "    LPID=$(find_launcher)\n"
+        "    if [ -n \"$LPID\" ]; then\n"
+        "        SEEN=\"\"\n"
+        "        pidin -F \"%a %e %n\" 2>/dev/null | while read p e n; do\n"
+        "            case \"$e:$n\" in\n"
+        "                \"$LPID\":*bin/cascades)\n"
+        "                    case \" $SEEN \" in *\" $p \"*) continue ;; esac\n"
+        "                    SEEN=\"$SEEN $p\"\n"
+        "                    kill -15 \"$p\" >/dev/null 2>&1\n"
+        "                    ;;\n"
+        "            esac\n"
+        "        done\n"
+        "    fi\n"
+        "fi\n"
+        "exit 0\n"
+    ).encode("ascii")
+
+
+def build_font_boot_hook_block():
+    return (
+        "\n" + FONT_BOOT_START + "\n"
+        "/base/bin/__root << 'ENDHOOK'\n"
+        "PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin\n"
+        "export PATH\n"
+        "if [ -f " + FONT_BOOT_SCRIPT + " ] && [ -f " + FONT_REGULAR_FILE + " ]; then\n"
+        "    /proc/boot/pathtrust \"!" + FONT_BOOT_SCRIPT + "\"\n"
+        "    /bin/sh " + FONT_BOOT_SCRIPT + " >/dev/null 2>&1\n"
+        "fi\n"
+        "exit\n"
+        "ENDHOOK\n"
+        + FONT_BOOT_END + "\n"
+    )
+
+
+def _write_rootdata_install_sh(content_bytes):
+    target = "/var/rootdata/install.sh"
+    st = os.stat(target)
+    mode = st.st_mode & 0o7777
+    temporary = target + ".font.tmp"
+    if os.path.lexists(temporary):
+        os.unlink(temporary)
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    try:
+        view = content_bytes
+        while view:
+            written = os.write(fd, view)
+            view = view[written:]
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.chmod(temporary, mode)
+    try:
+        os.chown(temporary, st.st_uid, st.st_gid)
+    except (OSError, AttributeError):
+        pass
+    os.rename(temporary, target)
+    if os.path.exists("/proc/boot/pathtrust"):
+        subprocess.call(["/proc/boot/pathtrust", "!" + target], env=STD_ENV)
+
+
+def register_font_boot_hook():
+    ensure_font_store()
+    write_public_file(FONT_BOOT_SCRIPT, build_font_boot_script(), 0o755)
+    if os.path.exists("/proc/boot/pathtrust"):
+        if subprocess.call(["/proc/boot/pathtrust", "!" + FONT_BOOT_SCRIPT], env=STD_ENV) != 0:
+            raise AgentError("font_pathtrust_failed")
+    hook_path = "/var/rootdata/install.sh"
+    if not os.path.isfile(hook_path):
+        return False
+    raw = read_file(hook_path, 200000).decode("utf-8", "replace")
+    cleaned = strip_font_boot_block(raw)
+    updated = (cleaned + build_font_boot_hook_block()).encode("utf-8")
+    _write_rootdata_install_sh(updated)
+    invalidate_caches()
+    return True
+
+
+def remove_font_boot_hook():
+    hook_path = "/var/rootdata/install.sh"
+    if os.path.isfile(hook_path):
+        raw = read_file(hook_path, 200000).decode("utf-8", "replace")
+        if FONT_BOOT_START in raw or FONT_BOOT_END in raw:
+            cleaned = strip_font_boot_block(raw).encode("utf-8")
+            _write_rootdata_install_sh(cleaned)
+    if os.path.lexists(FONT_BOOT_SCRIPT):
+        try:
+            os.unlink(FONT_BOOT_SCRIPT)
+        except OSError:
+            pass
+    invalidate_caches()
+
+
+def font_boot_hook_active():
+    hook = read_boot_hook()
+    return (FONT_BOOT_START.encode("ascii") in hook) and os.path.isfile(FONT_BOOT_SCRIPT)
+
+
+def font_live_summary():
+    state = read_font_state()
+    m_is_link = os.path.islink(FONT_TARGET_MHEIM)
+    b_is_link = os.path.islink(FONT_TARGET_MHEIB)
+    m_target = os.readlink(FONT_TARGET_MHEIM) if m_is_link else ""
+    b_target = os.readlink(FONT_TARGET_MHEIB) if b_is_link else ""
+    reg_active = bool(m_is_link and m_target == FONT_REGULAR_FILE and os.path.isfile(FONT_REGULAR_FILE))
+    bold_active = bool(b_is_link and b_target in (FONT_BOLD_FILE, FONT_REGULAR_FILE) and os.path.isfile(b_target))
+    separate_bold = bool(bold_active and b_target == FONT_BOLD_FILE)
+    reg_size = os.path.getsize(FONT_REGULAR_FILE) if os.path.isfile(FONT_REGULAR_FILE) else 0
+    bold_size = os.path.getsize(FONT_BOLD_FILE) if os.path.isfile(FONT_BOLD_FILE) else 0
+    return {
+        "active": bool(reg_active),
+        "partial": bool(reg_active and not bold_active),
+        "regular_active": reg_active,
+        "bold_active": bold_active,
+        "separate_bold": separate_bold,
+        "boot_enabled": bool(reg_active and font_boot_hook_active()),
+        "regular_name": str(state.get("regular_name") or "") if reg_active else "",
+        "regular_source": str(state.get("regular_source") or "") if reg_active else "",
+        "regular_size": int(reg_size) if reg_active else 0,
+        "bold_name": str(state.get("bold_name") or "") if separate_bold else "",
+        "bold_source": str(state.get("bold_source") or "") if separate_bold else "",
+        "bold_size": int(bold_size) if separate_bold else 0,
+        "applied_at": int(state.get("applied_at") or 0) if reg_active else 0,
+    }
+
+
+def scan_font_candidates(scan_dirs=None, limit=40):
+    roots = scan_dirs if scan_dirs is not None else FONT_SCAN_DIRS
+    found = []
+    seen = set()
+    for base_dir, max_depth in roots:
+        if not os.path.isdir(base_dir):
+            continue
+        loc = os.path.basename(base_dir.rstrip("/")) or "shared"
+        stack = [(base_dir, 0)]
+        while stack and len(found) < limit:
+            current, depth = stack.pop(0)
+            try:
+                entries = sorted(os.listdir(current))
+            except OSError:
+                continue
+            for entry in entries:
+                if entry.startswith("."):
+                    continue
+                full = current + "/" + entry
+                if os.path.islink(full):
+                    continue
+                if os.path.isdir(full):
+                    if depth + 1 < max_depth:
+                        stack.append((full, depth + 1))
+                    continue
+                if not entry.lower().endswith(".ttf"):
+                    continue
+                real = os.path.realpath(full)
+                if real in seen:
+                    continue
+                seen.add(real)
+                try:
+                    info = probe_ttf_file(real)
+                except AgentError:
+                    continue
+                label = "%s (%s \u00b7 %s)" % (info["family"], entry, format_size_mb(info["size"]))
+                found.append({
+                    "path": real,
+                    "filename": entry,
+                    "location": loc,
+                    "family": info["family"],
+                    "size": info["size"],
+                    "label": label,
+                })
+                if len(found) >= limit:
+                    break
+    return found
+
+
+def apply_font_symlinks(has_bold):
+    for stale in (FONT_USR_MHEIM, FONT_USR_MHEIB):
+        if os.path.islink(stale):
+            subprocess.call(["rm", stale], env=STD_ENV)
+    bold_src = FONT_BOLD_FILE if has_bold else FONT_REGULAR_FILE
+    if subprocess.call(["ln", "-sPf", FONT_REGULAR_FILE, FONT_TARGET_MHEIM], env=STD_ENV) != 0:
+        raise AgentError("font_link_regular_failed")
+    if subprocess.call(["ln", "-sPf", bold_src, FONT_TARGET_MHEIB], env=STD_ENV) != 0:
+        raise AgentError("font_link_bold_failed")
+    if not os.path.islink(FONT_TARGET_MHEIM) or not os.path.islink(FONT_TARGET_MHEIB):
+        raise AgentError("font_link_verify_failed")
+
+
+def remove_font_symlinks():
+    for target in (FONT_TARGET_MHEIM, FONT_TARGET_MHEIB, FONT_USR_MHEIM, FONT_USR_MHEIB):
+        if os.path.islink(target):
+            rc = subprocess.call(["rm", target], env=STD_ENV)
+            if rc != 0 and os.path.islink(target):
+                os.unlink(target)
+    if os.path.islink(FONT_TARGET_MHEIM) or os.path.islink(FONT_TARGET_MHEIB):
+        raise AgentError("font_unlink_failed")
+
+
+def clear_bbchromium_font_cache():
+    cleared = 0
+    appdata_root = "/accounts/1000/appdata"
+    if not os.path.isdir(appdata_root):
+        return 0
+    try:
+        entries = os.listdir(appdata_root)
+    except OSError:
+        return 0
+    for entry in entries:
+        if entry.startswith("com.octoooo.bb10browser."):
+            fonts_dir = appdata_root + "/" + entry + "/data/fonts"
+            if os.path.isdir(fonts_dir):
+                _cleanup_tree(fonts_dir)
+                cleared += 1
+    return cleared
+
+
+def respawn_cascades_zygote():
+    try:
+        proc = subprocess.Popen(
+            ["pidin", "-F", "%a %e %n"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=STD_ENV,
+        )
+        out, _err = proc.communicate()
+    except OSError:
+        return 0
+    rows = []
+    seen = set()
+    for line in out.decode("utf-8", "replace").splitlines():
+        parts = line.strip().split()
+        if len(parts) < 3 or not parts[0].isdigit() or not parts[1].isdigit():
+            continue
+        pid = int(parts[0])
+        if pid in seen:
+            continue
+        seen.add(pid)
+        rows.append((pid, int(parts[1]), parts[2]))
+    launcher_pids = set(
+        pid for pid, ppid, name in rows
+        if ppid == 1 and name.endswith("sbin/launcher")
+    )
+    if not launcher_pids:
+        return 0
+    killed = 0
+    for pid, ppid, name in rows:
+        if ppid in launcher_pids and name.endswith("bin/cascades"):
+            try:
+                os.kill(pid, 15)
+                killed += 1
+            except OSError:
+                pass
+    return killed
+
+
+def restart_font_target_apps():
+    zyg = respawn_cascades_zygote()
+    if zyg > 0:
+        time.sleep(0.5)
+    try:
+        proc = subprocess.Popen(
+            ["pidin", "ar"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=STD_ENV,
+        )
+        out, _err = proc.communicate()
+    except OSError:
+        return zyg, 0
+    targets = (
+        "libsettings",
+        "sys.pim.messages",
+        "sys.pim.calendar",
+        "sys.pim.contacts",
+        "sys.pim.remember",
+        "app/native/browser",
+        "com.octoooo.bb10browser",
+        "content_shell",
+        "sys.weather",
+    )
+    deny = (
+        "navigator",
+        "launcher",
+        "octobbtools",
+        "com.tcs.maps",
+        "pidin",
+    )
+    my_pid = os.getpid()
+    killed_pids = set()
+    for line in out.decode("utf-8", "replace").splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) < 2 or not parts[0].isdigit():
+            continue
+        pid = int(parts[0])
+        if pid == my_pid or pid in killed_pids:
+            continue
+        low = parts[1].lower()
+        if any(d in low for d in deny):
+            continue
+        if any(t in low for t in targets):
+            try:
+                os.kill(pid, 15)
+                killed_pids.add(pid)
+            except OSError:
+                pass
+    return zyg, len(killed_pids)
+
+
+def font_status_action():
+    try:
+        summary = font_live_summary()
+        candidates = scan_font_candidates()
+        return emit({
+            "ok": True,
+            "error": "",
+            "summary": summary,
+            "candidates": candidates,
+            "message": "",
+        })
+    except Exception as exc:
+        return emit({
+            "ok": False,
+            "error": str(exc),
+            "summary": font_live_summary(),
+            "candidates": [],
+            "message": "",
+        })
+
+
+def font_apply_action():
+    try:
+        if not os.path.isfile(FONT_REQ_PRIVATE):
+            raise AgentError("missing_font_request")
+        raw_req = read_file(FONT_REQ_PRIVATE, 65536)
+        try:
+            os.unlink(FONT_REQ_PRIVATE)
+        except OSError:
+            pass
+        req = json.loads(raw_req.decode("utf-8"))
+        reg_path = validate_user_font_path(req.get("regular_path"))
+        raw_bold_path = str(req.get("bold_path") or "").strip()
+        bold_path = validate_user_font_path(raw_bold_path) if raw_bold_path else ""
+        if bold_path and bold_path == reg_path:
+            bold_path = ""
+        reg_raw = read_file(reg_path, FONT_MAX_BYTES)
+        reg_aligned, reg_info = align_ttf_bytes(reg_raw, "regular")
+        reg_family = reg_info["family"] or os.path.basename(reg_path)
+        bold_aligned = None
+        bold_family = ""
+        if bold_path:
+            bold_raw = read_file(bold_path, FONT_MAX_BYTES)
+            bold_aligned, bold_info = align_ttf_bytes(bold_raw, "bold")
+            bold_family = bold_info["family"] or os.path.basename(bold_path)
+        ensure_font_store()
+        write_public_file(FONT_REGULAR_FILE, reg_aligned, 0o644)
+        if bold_aligned is not None:
+            write_public_file(FONT_BOLD_FILE, bold_aligned, 0o644)
+        elif os.path.lexists(FONT_BOLD_FILE):
+            os.unlink(FONT_BOLD_FILE)
+        apply_font_symlinks(bold_aligned is not None)
+        state_obj = {
+            "regular_name": reg_family,
+            "regular_source": reg_path,
+            "regular_size": len(reg_aligned),
+            "bold_name": bold_family,
+            "bold_source": bold_path,
+            "bold_size": len(bold_aligned) if bold_aligned is not None else 0,
+            "separate_bold": bold_aligned is not None,
+            "applied_at": int(time.time()),
+        }
+        write_public_file(
+            FONT_STATE_FILE,
+            json.dumps(state_obj, ensure_ascii=True, sort_keys=True).encode("utf-8"),
+            0o644,
+        )
+        boot_ok = register_font_boot_hook()
+        clear_bbchromium_font_cache()
+        respawn_cascades_zygote()
+        invalidate_caches()
+        summary = font_live_summary()
+        if bold_family:
+            msg = "\u5df2\u5e94\u7528\u5e38\u89c4\u5b57\u4f53\u300c%s\u300d\u4e0e\u7c97\u4f53\u300c%s\u300d\u3002\u70b9\u51fb\u4e0b\u65b9\u91cd\u542f\u5e94\u7528\u5373\u53ef\u7acb\u5373\u751f\u6548\u3002" % (reg_family, bold_family)
+        else:
+            msg = "\u5df2\u5e94\u7528\u5b57\u4f53\u300c%s\u300d\uff08\u5df2\u540c\u6b65\u8986\u76d6\u5e38\u89c4\u4e0e\u7c97\u4f53\uff09\u3002\u70b9\u51fb\u4e0b\u65b9\u91cd\u542f\u5e94\u7528\u5373\u53ef\u7acb\u5373\u751f\u6548\u3002" % reg_family
+        if not boot_ok:
+            msg += "\uff08\u672a\u68c0\u6d4b\u5230\u5f00\u673a\u811a\u672c\uff0c\u91cd\u542f\u624b\u673a\u540e\u9700\u91cd\u65b0\u5e94\u7528\uff09"
+        return emit({
+            "ok": True,
+            "error": "",
+            "summary": summary,
+            "candidates": scan_font_candidates(),
+            "message": msg,
+        })
+    except Exception as exc:
+        return emit({
+            "ok": False,
+            "error": str(exc),
+            "summary": font_live_summary(),
+            "candidates": scan_font_candidates(),
+            "message": "",
+        })
+    finally:
+        if os.path.isfile(FONT_REQ_PRIVATE):
+            try:
+                os.unlink(FONT_REQ_PRIVATE)
+            except OSError:
+                pass
+
+
+def font_restore_action():
+    try:
+        remove_font_symlinks()
+        remove_font_boot_hook()
+        for path in (FONT_REGULAR_FILE, FONT_BOLD_FILE, FONT_STATE_FILE):
+            if os.path.lexists(path):
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
+        clear_bbchromium_font_cache()
+        respawn_cascades_zygote()
+        invalidate_caches()
+        summary = font_live_summary()
+        return emit({
+            "ok": True,
+            "error": "",
+            "summary": summary,
+            "candidates": scan_font_candidates(),
+            "message": "\u5df2\u8fd8\u539f\u539f\u5382\u9ed1\u4f53\u5e76\u6e05\u7406\u5f00\u673a\u6302\u8f7d\u4e0e\u6d4f\u89c8\u5668\u7f13\u5b58\u3002\u70b9\u51fb\u91cd\u542f\u5e94\u7528\u6216\u91cd\u65b0\u6253\u5f00\u5e94\u7528\u5373\u53ef\u6062\u590d\u3002",
+        })
+    except Exception as exc:
+        return emit({
+            "ok": False,
+            "error": str(exc),
+            "summary": font_live_summary(),
+            "candidates": scan_font_candidates(),
+            "message": "",
+        })
+
+
+def font_restart_apps_action():
+    try:
+        clear_bbchromium_font_cache()
+        zyg, apps = restart_font_target_apps()
+        summary = font_live_summary()
+        return emit({
+            "ok": True,
+            "error": "",
+            "summary": summary,
+            "zygote_restarted": zyg,
+            "apps_restarted": apps,
+            "message": "\u5df2\u91cd\u542f\u5b57\u4f53\u670d\u52a1\u4e0e %d \u4e2a\u5e94\u7528\u8fdb\u7a0b\u3002\u73b0\u5728\u6253\u5f00\u8bbe\u7f6e\u3001Hub \u6216\u6d4f\u89c8\u5668\u5373\u53ef\u770b\u5230\u65b0\u5b57\u4f53\uff08\u672c\u5de5\u5177\u91cd\u5f00\u540e\u540c\u6b65\u751f\u6548\uff09\u3002" % apps,
+        })
+    except Exception as exc:
+        return emit({
+            "ok": False,
+            "error": str(exc),
+            "summary": font_live_summary(),
+            "message": "",
+        })
+
+
+def describe(item, data, email_accounts=None, font_summary=None):
     base = {
         "id": item["id"],
         "title": item["title"],
@@ -723,6 +1576,18 @@ def describe(item, data, email_accounts=None):
         else:
             detail = "\u4e00\u952e\u628a QQ / 163 \u7b49\u90ae\u7bb1\u6dfb\u52a0\u5230\u7cfb\u7edf Hub"
             label = "\u6dfb\u52a0"
+        base["state"] = "ready"
+        base["detail"] = detail
+        base["action_label"] = label
+        return base
+    if item["kind"] == "tool" and item["id"] == "font":
+        if isinstance(font_summary, dict) and font_summary.get("active"):
+            fname = font_summary.get("regular_name") or "\u81ea\u5b9a\u4e49\u5b57\u4f53"
+            detail = "\u5df2\u542f\u7528\u300c%s\u300d\uff0c\u70b9\u6b64\u5207\u6362\u6216\u8fd8\u539f" % fname
+            label = "\u7ba1\u7406"
+        else:
+            detail = "\u66ff\u6362\u7cfb\u7edf\u4e2d\u6587\u4e3a\u81ea\u5b9a\u4e49 TrueType (.ttf) \u5b57\u4f53"
+            label = "\u8bbe\u7f6e"
         base["state"] = "ready"
         base["detail"] = detail
         base["action_label"] = label
@@ -814,8 +1679,9 @@ def load_catalog():
     return catalog["items"]
 
 
-def snapshot_with_email(items):
+def snapshot_full(items):
     email_accounts = email_list_safe()
+    font_summary = font_live_summary()
     rows = []
     for item in items:
         data = None
@@ -827,12 +1693,12 @@ def snapshot_with_email(items):
                 if path and os.path.isfile(path) and os.path.getsize(path) == int(item["size"]):
                     data = True
                     break
-        rows.append(describe(item, data, email_accounts))
-    return rows, email_accounts
+        rows.append(describe(item, data, email_accounts, font_summary))
+    return rows, email_accounts, font_summary
 
 
 def snapshot(items):
-    rows, _accounts = snapshot_with_email(items)
+    rows, _accounts, _font = snapshot_full(items)
     return rows
 
 
@@ -1030,7 +1896,7 @@ def install_one(items, item_id, force=False, do_snapshot=True):
     if not force:
         row = describe(item, data if item["kind"] == "patch" else None)
         if row["state"] in ("installed", "newer_on_phone"):
-            return snapshot_with_email(items) if do_snapshot else (None, None)
+            return snapshot_full(items) if do_snapshot else (None, None, None)
     if data is None:
         data = find_verified_package(item, strict=True)
     if item["kind"] == "app":
@@ -1044,7 +1910,7 @@ def install_one(items, item_id, force=False, do_snapshot=True):
     else:
         raise AgentError("unknown_patch")
     invalidate_caches()
-    return snapshot_with_email(items) if do_snapshot else (None, None)
+    return snapshot_full(items) if do_snapshot else (None, None, None)
 
 
 def open_item(items, item_id):
@@ -1080,16 +1946,24 @@ def main():
         return email_status_action()
     if action == "email-add":
         return email_add_action()
+    if action == "font-status":
+        return font_status_action()
+    if action == "font-apply":
+        return font_apply_action()
+    if action == "font-restore":
+        return font_restore_action()
+    if action == "font-restart-apps":
+        return font_restart_apps_action()
     items = load_catalog()
     if action == "inspect":
-        rows, accounts = snapshot_with_email(items)
-        return result(True, rows, "", accounts)
+        rows, accounts, font_summary = snapshot_full(items)
+        return result(True, rows, "", accounts, font_summary)
     if action == "install" and len(sys.argv) == 3:
-        rows, accounts = install_one(items, sys.argv[2], force=False)
-        return result(True, rows, "", accounts)
+        rows, accounts, font_summary = install_one(items, sys.argv[2], force=False)
+        return result(True, rows, "", accounts, font_summary)
     if action == "reinstall" and len(sys.argv) == 3:
-        rows, accounts = install_one(items, sys.argv[2], force=True)
-        return result(True, rows, "", accounts)
+        rows, accounts, font_summary = install_one(items, sys.argv[2], force=True)
+        return result(True, rows, "", accounts, font_summary)
     if action == "install-all":
         rows = snapshot(items)
         for row in rows:
@@ -1100,8 +1974,8 @@ def main():
                 if not row.get("bundled") and not row.get("external_ready"):
                     continue
                 install_one(items, row["id"], force=False, do_snapshot=False)
-        rows, accounts = snapshot_with_email(items)
-        return result(True, rows, "", accounts)
+        rows, accounts, font_summary = snapshot_full(items)
+        return result(True, rows, "", accounts, font_summary)
     if action == "open" and len(sys.argv) == 3:
         return open_item(items, sys.argv[2])
     return result(False, [], "bad_action")

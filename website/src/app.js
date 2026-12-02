@@ -54,7 +54,7 @@
     syncSponsorWidgets();
   }
 
-  // Interactive BB10 720x720 Preview Tabs (Home / Voice / Email / About)
+  // Interactive BB10 720x720 Preview Tabs (Home / Voice / Email / Font / About)
   document.querySelectorAll('.stage-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
       const target = btn.dataset.tab;
@@ -76,39 +76,39 @@
   const LAYERS = [
     {
       kicker: '01 · DIRECT ROOT BRIDGE',
-      zhTitle: '单文件直连 Root，免装后台助手',
-      enTitle: 'Single BAR, Direct Root Bridge',
-      zhBody: 'OctoBBTools 界面以标准黑莓应用权限运行，需要执行修复或安装时，直接通过异步管道调用 AutoRoot V4 原生 Root 入口（自动兼容 u_root / __root）。无需额外安装后台常驻助手，也无需电脑脚本引导，装完单个 BAR 即可使用。',
-      enBody: 'The Cascades UI runs in the standard BB10 sandbox and invokes AutoRoot V4 natively (auto-selecting u_root / __root) over a private pipe only when needed — zero background daemon and zero PC setup scripts.',
-      zhCode: `// 单包架构与执行通道\n{\n  "package": "com.octoooo.octobbtools",\n  "bridge": "async QProcess -> u_root / __root",\n  "background_daemon": false,\n  "pathtrust_before_exec": true\n}`,
-      enCode: `// Single-BAR Execution Bridge\n{\n  "package": "com.octoooo.octobbtools",\n  "bridge": "async QProcess -> u_root / __root",\n  "background_daemon": false,\n  "pathtrust_before_exec": true\n}`
+      zhTitle: '免后台常驻，按需直调 Root',
+      enTitle: 'Zero Daemon, Direct Root on Demand',
+      zhBody: '界面以常规黑莓应用运行，仅在修复或安装时通过私有管道调用 AutoRoot V4。无需额外安装后台助手，装好单个 BAR 就能用。',
+      enBody: 'Runs as a standard BB10 app and invokes AutoRoot V4 only when needed over a private pipe — no background daemon or PC scripts.',
+      zhCode: `// 单包执行通道\n{\n  "package": "com.octoooo.octobbtools",\n  "bridge": "async QProcess -> u_root / __root",\n  "background_daemon": false\n}`,
+      enCode: `// Single-BAR Execution Bridge\n{\n  "package": "com.octoooo.octobbtools",\n  "bridge": "async QProcess -> u_root / __root",\n  "background_daemon": false\n}`
     },
     {
-      kicker: '02 · INTEGRITY & NO DOWNGRADE',
-      zhTitle: '安装前校验完整性，不覆盖更高版本',
+      kicker: '02 · INTEGRITY CHECK',
+      zhTitle: '装前验指纹，不降级覆盖',
       enTitle: 'SHA-256 Verified, Never Downgrades',
-      zhBody: '无论是内置在安装包里的天气、地图、语音、录音和 VoLTE，还是放入 downloads 的 BB-Chromium 浏览器（com.octoooo.bb10browser），安装前都会校验大小和 SHA-256；如果手机上已有同版或更新版本会自动跳过。',
-      enBody: 'All five bundled payloads and the optional external BB-Chromium package (com.octoooo.bb10browser) are SHA-256 verified before installation. Newer versions already on your phone are never overwritten.',
-      zhCode: `// 校验清单\n{\n  "bundled_offline": ["weather", "map", "voice", "recorder", "volte"],\n  "on_device_wizard": ["email"],\n  "optional_external": ["BB-Chromium (com.octoooo.bb10browser)"],\n  "integrity": "exact_size + sha256 + no_downgrade"\n}`,
-      enCode: `// Integrity Manifest\n{\n  "bundled_offline": ["weather", "map", "voice", "recorder", "volte"],\n  "on_device_wizard": ["email"],\n  "optional_external": ["BB-Chromium (com.octoooo.bb10browser)"],\n  "integrity": "exact_size + sha256 + no_downgrade"\n}`
+      zhBody: '内置包与外部 BB-Chromium 浏览器在安装前都会校验大小和 SHA-256；若手机已是同版或新版，会自动跳过保护现有环境。',
+      enBody: 'Every bundled payload and the optional BB-Chromium package is SHA-256 verified before install; newer versions already on-device are always preserved.',
+      zhCode: `// 校验策略\n{\n  "bundled_offline": ["weather", "map", "voice", "recorder", "volte"],\n  "optional_external": ["bb10-browser.bar"],\n  "integrity": "exact_size + sha256 + no_downgrade"\n}`,
+      enCode: `// Integrity Policy\n{\n  "bundled_offline": ["weather", "map", "voice", "recorder", "volte"],\n  "optional_external": ["bb10-browser.bar"],\n  "integrity": "exact_size + sha256 + no_downgrade"\n}`
     },
     {
       kicker: '03 · CLEAN PERSISTENCE',
-      zhTitle: '仅保留必要自启，工具箱本身零常驻',
-      enTitle: 'Only Essential Hooks, Zero Toolkit Bloat',
-      zhBody: '天气、地图、语音三项系统能力各自维护独立开机段，互不干扰；OctoBBTools 工具箱本身不添加任何开机自启项，冷启动通过本地缓存约 138 ms 完成，并在后台静默同步状态。',
-      enBody: 'Weather, Maps, and Voice each maintain an isolated startup block. OctoBBTools itself installs zero boot hooks and cold-starts in ~138 ms from local cache while syncing status in the background.',
-      zhCode: `# 开机自启核对（Q20 实测）\n系统天气       -> 独立自启 (1)\n系统地图       -> 独立自启 + 自动恢复信任 (1)\n语音输入       -> 独立自启 + 自动重定向听写 (1)\nOctoBBTools   -> 零常驻 / 零开机钩子 (0)`,
-      enCode: `# Boot Hooks (Verified on Q20)\nStock Weather  -> isolated hook (count=1)\nStock Maps     -> isolated hook + cold-boot pathtrust (count=1)\nVoice Input    -> isolated hook + Dragon redirect (count=1)\nOctoBBTools    -> zero daemon / zero boot hook (count=0)`
+      zhTitle: '重启不失效，工具箱零自启',
+      enTitle: 'Clean Cold-Boot Persistence',
+      zhBody: '天气、地图、语音与系统字体各自维护独立自启段，关机重启自动恢复；工具箱本身不加开机自启，本地缓存冷启动仅约 138 ms。',
+      enBody: 'Weather, Maps, Voice, and System Font maintain isolated startup hooks. OctoBBTools itself installs zero boot hooks and launches in ~138 ms from cache.',
+      zhCode: `# 开机自启（Q20 实测）\n系统天气      -> 独立自启 (1)\n系统地图      -> 独立自启 + 自动恢复信任 (1)\n语音输入      -> 独立自启 + 自动重定向听写 (1)\n系统字体      -> 独立挂载 + 自动重建字库 (1)\nOctoBBTools  -> 零开机钩子 (0)`,
+      enCode: `# Boot Hooks (Verified on Q20)\nStock Weather -> isolated hook (1)\nStock Maps    -> isolated hook + pathtrust (1)\nVoice Input   -> isolated hook + redirect (1)\nSystem Font   -> isolated ln -sPf + zygote (1)\nOctoBBTools   -> zero boot hook (0)`
     },
     {
-      kicker: '04 · SAFETY, PRIVACY & POLICY',
-      zhTitle: '明确的安全边界，个人永久免费',
-      enTitle: 'Clear Safety Boundaries & Personal-Free Policy',
-      zhBody: '不修改 /radio 基带分区、不卸载系统商店；系统地图保留原版备份随时可还原；添加邮箱时授权码仅经内存管道写入 root 私有 0700 目录并用完即删。本项目针对个人永久免费，暂不开源。',
-      enBody: 'Never modifies /radio or removes sys.appworld. Keeps untouched stock Maps backup for restore. Email auth codes stay off shared storage and are deleted immediately. Free forever for personal use; closed-source.',
-      zhCode: `// 安全边界与授权\n{\n  "modify_radio": false,\n  "remove_appworld": false,\n  "email_secret_in_shared": false,\n  "license": "free_for_personal_use (source_closed)"\n}`,
-      enCode: `// Safety Boundaries & License\n{\n  "modify_radio": false,\n  "remove_appworld": false,\n  "email_secret_in_shared": false,\n  "license": "free_for_personal_use (source_closed)"\n}`
+      kicker: '04 · SAFETY BOUNDARY',
+      zhTitle: '安全有退路，隐私不留痕',
+      enTitle: 'Reversible & Private by Default',
+      zhBody: '不碰 /radio 基带与只读 /base 分区、不删系统商店；地图备份与系统字体均可一键还原；邮箱授权码走内存管道直写后立刻销毁，不落共享目录。',
+      enBody: 'Never touches /radio, read-only /base, or App World. Stock Maps and System Font both support one-tap restore. Email auth codes stay off shared storage and are deleted immediately.',
+      zhCode: `// 安全边界\n{\n  "modify_radio": false,\n  "modify_base_ro": false,\n  "font_one_tap_restore": true,\n  "email_secret_in_shared": false,\n  "license": "free_personal (closed_source)"\n}`,
+      enCode: `// Safety Boundaries\n{\n  "modify_radio": false,\n  "modify_base_ro": false,\n  "font_one_tap_restore": true,\n  "email_secret_in_shared": false,\n  "license": "free_personal (closed_source)"\n}`
     }
   ];
 
@@ -191,10 +191,19 @@
   });
 
   const sponsorModal = document.getElementById('sponsorModal');
+  const videoModal = document.getElementById('videoModal');
+  const demoVideo = document.getElementById('demoVideoPlayer');
+  const chapterBtns = Array.from(document.querySelectorAll('[data-video-seek]'));
+
+  function syncBodyScrollLock() {
+    const anyOpen = (sponsorModal && !sponsorModal.hidden) || (videoModal && !videoModal.hidden);
+    document.body.style.overflow = anyOpen ? 'hidden' : '';
+  }
+
   function setSponsorModal(open) {
     if (!sponsorModal) return;
     sponsorModal.hidden = !open;
-    document.body.style.overflow = open ? 'hidden' : '';
+    syncBodyScrollLock();
     if (open) syncSponsorWidgets();
   }
   document.querySelectorAll('[data-open-sponsor]').forEach((el) => {
@@ -206,10 +215,62 @@
   document.querySelectorAll('[data-close-sponsor]').forEach((el) => {
     el.addEventListener('click', () => setSponsorModal(false));
   });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && sponsorModal && !sponsorModal.hidden) {
-      setSponsorModal(false);
+
+  function syncActiveChapter(currentSec) {
+    if (!chapterBtns.length) return;
+    let activeIdx = 0;
+    for (let i = 0; i < chapterBtns.length; i += 1) {
+      const start = Number(chapterBtns[i].dataset.videoSeek || 0);
+      if (currentSec + 0.2 >= start) activeIdx = i;
     }
+    chapterBtns.forEach((btn, idx) => btn.classList.toggle('active', idx === activeIdx));
+  }
+
+  function setVideoModal(open) {
+    if (!videoModal) return;
+    videoModal.hidden = !open;
+    syncBodyScrollLock();
+    if (demoVideo) {
+      if (open) {
+        if (demoVideo.readyState === 0) demoVideo.load();
+        syncActiveChapter(demoVideo.currentTime || 0);
+        const playPromise = demoVideo.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {});
+        }
+      } else {
+        demoVideo.pause();
+      }
+    }
+  }
+
+  document.querySelectorAll('[data-open-video]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.preventDefault();
+      setVideoModal(true);
+    });
+  });
+  document.querySelectorAll('[data-close-video]').forEach((el) => {
+    el.addEventListener('click', () => setVideoModal(false));
+  });
+  chapterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!demoVideo) return;
+      const target = Number(btn.dataset.videoSeek || 0);
+      demoVideo.currentTime = target;
+      syncActiveChapter(target);
+      const p = demoVideo.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    });
+  });
+  if (demoVideo) {
+    demoVideo.addEventListener('timeupdate', () => syncActiveChapter(demoVideo.currentTime || 0));
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (videoModal && !videoModal.hidden) setVideoModal(false);
+    else if (sponsorModal && !sponsorModal.hidden) setSponsorModal(false);
   });
 
   const savedLang = localStorage.getItem('octobbtools-lang') || 'zh';

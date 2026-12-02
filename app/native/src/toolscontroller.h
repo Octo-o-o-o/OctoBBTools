@@ -2,13 +2,16 @@
 #define OCTOBBTOOLS_TOOLS_CONTROLLER_H
 
 #include <bb/cascades/ArrayDataModel>
+#include <bb/cascades/pickers/FilePicker>
 #include <bb/system/InvokeManager>
 #include <QByteArray>
 #include <QObject>
 #include <QProcess>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 #include <QVariantList>
+#include <QVariantMap>
 
 class ToolListModel : public bb::cascades::ArrayDataModel {
     Q_OBJECT
@@ -37,12 +40,21 @@ class ToolsController : public QObject {
     Q_PROPERTY(QString emailAccountsText READ emailAccountsText NOTIFY emailChanged)
     Q_PROPERTY(QString emailNotice READ emailNotice NOTIFY emailChanged)
     Q_PROPERTY(bool emailLoaded READ emailLoaded NOTIFY emailChanged)
+    Q_PROPERTY(bool fontActive READ fontActive NOTIFY fontChanged)
+    Q_PROPERTY(bool fontBootEnabled READ fontBootEnabled NOTIFY fontChanged)
+    Q_PROPERTY(bool fontLoaded READ fontLoaded NOTIFY fontChanged)
+    Q_PROPERTY(QString fontStatusText READ fontStatusText NOTIFY fontChanged)
+    Q_PROPERTY(QString fontDetailText READ fontDetailText NOTIFY fontChanged)
+    Q_PROPERTY(QString fontNotice READ fontNotice NOTIFY fontChanged)
+    Q_PROPERTY(QVariantList fontCandidates READ fontCandidates NOTIFY fontChanged)
+    Q_PROPERTY(QString fontRegularPath READ fontRegularPath NOTIFY fontChanged)
+    Q_PROPERTY(QString fontBoldPath READ fontBoldPath NOTIFY fontChanged)
 
 public:
     explicit ToolsController(QObject *parent = 0);
 
     bb::cascades::DataModel *items() const { return m_items; }
-    QString appVersion() const { return QString::fromLatin1("1.0.0.10"); }
+    QString appVersion() const { return QString::fromLatin1("1.0.0.11"); }
     QString statusText() const { return m_statusText; }
     QString notice() const { return m_notice; }
     QString readySummary() const { return m_readySummary; }
@@ -54,6 +66,15 @@ public:
     QString emailAccountsText() const { return m_emailAccountsText; }
     QString emailNotice() const { return m_emailNotice; }
     bool emailLoaded() const { return m_emailLoaded; }
+    bool fontActive() const { return m_fontActive; }
+    bool fontBootEnabled() const { return m_fontBootEnabled; }
+    bool fontLoaded() const { return m_fontLoaded; }
+    QString fontStatusText() const { return m_fontStatusText; }
+    QString fontDetailText() const { return m_fontDetailText; }
+    QString fontNotice() const { return m_fontNotice; }
+    QVariantList fontCandidates() const { return m_fontCandidates; }
+    QString fontRegularPath() const { return m_fontRegularPath; }
+    QString fontBoldPath() const { return m_fontBoldPath; }
 
     Q_INVOKABLE void initialize();
     Q_INVOKABLE void refresh();
@@ -62,6 +83,7 @@ public:
     Q_INVOKABLE void reinstallItem(const QVariantList &indexPath);
     Q_INVOKABLE void openVoice();
     Q_INVOKABLE void openEmail();
+    Q_INVOKABLE void openFont();
     Q_INVOKABLE void installVoice();
     Q_INVOKABLE void refreshEmail();
     Q_INVOKABLE void addEmail(int presetIndex, int protocolIndex,
@@ -69,12 +91,21 @@ public:
                               const QString &yourName,
                               const QString &incomingServer,
                               const QString &smtpServer);
+    Q_INVOKABLE void refreshFont();
+    Q_INVOKABLE void pickFontFile(bool isBold);
+    Q_INVOKABLE void setFontRegularPath(const QString &path);
+    Q_INVOKABLE void setFontBoldPath(const QString &path);
+    Q_INVOKABLE void applyFont(bool useSeparateBold);
+    Q_INVOKABLE void restoreFont();
+    Q_INVOKABLE void restartFontApps();
 
 signals:
     void changed();
     void emailChanged();
+    void fontChanged();
     void openVoicePage();
     void openEmailPage();
+    void openFontPage();
     void openAboutPage();
     void voiceServiceUpdated();
     void emailAdded();
@@ -88,6 +119,8 @@ private slots:
     void onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus);
     void onProcessError(QProcess::ProcessError error);
     void onProcessTimeout();
+    void onFontFileSelected(const QStringList &selectedFiles);
+    void onFontPickerCanceled();
 
 private:
     QString assetPath(const QString &name) const;
@@ -99,14 +132,17 @@ private:
     void saveStatusCache(const QByteArray &jsonLine);
     void submitJob(const QString &action, const QString &itemId, int timeoutMs,
                    bool mutating, bool forceSyncAssets,
-                   const QByteArray &emailPayload = QByteArray());
+                   const QByteArray &reqPayload = QByteArray());
     void finishJob(bool ok, const QByteArray &jsonLine, const QString &errorText);
     void applyItemsResult(const QVariantMap &map, const QByteArray &rawLine, bool fromCache);
     void applyEmailStatusResult(bool ok, const QByteArray &line, const QString &err);
     void applyEmailAddResult(bool ok, const QByteArray &line, const QString &err);
+    void applyFontSummary(const QVariantMap &summary);
+    void applyFontResult(const QString &action, bool ok, const QByteArray &line, const QString &err);
     void updateRowsInPlace(const QVariantList &newRows);
     void formatEmailAccounts(const QVariantList &accounts);
     void updateEmailRowSummary(int accountCount);
+    void updateFontRowSummary(const QVariantMap &summary);
     void consumeOpenRequest();
     void consumePageRequest();
     void show(const QString &status, const QString &notice);
@@ -114,6 +150,8 @@ private:
 
     ToolListModel *m_items;
     bb::system::InvokeManager m_invoke;
+    bb::cascades::pickers::FilePicker *m_fontPicker;
+    bool m_fontPickIsBold;
     QProcess m_process;
     QTimer m_deadline;
 
@@ -136,14 +174,14 @@ private:
     int m_activeTimeoutMs;
     bool m_activeMutating;
     bool m_activeSilent;
-    QByteArray m_activeEmailPayload;
+    QByteArray m_activePayload;
 
     bool m_hasPendingJob;
     QString m_pendingAction;
     QString m_pendingItemId;
     int m_pendingTimeoutMs;
     bool m_pendingMutating;
-    QByteArray m_pendingEmailPayload;
+    QByteArray m_pendingPayload;
 
     QString m_statusText;
     QString m_notice;
@@ -152,6 +190,15 @@ private:
     QString m_emailAccountsText;
     QString m_emailNotice;
     bool m_emailLoaded;
+    bool m_fontActive;
+    bool m_fontBootEnabled;
+    bool m_fontLoaded;
+    QString m_fontStatusText;
+    QString m_fontDetailText;
+    QString m_fontNotice;
+    QVariantList m_fontCandidates;
+    QString m_fontRegularPath;
+    QString m_fontBoldPath;
     bool m_allReady;
     bool m_busy;
     bool m_refreshing;

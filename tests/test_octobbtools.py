@@ -20,12 +20,12 @@ def load_module(name, path):
 
 
 class OctoBBToolsTests(unittest.TestCase):
-    def test_catalog_covers_seven_items_and_bundling(self):
+    def test_catalog_covers_eight_items_and_bundling(self):
         catalog, blobs = package_lib.catalog_items()
         self.assertEqual(catalog["schema"], 2)
         self.assertEqual(
             [item["id"] for item in catalog["items"]],
-            ["weather", "map", "voice", "email", "recorder", "volte", "browser"],
+            ["weather", "map", "voice", "email", "font", "recorder", "volte", "browser"],
         )
         by_id = dict((item["id"], item) for item in catalog["items"])
         self.assertEqual(by_id["weather"]["section"], "system")
@@ -33,6 +33,8 @@ class OctoBBToolsTests(unittest.TestCase):
         self.assertEqual(by_id["voice"]["section"], "system")
         self.assertEqual(by_id["email"]["section"], "system")
         self.assertEqual(by_id["email"]["kind"], "tool")
+        self.assertEqual(by_id["font"]["section"], "system")
+        self.assertEqual(by_id["font"]["kind"], "tool")
         self.assertEqual(by_id["recorder"]["section"], "app")
         self.assertEqual(by_id["volte"]["section"], "app")
         self.assertEqual(by_id["browser"]["section"], "app")
@@ -123,6 +125,8 @@ class OctoBBToolsTests(unittest.TestCase):
         self.assertTrue((ROOT / "app" / "native" / "assets" / "icon.png").is_file())
         self.assertTrue((ROOT / "app" / "native" / "assets" / "brand-mark.png").is_file())
         self.assertTrue((ROOT / "app" / "native" / "assets" / "AboutPage.qml").is_file())
+        self.assertTrue((ROOT / "app" / "native" / "assets" / "FontPage.qml").is_file())
+        self.assertTrue((ROOT / "app" / "native" / "assets" / "icons" / "ic_font.png").is_file())
         for qr in (
             "alipay-custom.png", "alipay-9_90.png", "alipay-19_90.png", "alipay-29_90.png",
             "wechat-custom.png", "wechat-9_90.png", "wechat-19_90.png", "wechat-29_90.png",
@@ -164,6 +168,78 @@ class OctoBBToolsTests(unittest.TestCase):
         self.assertIs(redacted["password"], True)
         self.assertNotIn("top-secret-auth-code", redacted["msg"])
         self.assertIn("(secret)", redacted["msg"])
+
+    def test_agent_font_ttf_validation_and_alignment(self):
+        agent = load_module("octobb_agent_font", ROOT / "app" / "native" / "assets" / "agent.py")
+        with self.assertRaises(agent.AgentError) as cm_ttc:
+            agent.align_ttf_bytes(b"ttcf" + b"\x00" * 2048, "regular")
+        self.assertIn(".ttc", str(cm_ttc.exception))
+
+        with self.assertRaises(agent.AgentError) as cm_otf:
+            agent.align_ttf_bytes(b"OTTO" + b"\x00" * 2048, "regular")
+        self.assertIn(".otf", str(cm_otf.exception))
+
+        with self.assertRaises(agent.AgentError):
+            agent.align_ttf_bytes(b"not-a-font" * 200, "regular")
+
+        with self.assertRaises(agent.AgentError):
+            agent.align_ttf_bytes(b"\x00\x01\x00\x00" + b"\x00" * 100, "regular")
+
+        simkai = Path(r"C:\Windows\Fonts\simkai.ttf")
+        if simkai.is_file():
+            probed = agent.probe_ttf_file(str(simkai))
+            self.assertEqual(probed["size"], simkai.stat().st_size)
+            self.assertTrue(probed["family"])
+            self.assertGreaterEqual(probed["units_per_em"], 16)
+
+            raw = simkai.read_bytes()
+            reg_bytes, reg_info = agent.align_ttf_bytes(raw, "regular")
+            self.assertEqual(agent.sfnt_checksum(reg_bytes), 0xB1B0AFBA)
+            _sfnt, reg_tables = agent.parse_ttf_header(reg_bytes[:4108], len(reg_bytes))
+            self.assertNotIn("DSIG", reg_tables)
+            _cs, noff, nlen = reg_tables["name"]
+            reg_name_raw = reg_bytes[noff:noff + nlen]
+            self.assertIn(b"MHeiMediumGB18030", reg_name_raw)
+            self.assertEqual(agent.extract_ttf_family(reg_name_raw), "Monotype Hei GB18030")
+            self.assertTrue(reg_info["family"])
+
+            bold_bytes, _bold_info = agent.align_ttf_bytes(raw, "bold")
+            self.assertEqual(agent.sfnt_checksum(bold_bytes), 0xB1B0AFBA)
+            _sfnt, bold_tables = agent.parse_ttf_header(bold_bytes[:4108], len(bold_bytes))
+            _cs, bnoff, bnlen = bold_tables["name"]
+            self.assertIn(b"MHeiBoldGB18030", bold_bytes[bnoff:bnoff + bnlen])
+
+    def test_agent_font_boot_hook_and_path_guard(self):
+        agent = load_module("octobb_agent_font2", ROOT / "app" / "native" / "assets" / "agent.py")
+        existing = (
+            "#!/bin/sh\n"
+            "# bb10-map-boot-start\necho map\n# bb10-map-boot-end\n\n"
+            "# bb10-voice-boot-start\necho voice\n# bb10-voice-boot-end\n"
+        )
+        with_hook = agent.strip_font_boot_block(existing) + agent.build_font_boot_hook_block()
+        self.assertIn("# bb10-map-boot-start", with_hook)
+        self.assertIn("# bb10-voice-boot-start", with_hook)
+        self.assertIn(agent.FONT_BOOT_START, with_hook)
+        self.assertIn(agent.FONT_BOOT_END, with_hook)
+        self.assertIn("/base/bin/__root", with_hook)
+
+        # Idempotent re-apply & clean removal
+        reapplied = agent.strip_font_boot_block(with_hook) + agent.build_font_boot_hook_block()
+        self.assertEqual(reapplied.count(agent.FONT_BOOT_START), 1)
+        removed = agent.strip_font_boot_block(reapplied)
+        self.assertNotIn(agent.FONT_BOOT_START, removed)
+        self.assertIn("# bb10-map-boot-start", removed)
+        self.assertIn("# bb10-voice-boot-start", removed)
+
+        script = agent.build_font_boot_script()
+        self.assertNotIn(b"/radio/", script)
+        self.assertNotIn(b"navigator", script)
+        self.assertIn(b"sbin/launcher", script)
+        self.assertIn(b"bin/cascades", script)
+
+        for bad in ("", "relative.ttf", "/etc/passwd", "/base/usr/fonts/x.ttf", "/var/octobbtools/agent.py"):
+            with self.assertRaises(agent.AgentError):
+                agent.validate_user_font_path(bad)
 
 
 if __name__ == "__main__":

@@ -3,6 +3,8 @@
 #include <bb/cascades/Application>
 #include <bb/cascades/ScreenIdleMode>
 #include <bb/cascades/Window>
+#include <bb/cascades/pickers/FilePickerMode>
+#include <bb/cascades/pickers/FileType>
 #include <bb/data/JsonDataAccess>
 #include <bb/system/InvokeRequest>
 #include <QCoreApplication>
@@ -72,6 +74,8 @@ static QStringList collectRootBinaries(const QString &preferred)
 ToolsController::ToolsController(QObject *parent)
     : QObject(parent),
       m_items(new ToolListModel(this)),
+      m_fontPicker(0),
+      m_fontPickIsBold(false),
       m_process(this),
       m_rootCandidateIdx(0),
       m_agentSynced(false),
@@ -85,6 +89,9 @@ ToolsController::ToolsController(QObject *parent)
       m_pendingTimeoutMs(30000),
       m_pendingMutating(false),
       m_emailLoaded(false),
+      m_fontActive(false),
+      m_fontBootEnabled(false),
+      m_fontLoaded(false),
       m_allReady(false),
       m_busy(false),
       m_refreshing(false),
@@ -94,6 +101,8 @@ ToolsController::ToolsController(QObject *parent)
     m_readySummary = zh("检测中");
     m_emailStatusText = zh("正在读取系统 Hub 邮箱…");
     m_emailAccountsText = "";
+    m_fontStatusText = zh("正在读取系统字体状态…");
+    m_fontDetailText = zh("原厂中文黑体 (Monotype Hei GB18030)");
 
     connect(&m_process, SIGNAL(started()), this, SLOT(onProcessStarted()));
     connect(&m_process, SIGNAL(readyReadStandardOutput()), this, SLOT(onProcessStdout()));
@@ -192,7 +201,7 @@ bool ToolsController::loadStatusCache()
     bb::data::JsonDataAccess json;
     const QVariantMap map = json.loadFromBuffer(raw).toMap();
     if (json.hasError() || !map.value("ok").toBool()) return false;
-    if (map.value("items").toList().size() != 7) return false;
+    if (map.value("items").toList().size() != 8) return false;
     applyItemsResult(map, raw, true);
     return true;
 }
@@ -281,6 +290,11 @@ void ToolsController::openEmail()
     emit openEmailPage();
 }
 
+void ToolsController::openFont()
+{
+    emit openFontPage();
+}
+
 void ToolsController::installVoice()
 {
     if (m_busy) return;
@@ -301,6 +315,10 @@ void ToolsController::activate(const QVariantList &indexPath)
 
     if (id == "email") {
         emit openEmailPage();
+        return;
+    }
+    if (id == "font") {
+        emit openFontPage();
         return;
     }
     if (id == "voice" && (state == "installed" || state == "newer_on_phone")) {
@@ -341,7 +359,7 @@ void ToolsController::reinstallItem(const QVariantList &indexPath)
     const QVariantMap item = m_items->data(indexPath).toMap();
     if (item.value("row_type").toString() != "item") return;
     const QString id = item.value("id").toString();
-    if (id.isEmpty() || id == "email") return;
+    if (id.isEmpty() || id == "email" || id == "font") return;
     if (id == "browser" && !item.value("external_ready").toBool()) {
         emit browserGuideNeeded();
         return;
@@ -352,11 +370,13 @@ void ToolsController::reinstallItem(const QVariantList &indexPath)
 
 void ToolsController::submitJob(const QString &action, const QString &itemId, int timeoutMs,
                                 bool mutating, bool forceSyncAssets,
-                                const QByteArray &emailPayload)
+                                const QByteArray &reqPayload)
 {
     if (action != "inspect" && action != "install" && action != "reinstall"
             && action != "install-all" && action != "open"
-            && action != "email-status" && action != "email-add") {
+            && action != "email-status" && action != "email-add"
+            && action != "font-status" && action != "font-apply"
+            && action != "font-restore" && action != "font-restart-apps") {
         return;
     }
     if ((action == "install" || action == "reinstall" || action == "open")
@@ -371,19 +391,26 @@ void ToolsController::submitJob(const QString &action, const QString &itemId, in
             m_pendingItemId = itemId;
             m_pendingTimeoutMs = timeoutMs;
             m_pendingMutating = mutating;
-            m_pendingEmailPayload = emailPayload;
+            m_pendingPayload = reqPayload;
         }
         return;
     }
+
+    const bool isEmailAction = (action == "email-status" || action == "email-add");
+    const bool isFontAction = action.startsWith("font-");
 
     m_rootCandidates = collectRootBinaries(m_workingRootBin);
     m_rootCandidateIdx = 0;
     if (m_rootCandidates.isEmpty()) {
         const QString msg = zh("请先确认已刷入 AutoRoot V4，并在开机后等待系统弹出“Root 成功”提示，再点底部“刷新状态”。");
-        if (action == "email-status" || action == "email-add") {
+        if (isEmailAction) {
             m_emailStatusText = zh("本机 Root 尚未就绪");
             m_emailNotice = msg;
             emit emailChanged();
+        } else if (isFontAction) {
+            m_fontStatusText = zh("本机 Root 尚未就绪");
+            m_fontNotice = msg;
+            emit fontChanged();
         } else {
             show(zh("本机 Root 权限尚未就绪"), msg);
         }
@@ -393,9 +420,12 @@ void ToolsController::submitJob(const QString &action, const QString &itemId, in
 
     QString assetErr;
     if (!ensureAssetsLoaded(&assetErr)) {
-        if (action == "email-status" || action == "email-add") {
+        if (isEmailAction) {
             m_emailNotice = assetErr;
             emit emailChanged();
+        } else if (isFontAction) {
+            m_fontNotice = assetErr;
+            emit fontChanged();
         } else {
             show(zh("无法读取内置组件"), assetErr);
         }
@@ -438,16 +468,18 @@ void ToolsController::submitJob(const QString &action, const QString &itemId, in
         command.append("[ -f /var/octobbtools/agent.py ] && [ -f /var/octobbtools/catalog.json ] || { echo OCTO_AGENT_MISSING; exit 74; }\n");
     }
 
-    if (action == "email-add" && !emailPayload.isEmpty()) {
-        // Keep credentials strictly inside root-only 0700 /var/octobbtools (never shared storage)
-        const QByteArray ebnd = randomBoundary(emailPayload, QByteArray());
+    if ((action == "email-add" || action == "font-apply") && !reqPayload.isEmpty()) {
+        const char *reqFile = (action == "font-apply") ? "/var/octobbtools/font.req" : "/var/octobbtools/email.req";
+        const QByteArray rbnd = randomBoundary(reqPayload, QByteArray());
         command.append("[ -d /var/octobbtools ] || mkdir -m 700 /var/octobbtools\n"
-                       "cat > /var/octobbtools/email.req << '");
-        command.append(ebnd);
+                       "cat > ");
+        command.append(reqFile);
+        command.append(" << '");
+        command.append(rbnd);
         command.append("'\n");
-        command.append(emailPayload);
+        command.append(reqPayload);
         if (!command.endsWith('\n')) command.append('\n');
-        command.append(ebnd);
+        command.append(rbnd);
         command.append("\n");
     }
 
@@ -468,7 +500,7 @@ void ToolsController::submitJob(const QString &action, const QString &itemId, in
     m_activeItemId = itemId;
     m_activeTimeoutMs = timeoutMs;
     m_activeMutating = mutating;
-    m_activeEmailPayload = emailPayload;
+    m_activePayload = reqPayload;
     m_busy = mutating;
     m_refreshing = !mutating;
 
@@ -497,6 +529,25 @@ void ToolsController::submitJob(const QString &action, const QString &itemId, in
         m_emailNotice = zh("正在写入系统邮箱，请稍候…");
         emit changed();
         emit emailChanged();
+    } else if (action == "font-status") {
+        if (!m_fontLoaded) {
+            m_fontStatusText = zh("正在扫描本机字体与状态…");
+        }
+        m_fontNotice = "";
+        emit changed();
+        emit fontChanged();
+    } else if (action == "font-apply") {
+        m_fontNotice = zh("正在校验 TrueType 结构并对齐字体表，请稍候…");
+        emit changed();
+        emit fontChanged();
+    } else if (action == "font-restore") {
+        m_fontNotice = zh("正在还原原厂黑体并清理缓存，请稍候…");
+        emit changed();
+        emit fontChanged();
+    } else if (action == "font-restart-apps") {
+        m_fontNotice = zh("正在重启设置、Hub 与浏览器等应用…");
+        emit changed();
+        emit fontChanged();
     } else if (action == "inspect") {
         if (!m_activeSilent) {
             show(zh("正在刷新手机状态…"), "");
@@ -556,7 +607,7 @@ void ToolsController::onProcessError(QProcess::ProcessError error)
     }
     m_deadline.stop();
     m_command.clear();
-    m_activeEmailPayload.clear();
+    m_activePayload.clear();
     trace("root-start-failed " + m_activeAction + " " + m_process.errorString());
     finishJob(false, QByteArray(),
               zh("无法调用本机 Root，请确认已刷入 AutoRoot V4 并等到开机 Root 成功提示后再试"));
@@ -573,7 +624,7 @@ void ToolsController::onProcessFinished(int exitCode, QProcess::ExitStatus exitS
 
     if (m_timedOut) {
         m_command.clear();
-        m_activeEmailPayload.clear();
+        m_activePayload.clear();
         trace("root-timeout " + m_activeAction);
         finishJob(false, QByteArray(), zh("本机执行超时，请稍后重试"));
         return;
@@ -587,9 +638,9 @@ void ToolsController::onProcessFinished(int exitCode, QProcess::ExitStatus exitS
         const QString itemId = m_activeItemId;
         const int timeoutMs = m_activeTimeoutMs;
         const bool mutating = m_activeMutating;
-        const QByteArray emailPayload = m_activeEmailPayload;
+        const QByteArray payload = m_activePayload;
         m_jobRunning = false;
-        submitJob(action, itemId, timeoutMs, mutating, true, emailPayload);
+        submitJob(action, itemId, timeoutMs, mutating, true, payload);
         return;
     }
 
@@ -608,7 +659,7 @@ void ToolsController::onProcessFinished(int exitCode, QProcess::ExitStatus exitS
             return;
         }
         m_command.clear();
-        m_activeEmailPayload.clear();
+        m_activePayload.clear();
         trace("root-no-json " + m_activeAction + " stderr=" + QString::fromUtf8(m_stderr.left(120)).trimmed());
         QString detail = QString::fromUtf8(m_stdout.left(180)).trimmed();
         if (detail.isEmpty()) {
@@ -619,7 +670,7 @@ void ToolsController::onProcessFinished(int exitCode, QProcess::ExitStatus exitS
     }
 
     m_command.clear();
-    m_activeEmailPayload.clear();
+    m_activePayload.clear();
     if (m_rootCandidateIdx >= 0 && m_rootCandidateIdx < m_rootCandidates.size()) {
         m_workingRootBin = m_rootCandidates.at(m_rootCandidateIdx);
     }
@@ -649,6 +700,11 @@ void ToolsController::finishJob(bool ok, const QByteArray &jsonLine, const QStri
     }
     if (action == "email-add") {
         applyEmailAddResult(ok, jsonLine, errorText);
+        dispatchPendingJob();
+        return;
+    }
+    if (action.startsWith("font-")) {
+        applyFontResult(action, ok, jsonLine, errorText);
         dispatchPendingJob();
         return;
     }
@@ -699,12 +755,12 @@ void ToolsController::dispatchPendingJob()
     const QString itemId = m_pendingItemId;
     const int timeoutMs = m_pendingTimeoutMs;
     const bool mutating = m_pendingMutating;
-    const QByteArray emailPayload = m_pendingEmailPayload;
+    const QByteArray payload = m_pendingPayload;
     m_hasPendingJob = false;
     m_pendingAction.clear();
     m_pendingItemId.clear();
-    m_pendingEmailPayload.clear();
-    submitJob(action, itemId, timeoutMs, mutating, false, emailPayload);
+    m_pendingPayload.clear();
+    submitJob(action, itemId, timeoutMs, mutating, false, payload);
 }
 
 void ToolsController::updateRowsInPlace(const QVariantList &newRows)
@@ -780,6 +836,10 @@ void ToolsController::applyItemsResult(const QVariantMap &map, const QByteArray 
         formatEmailAccounts(map.value("email_accounts").toList());
         m_emailLoaded = true;
         emit emailChanged();
+    }
+    if (map.contains("font_summary") && map.value("font_summary").type() == QVariant::Map) {
+        applyFontSummary(map.value("font_summary").toMap());
+        emit fontChanged();
     }
 
     m_allReady = (items.size() > 0 && readyCount == items.size());
@@ -975,6 +1035,218 @@ void ToolsController::applyEmailAddResult(bool ok, const QByteArray &line, const
     emit emailChanged();
 }
 
+void ToolsController::applyFontSummary(const QVariantMap &summary)
+{
+    m_fontActive = summary.value("active").toBool();
+    m_fontBootEnabled = summary.value("boot_enabled").toBool();
+    if (!m_fontActive) {
+        m_fontStatusText = zh("当前使用系统原厂黑体");
+        m_fontDetailText = zh("原厂中文黑体 (Monotype Hei GB18030)，无自定义字体挂载");
+        return;
+    }
+    const QString regName = summary.value("regular_name").toString();
+    const QString boldName = summary.value("bold_name").toString();
+    const bool separateBold = summary.value("separate_bold").toBool();
+    m_fontStatusText = zh("当前已启用：") + (regName.isEmpty() ? zh("自定义字体") : regName);
+    QStringList parts;
+    if (separateBold && !boldName.isEmpty()) {
+        parts << (zh("常规：") + regName + zh(" · 粗体：") + boldName);
+    } else {
+        parts << zh("常规与粗体中文均已覆盖");
+    }
+    parts << (m_fontBootEnabled ? zh("开机自动保持") : zh("仅本次开机生效"));
+    m_fontDetailText = parts.join(zh(" · "));
+}
+
+void ToolsController::updateFontRowSummary(const QVariantMap &summary)
+{
+    const int count = m_items->size();
+    const bool active = summary.value("active").toBool();
+    const QString regName = summary.value("regular_name").toString();
+    for (int i = 0; i < count; ++i) {
+        QVariantMap row = m_items->value(i).toMap();
+        if (row.value("id").toString() != "font") continue;
+        if (active) {
+            row.insert("display_detail",
+                       zh("已启用「") + (regName.isEmpty() ? zh("自定义字体") : regName) + zh("」，点此切换或还原"));
+            row.insert("action_label", zh("管理"));
+        } else {
+            row.insert("display_detail", zh("替换系统中文为自定义 TrueType (.ttf) 字体"));
+            row.insert("action_label", zh("设置"));
+        }
+        m_items->replace(i, row);
+        break;
+    }
+}
+
+void ToolsController::refreshFont()
+{
+    submitJob("font-status", QString(), 30000, false, false);
+}
+
+void ToolsController::pickFontFile(bool isBold)
+{
+    if (m_busy) return;
+    if (m_fontPicker) {
+        m_fontPicker->deleteLater();
+        m_fontPicker = 0;
+    }
+    m_fontPickIsBold = isBold;
+    m_fontPicker = new bb::cascades::pickers::FilePicker(this);
+    m_fontPicker->setType(bb::cascades::pickers::FileType::Other);
+    m_fontPicker->setMode(bb::cascades::pickers::FilePickerMode::Picker);
+    m_fontPicker->setTitle(isBold ? zh("选择粗体字体 (.ttf)") : zh("选择常规字体 (.ttf)"));
+    m_fontPicker->setFilter(QStringList() << "*.ttf" << "*.TTF");
+    QStringList dirs;
+    if (QDir("/accounts/1000/shared/downloads").exists()) {
+        dirs << "/accounts/1000/shared/downloads";
+    } else {
+        dirs << "/accounts/1000/shared";
+    }
+    m_fontPicker->setDirectories(dirs);
+    connect(m_fontPicker, SIGNAL(fileSelected(const QStringList&)),
+            this, SLOT(onFontFileSelected(const QStringList&)));
+    connect(m_fontPicker, SIGNAL(canceled()),
+            this, SLOT(onFontPickerCanceled()));
+    m_fontPicker->open();
+}
+
+void ToolsController::onFontFileSelected(const QStringList &selectedFiles)
+{
+    if (!selectedFiles.isEmpty()) {
+        const QString chosen = selectedFiles.first().trimmed();
+        if (!chosen.isEmpty()) {
+            if (m_fontPickIsBold) {
+                m_fontBoldPath = chosen;
+            } else {
+                m_fontRegularPath = chosen;
+            }
+            m_fontNotice = "";
+            emit fontChanged();
+        }
+    }
+    if (m_fontPicker) {
+        m_fontPicker->deleteLater();
+        m_fontPicker = 0;
+    }
+}
+
+void ToolsController::onFontPickerCanceled()
+{
+    if (m_fontPicker) {
+        m_fontPicker->deleteLater();
+        m_fontPicker = 0;
+    }
+}
+
+void ToolsController::setFontRegularPath(const QString &path)
+{
+    const QString trimmed = path.trimmed();
+    if (m_fontRegularPath == trimmed) return;
+    m_fontRegularPath = trimmed;
+    m_fontNotice = "";
+    emit fontChanged();
+}
+
+void ToolsController::setFontBoldPath(const QString &path)
+{
+    const QString trimmed = path.trimmed();
+    if (m_fontBoldPath == trimmed) return;
+    m_fontBoldPath = trimmed;
+    m_fontNotice = "";
+    emit fontChanged();
+}
+
+void ToolsController::applyFont(bool useSeparateBold)
+{
+    if (m_busy) return;
+    const QString reg = m_fontRegularPath.trimmed();
+    const QString bold = useSeparateBold ? m_fontBoldPath.trimmed() : QString();
+    if (reg.isEmpty()) {
+        m_fontNotice = zh("请先选择常规 TrueType (.ttf) 字体文件");
+        emit fontChanged();
+        return;
+    }
+    if (useSeparateBold && bold.isEmpty()) {
+        m_fontNotice = zh("已勾选单独粗体，请先选择粗体 .ttf 文件或取消勾选");
+        emit fontChanged();
+        return;
+    }
+    QVariantMap req;
+    req.insert("regular_path", reg);
+    req.insert("bold_path", bold);
+
+    QByteArray payload;
+    bb::data::JsonDataAccess writer;
+    writer.saveToBuffer(req, &payload);
+    if (writer.hasError() || payload.isEmpty()) {
+        m_fontNotice = zh("无法生成字体配置，请重试");
+        emit fontChanged();
+        return;
+    }
+    submitJob("font-apply", QString(), 120000, true, false, payload);
+}
+
+void ToolsController::restoreFont()
+{
+    if (m_busy) return;
+    submitJob("font-restore", QString(), 60000, true, false);
+}
+
+void ToolsController::restartFontApps()
+{
+    if (m_busy) return;
+    submitJob("font-restart-apps", QString(), 45000, true, false);
+}
+
+void ToolsController::applyFontResult(const QString &action, bool ok,
+                                      const QByteArray &line, const QString &err)
+{
+    if (!ok) {
+        if (action == "font-status" && !m_fontLoaded) {
+            m_fontStatusText = zh("暂时无法读取系统字体状态");
+        }
+        m_fontNotice = err;
+        emit changed();
+        emit fontChanged();
+        return;
+    }
+    bb::data::JsonDataAccess parser;
+    const QVariantMap map = parser.loadFromBuffer(line).toMap();
+    if (parser.hasError() || map.isEmpty()) {
+        m_fontNotice = zh("系统字体服务未返回有效结果，请重试");
+        emit changed();
+        emit fontChanged();
+        return;
+    }
+    if (map.contains("summary") && map.value("summary").type() == QVariant::Map) {
+        const QVariantMap summary = map.value("summary").toMap();
+        applyFontSummary(summary);
+        updateFontRowSummary(summary);
+    }
+    if (map.contains("candidates") && map.value("candidates").type() == QVariant::List) {
+        m_fontCandidates = map.value("candidates").toList();
+        if (m_fontRegularPath.isEmpty() && !m_fontCandidates.isEmpty()) {
+            m_fontRegularPath = m_fontCandidates.first().toMap().value("path").toString();
+        }
+    }
+    m_fontLoaded = true;
+    if (map.value("ok").toBool()) {
+        m_fontNotice = map.value("message").toString();
+        if (action == "font-apply") {
+            emit toastMessage(zh("系统字体已应用，请点“重启应用”立即生效"));
+        } else if (action == "font-restore") {
+            emit toastMessage(zh("已还原系统原厂黑体"));
+        } else if (action == "font-restart-apps") {
+            emit toastMessage(zh("已重启相关应用，可立即查看字体效果"));
+        }
+    } else {
+        m_fontNotice = map.value("error").toString();
+    }
+    emit changed();
+    emit fontChanged();
+}
+
 void ToolsController::consumeOpenRequest()
 {
     const QString path = QString::fromLatin1(kSharedDir) + "/open-request";
@@ -1019,6 +1291,9 @@ void ToolsController::consumePageRequest()
     } else if (page == "email") {
         trace("page-open email");
         emit openEmailPage();
+    } else if (page == "font") {
+        trace("page-open font");
+        emit openFontPage();
     } else if (page == "about") {
         trace("page-open about");
         emit openAboutPage();
