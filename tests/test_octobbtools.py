@@ -44,12 +44,28 @@ class OctoBBToolsTests(unittest.TestCase):
         bundled_bytes = sum(len(blobs[k]) for k in ("weather", "map", "voice", "recorder", "volte"))
         self.assertLess(bundled_bytes, 1_500_000)
 
-        self.assertEqual(by_id["browser"]["invoke_target"], "com.octolab.bb10browser.open")
-        with zipfile.ZipFile(io.BytesIO(blobs["browser"])) as archive:
-            manifest = archive.read("META-INF/MANIFEST.MF")
-        self.assertIn(b"Invoke-Target-Key: com.octolab.bb10browser.open", manifest)
-        self.assertIn(b"Entry-Point-Key: e1", manifest)
-        self.assertEqual(by_id["volte"]["package_name"], "com.octolab.bb10volte")
+        self.assertEqual(by_id["recorder"]["package_name"], "com.octoooo.bb10recorder")
+        self.assertEqual(by_id["recorder"]["invoke_target"], "com.octoooo.bb10recorder.open")
+        self.assertEqual(by_id["volte"]["package_name"], "com.octoooo.bb10volte")
+        self.assertEqual(by_id["volte"]["invoke_target"], "com.octoooo.bb10volte.open")
+        self.assertEqual(by_id["browser"]["title"], "BB-Chromium")
+        self.assertEqual(by_id["browser"]["package_name"], "com.octoooo.bb10browser")
+        self.assertEqual(by_id["browser"]["invoke_target"], "com.octoooo.bb10browser.open")
+        for app_id, key in (
+            ("recorder", b"Invoke-Target-Key: com.octoooo.bb10recorder.open"),
+            ("volte", b"Invoke-Target-Key: com.octoooo.bb10volte.open"),
+            ("browser", b"Invoke-Target-Key: com.octoooo.bb10browser.open"),
+        ):
+            with zipfile.ZipFile(io.BytesIO(blobs[app_id])) as archive:
+                manifest = archive.read("META-INF/MANIFEST.MF")
+            self.assertIn(key, manifest)
+            self.assertEqual(manifest.count(key), 1)
+            self.assertIn(("Package-Name: " + by_id[app_id]["package_name"]).encode("utf-8"), manifest)
+            self.assertIn(b"Entry-Point-Key: e1", manifest)
+        # Ensure bb10-browser.bar is byte-identical to catalog hash so website download matches!
+        browser_src = Path(r"C:\LifeSpace\bb10-browser-repair\dist\bb10-browser.bar")
+        if browser_src.is_file():
+            self.assertEqual(by_id["browser"]["sha256"], package_lib.sha256(browser_src.read_bytes()))
 
         for item in catalog["items"]:
             if item["kind"] == "tool":

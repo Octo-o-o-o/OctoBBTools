@@ -811,7 +811,7 @@ void ToolsController::applyItemsResult(const QVariantMap &map, const QByteArray 
             emit toastMessage(zh("已完成安装并更新状态"));
         }
     } else if (error == "package_not_staged") {
-        show(zh("未找到简览浏览器安装包"), zh("请将 bb10-browser.bar 放入手机 downloads 目录后再试"));
+        show(zh("未找到 BB-Chromium 安装包"), zh("请将 bb10-browser.bar 放入手机 downloads 目录后再试"));
     } else if (error == "package_hash_mismatch") {
         show(zh("安装包校验不一致"), zh("请重新下载与当前版本匹配的 bb10-browser.bar"));
     } else if (error == "root_required") {

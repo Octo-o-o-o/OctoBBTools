@@ -888,6 +888,18 @@ def trust_installed(package_name):
                 raise AgentError("pathtrust_failed")
 
 
+def _cleanup_tree(path):
+    try:
+        if os.path.isdir(path) and not os.path.islink(path):
+            for entry in os.listdir(path):
+                _cleanup_tree(path + "/" + entry)
+            os.rmdir(path)
+        elif os.path.lexists(path):
+            os.unlink(path)
+    except OSError:
+        pass
+
+
 def install_app(item, data):
     job = "octo" + sha256(os.urandom(16))[:16]
     folder = BASE + "/jobs/" + job
@@ -897,40 +909,50 @@ def install_app(item, data):
     manifest = ("Package-Id: %s\nPackage-Name: %s\nPackage-Version: %s\n" % (
         package_id, item["id"], item["version"])).encode("ascii")
     package = folder + "/package.zip"
-    write_zip(package, (("MANIFEST", manifest), ("pkg.bar", data)))
-    installer = folder + "/installer"
-    write_file(installer, read_file(INSTALLER, 1048576), 0o700)
-    if run_checked(["/proc/boot/pathtrust", "!" + installer], folder + "/pathtrust.log", 20) != 0:
-        raise AgentError("pathtrust_failed")
-    previous = os.umask(0o007)
-    log = os.open(folder + "/installer.log", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
-        process = subprocess.Popen(
-            [installer, package], stdout=log, stderr=log, close_fds=True, env=STD_ENV)
+        write_zip(package, (("MANIFEST", manifest), ("pkg.bar", data)))
+        if os.path.islink(INSTALLER) or not os.path.isfile(INSTALLER):
+            raise AgentError("missing_installer")
+        run_checked(["/proc/boot/pathtrust", "!" + INSTALLER], folder + "/pathtrust.log", 20)
+        previous = os.umask(0o007)
+        log = os.open(folder + "/installer.log", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            try:
+                process = subprocess.Popen(
+                    [INSTALLER, package], stdout=log, stderr=log, close_fds=True, env=STD_ENV)
+            except OSError:
+                fallback = BASE + "/installer"
+                write_file(fallback, read_file(INSTALLER, 1048576), 0o700)
+                run_checked(["/proc/boot/pathtrust", "!" + fallback], folder + "/pathtrust.log", 20)
+                process = subprocess.Popen(
+                    [fallback, package], stdout=log, stderr=log, close_fds=True, env=STD_ENV)
+        finally:
+            os.umask(previous)
+            os.close(log)
+        job_pps = PPS + "/job." + package_id
+        started = time.time()
+        values = {}
+        while time.time() - started < 180:
+            values = pps(job_pps)
+            if values.get("result"):
+                break
+            code = process.poll()
+            if code not in (None, 0) and time.time() - started > 5:
+                break
+            time.sleep(1)
+        if values.get("result") != "success":
+            raise AgentError("sud_%s" % (values.get("result") or "pending"))
+        if values.get("actual_name") and values.get("actual_name") != item["package_name"]:
+            raise AgentError("sud_identity_mismatch")
+        invalidate_caches()
+        current = installed_version(item["package_name"])
+        if version_key(current) != version_key(item["version"]):
+            raise AgentError("registered_version_%s" % current)
+        trust_installed(item["package_name"])
+        return True
     finally:
-        os.umask(previous)
-        os.close(log)
-    job_pps = PPS + "/job." + package_id
-    started = time.time()
-    values = {}
-    while time.time() - started < 180:
-        values = pps(job_pps)
-        if values.get("result"):
-            break
-        code = process.poll()
-        if code not in (None, 0) and time.time() - started > 5:
-            break
-        time.sleep(1)
-    if values.get("result") != "success":
-        raise AgentError("sud_%s" % (values.get("result") or "pending"))
-    if values.get("actual_name") and values.get("actual_name") != item["package_name"]:
-        raise AgentError("sud_identity_mismatch")
-    invalidate_caches()
-    current = installed_version(item["package_name"])
-    if version_key(current) != version_key(item["version"]):
-        raise AgentError("registered_version_%s" % current)
-    trust_installed(item["package_name"])
-    return True
+        # Remove temporary package.zip (can be 60+ MB for BB-Chromium) once installation finishes
+        _cleanup_tree(folder)
 
 
 def install_patch_archive(name, data, allowed_members, subdirs, verify_fn):

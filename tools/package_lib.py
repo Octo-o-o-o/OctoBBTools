@@ -55,7 +55,7 @@ SOURCES = (
         "section": "app",
         "kind": "app",
         "bundled": True,
-        "invoke_target": "com.octolab.bb10recorder.open",
+        "invoke_target": "com.octoooo.bb10recorder.open",
         "path": Path(r"C:\LifeSpace\bbq10\opensource\bb10-call-recorder\assets\mobile\bb10-call-recorder.bar"),
     },
     {
@@ -64,17 +64,17 @@ SOURCES = (
         "section": "app",
         "kind": "app",
         "bundled": True,
-        "invoke_target": "com.octolab.bb10volte.open",
+        "invoke_target": "com.octoooo.bb10volte.open",
         "path": Path(r"C:\LifeSpace\bbq10\opensource\q10-unicom-volte\assets\mobile\bb10-volte.bar"),
     },
     {
         "id": "browser",
-        "title": "简览浏览器",
+        "title": "BB-Chromium",
         "section": "app",
         "kind": "app",
         "bundled": False,
         "external_filename": "bb10-browser.bar",
-        "invoke_target": "com.octolab.bb10browser.open",
+        "invoke_target": "com.octoooo.bb10browser.open",
         "path": Path(r"C:\LifeSpace\bb10-browser-repair\dist\bb10-browser.bar"),
     },
 )
@@ -195,21 +195,21 @@ exit 1
 INVOKE_PATCH = {
     "recorder": (
         "BB10 通话录音",
-        "com.octolab.bb10recorder.open",
+        "com.octoooo.bb10recorder.open",
         "BB10 通话录音",
         "native/assets/icon.png",
         "actions=bb.action.OPEN;types=*;uris=bb10recorder://;",
     ),
     "volte": (
         "BB10 VoLTE",
-        "com.octolab.bb10volte.open",
+        "com.octoooo.bb10volte.open",
         "BB10 VoLTE",
         "native/assets/icon.png",
         "actions=bb.action.OPEN;types=*;uris=bb10volte://;",
     ),
     "browser": (
         "BB-Chromium",
-        "com.octolab.bb10browser.open",
+        "com.octoooo.bb10browser.open",
         "BB-Chromium",
         "{114x114}native/assets/icon.png",
         "actions=bb.action.OPEN,bb.action.VIEW;types=*;uris=http://,https://;",
@@ -242,40 +242,42 @@ def manifest_headers(raw):
 def ensure_invoke_target(data, entry_name, target_key, label, icon, uri_filter):
     """The toolchain packager drops invoke-target XML. The phone registers the manifest fields."""
     marker = ("Invoke-Target-Key: %s" % target_key).encode("utf-8")
-    if marker in data:
-        return data
     source = zipfile.ZipFile(io.BytesIO(data))
-    buffer = io.BytesIO()
-    patched = zipfile.ZipFile(buffer, "w")
     try:
-        for info in source.infolist():
-            payload = source.read(info.filename)
-            if info.filename == "META-INF/MANIFEST.MF":
-                text = payload.decode("utf-8")
-                newline = "\r\n" if "\r\n" in text else "\n"
-                text = text.replace("\r\n", "\n")
-                entry = "Entry-Point-Name: %s\n" % entry_name
-                if entry not in text or "\nArchive-Asset-Name:" not in text:
-                    raise ValueError("manifest has no entry point: %s" % entry_name)
-                if "Entry-Point-Key: e1\n" not in text:
-                    text = text.replace(entry, entry + "Entry-Point-Key: e1\n", 1)
-                invoke = (
-                    "\nInvoke-Target-Key: %s\n"
-                    "Invoke-Target-Label: %s\n"
-                    "Invoke-Target-Icon: %s\n"
-                    "Invoke-Target-Entry-Point-Ref: e1\n"
-                    "Invoke-Target-Type: application\n"
-                    "Invoke-Target-Filter: %s\n\n"
-                ) % (target_key, label, icon, uri_filter)
-                text = text.replace("\nArchive-Asset-Name:", invoke + "Archive-Asset-Name:", 1)
-                if newline != "\n":
-                    text = text.replace("\n", newline)
-                payload = text.encode("utf-8")
-            patched.writestr(info, payload)
+        if marker in source.read("META-INF/MANIFEST.MF"):
+            return data
+        buffer = io.BytesIO()
+        patched = zipfile.ZipFile(buffer, "w")
+        try:
+            for info in source.infolist():
+                payload = source.read(info.filename)
+                if info.filename == "META-INF/MANIFEST.MF":
+                    text = payload.decode("utf-8")
+                    newline = "\r\n" if "\r\n" in text else "\n"
+                    text = text.replace("\r\n", "\n")
+                    entry = "Entry-Point-Name: %s\n" % entry_name
+                    if entry not in text or "\nArchive-Asset-Name:" not in text:
+                        raise ValueError("manifest has no entry point: %s" % entry_name)
+                    if "Entry-Point-Key: e1\n" not in text:
+                        text = text.replace(entry, entry + "Entry-Point-Key: e1\n", 1)
+                    invoke = (
+                        "\nInvoke-Target-Key: %s\n"
+                        "Invoke-Target-Label: %s\n"
+                        "Invoke-Target-Icon: %s\n"
+                        "Invoke-Target-Entry-Point-Ref: e1\n"
+                        "Invoke-Target-Type: application\n"
+                        "Invoke-Target-Filter: %s\n\n"
+                    ) % (target_key, label, icon, uri_filter)
+                    text = text.replace("\nArchive-Asset-Name:", invoke + "Archive-Asset-Name:", 1)
+                    if newline != "\n":
+                        text = text.replace("\n", newline)
+                    payload = text.encode("utf-8")
+                patched.writestr(info, payload)
+        finally:
+            patched.close()
+        return buffer.getvalue()
     finally:
-        patched.close()
         source.close()
-    return buffer.getvalue()
 
 
 def bar_identity(data):
@@ -283,7 +285,7 @@ def bar_identity(data):
         header = manifest_headers(archive.read("META-INF/MANIFEST.MF"))
     name = header.get("Package-Name", "")
     version = header.get("Package-Version", "")
-    if not name.startswith(("com.octoooo.", "com.octolab.")) or not version:
+    if not name.startswith("com.octoooo.") or not version:
         raise ValueError("BAR identity is incomplete")
     return {"package_name": name, "version": version}
 

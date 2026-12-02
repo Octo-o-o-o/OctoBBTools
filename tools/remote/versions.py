@@ -3,14 +3,17 @@ import hashlib
 import os
 
 NAMES = (
-    "com.octolab.bb10recorder",
-    "com.octolab.bb10volte",
-    "com.octolab.bb10browser",
+    "com.octoooo.bb10recorder",
+    "com.octoooo.bb10volte",
+    "com.octoooo.bb10browser",
 )
 LEGACY_PREFIXES = (
     "com.octolab.octoinstaller.",
     "com.octolab.bb10voice.",
     "com.octolab.octobbtools.",
+    "com.octolab.bb10recorder.",
+    "com.octolab.bb10volte.",
+    "com.octolab.bb10browser.",
 )
 WEATHER_URL = b"http://127.0.0.1:8765/xxxxxxxxxxwidget/rimbb10/"
 MAP_HOST_MARKER = b"704b5c4f7e7d666d74\x00\x00"

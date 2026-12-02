@@ -24,9 +24,9 @@ KEY = r"C:\LifeSpace\bb10-weather\private\bb10_dev"
 SHARED = "/accounts/1000/shared/misc/octobbtools"
 
 PACKAGES = {
-    "com.octolab.bb10recorder": "recorder",
-    "com.octolab.bb10volte": "volte",
-    "com.octolab.bb10browser": "browser",
+    "com.octoooo.bb10recorder": "recorder",
+    "com.octoooo.bb10volte": "volte",
+    "com.octoooo.bb10browser": "browser",
 }
 
 
@@ -395,7 +395,7 @@ def open_browser(interface, password):
         proc_status, processes, proc_error = voice.ssh(interface, "pidin ar", timeout=20)
         sys.stdout.write(ui_error[-200:])
         sys.stdout.write(proc_error[-200:])
-        if status == 0 and proc_status == 0 and "invoke-sent com.octolab.bb10browser.open" in ui and "bb10browser" in processes:
+        if status == 0 and proc_status == 0 and "invoke-sent com.octoooo.bb10browser.open" in ui and "bb10browser" in processes:
             if held is not None and held.poll() is None:
                 held.terminate()
             return True

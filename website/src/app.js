@@ -84,10 +84,10 @@
       kicker: '02 · INTEGRITY & NO DOWNGRADE',
       zhTitle: '每次安装先核对完整性，不覆盖更高版本',
       enTitle: 'SHA-256 Verified, Never Downgrades',
-      zhBody: '无论是内置在安装包里的天气、地图、语音、录音和 VoLTE，还是放入 downloads 的 63 MB 简览浏览器，安装前都会校验大小和 SHA-256；如果手机上已有同版或更新版本会自动跳过。',
-      enBody: 'All five bundled payloads and the optional external browser package are SHA-256 verified before installation. Newer versions already on your phone are never overwritten.',
-      zhCode: `// 校验清单\n{\n  "bundled_offline": ["weather", "map", "voice", "recorder", "volte"],\n  "on_device_wizard": ["email"],\n  "optional_external": ["browser (downloads/bb10-browser.bar)"],\n  "integrity": "exact_size + sha256 + no_downgrade"\n}`,
-      enCode: `// Integrity Manifest\n{\n  "bundled_offline": ["weather", "map", "voice", "recorder", "volte"],\n  "on_device_wizard": ["email"],\n  "optional_external": ["browser (downloads/bb10-browser.bar)"],\n  "integrity": "exact_size + sha256 + no_downgrade"\n}`
+      zhBody: '无论是内置在安装包里的天气、地图、语音、录音和 VoLTE，还是放入 downloads 的 BB-Chromium 浏览器（com.octoooo.bb10browser），安装前都会校验大小和 SHA-256；如果手机上已有同版或更新版本会自动跳过。',
+      enBody: 'All five bundled payloads and the optional external BB-Chromium package (com.octoooo.bb10browser) are SHA-256 verified before installation. Newer versions already on your phone are never overwritten.',
+      zhCode: `// 校验清单\n{\n  "bundled_offline": ["weather", "map", "voice", "recorder", "volte"],\n  "on_device_wizard": ["email"],\n  "optional_external": ["BB-Chromium (com.octoooo.bb10browser)"],\n  "integrity": "exact_size + sha256 + no_downgrade"\n}`,
+      enCode: `// Integrity Manifest\n{\n  "bundled_offline": ["weather", "map", "voice", "recorder", "volte"],\n  "on_device_wizard": ["email"],\n  "optional_external": ["BB-Chromium (com.octoooo.bb10browser)"],\n  "integrity": "exact_size + sha256 + no_downgrade"\n}`
     },
     {
       kicker: '03 · CLEAN PERSISTENCE',

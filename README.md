@@ -4,11 +4,11 @@
 
 > **授权声明**：针对个人用户永久免费使用；本项目暂不开源，仅限个人非商业自用，请勿用于商业分发或转售。
 
-## 核心特性（v1.0.0.4）
+## 核心特性（v1.0.0.5）
 
-- **单文件即装即用（免装后台助手）**：通过异步 `QProcess` 直接调用 AutoRoot V4 原生 `/bin/__root`，无需预装常驻守护进程，也不增加工具箱自身的开机钩子；用户只需安装单个 `octobbtools.bar`（约 1.33 MB）即可全部在手机上完成配置。
+- **单文件即装即用（免装后台助手）**：通过异步 `QProcess` 直接调用 AutoRoot V4 原生入口（自动适配 `u_root` / `__root`），无需预装常驻守护进程，也不增加工具箱自身的开机钩子；用户只需安装单个 `octobbtools.bar`（约 1.34 MB）即可全部在手机上完成配置。
 - **四项内置系统能力（不占额外桌面图标）**：系统天气、系统地图、语音输入（含条件展开设置页，默认 Edge 免费免配置）、系统邮箱（内置 BlackBerry Hub PIM 邮箱向导，授权码走 root 私有内存管道，用完即焚）。
-- **三款独立应用（轻重分开装）**：通话录音（301 KB，内置离线安装）、BB10 VoLTE（699 KB，内置离线安装）、简览浏览器（63.3 MB，放入手机 `downloads/bb10-browser.bar` 后离线校验安装）。
+- **三款独立应用（轻重分开装）**：通话录音（301 KB，内置离线安装）、BB10 VoLTE（699 KB，内置离线安装）、BB-Chromium（`com.octoooo.bb10browser`，约 60.3 MiB，放入手机 `downloads/bb10-browser.bar` 后离线校验安装）。
 - **原生 BB10 浅色视觉与流畅体验**：对齐 `www.octoooo.com` **Brand01 · 墨赭（宣纸 Light）** 配色（`VisualStyle::Bright` + 赤铜主色 `#9E4B2E / #B76546`）；冷启动缓存秒开（~138 ms），支持顶部下划菜单、实体键盘快捷键（`I / R / V / E / A`）、长按卡片单独重装及内置 OctoLab 关于/赞赏页。
 
 详细设计见 [DESIGN.md](DESIGN.md)。
@@ -31,7 +31,7 @@ python app\build_app.py
 产物输出到：
 - `dist\octobbtools.bar`（主安装包，已内置天气、地图、语音、录音、VoLTE 5 项轻量包 + 4 页原生 UI 与赞赏码资源）
 - `dist\octobbtools-install.zip`（用于 `/var/rootdata/installer` 自动注册）
-- `dist\packages\browser`（63.3 MB 简览外部包；用户也可直接将 `bb10-browser.bar` 放入手机 `downloads` 目录供工具箱离线校验安装）
+- `dist\packages\browser`（60.3 MiB BB-Chromium 外部包；用户也可直接从官网下载 `bb10-browser.bar` 放入手机 `downloads` 目录供工具箱离线校验安装）
 
 ## 真机开发验收（Q10 / Q20）
 

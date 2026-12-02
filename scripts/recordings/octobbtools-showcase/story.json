@@ -1,0 +1,124 @@
+{
+  "name": "octobbtools-showcase",
+  "title": "OctoBBTools · 黑莓 10 一站式工具箱完整演示",
+  "version": "1.0.0.5",
+  "surface": "mobile",
+  "audience": "customer",
+  "dataMode": "mock",
+  "language": "zh-CN",
+  "viewport": { "width": 1080, "height": 1920 },
+  "narration": {
+    "engine": "edge-tts",
+    "language": "zh-CN",
+    "voice": "zh-CN-XiaoxiaoNeural",
+    "edgeRate": "+4%",
+    "edgePitch": "+0Hz",
+    "edgeVolume": "+0%",
+    "padMode": "freeze",
+    "padBufferMs": 320,
+    "maxPaddingMs": 45000
+  },
+  "progressLabels": [
+    "总览",
+    "天气地图",
+    "语音输入",
+    "系统邮箱",
+    "扩展应用",
+    "安装上手"
+  ],
+  "segments": [
+    {
+      "id": "01-overview",
+      "stepIndex": 0,
+      "chapter": "01 / 全景总览",
+      "title": "一个 1.3 MB 应用，搞定黑莓常用功能",
+      "transitionTitle": "全景总览",
+      "transitionLine": "单文件 1.3 MB · 免后台助手 · 装好即用",
+      "badge": "单包轻量 · 免后台助手",
+      "explainTitle": "常用的直接用，大的按需装",
+      "explainBody": "天气、地图、语音输入与系统邮箱内置即用；通话录音与 VoLTE 离线装，BB-Chromium 按需装",
+      "narration": "还在折腾黑莓十？这是千手实验室做的 OctoBBTools，黑莓十的一站式工具箱。只有一个一点三兆的安装包，不用装后台常驻助手，常用的天气、地图、语音和邮箱直接内置，大的扩展应用按需安装。",
+      "displaySubstitutions": [
+        ["黑莓十", "黑莓 10"],
+        ["一点三兆", "1.3 MB"]
+      ]
+    },
+    {
+      "id": "02-weather-map",
+      "stepIndex": 1,
+      "chapter": "02 / 内置能力 · 天气与地图",
+      "title": "一键启用，自带天气与地图彻底复活",
+      "transitionTitle": "自带天气与系统地图",
+      "transitionLine": "一键启用修复 · 保留原版备份可随时还原",
+      "badge": "内置功能 01 · 02",
+      "explainTitle": "一键安装修复，开机自动生效",
+      "explainBody": "系统天气恢复实时联网更新；系统地图国内自动切高德、海外切 Bing，支持搜地点与查路线",
+      "narration": "打开工具箱点底部的一键安装，系统天气、系统地图和语音输入会自动完成修复。黑莓自带天气重新恢复联网更新；自带地图国内自动切高德、海外切必应，搜地点、查路线都能直接用，还保留原版备份随时还原。",
+      "displaySubstitutions": [
+        ["必应", "Bing"]
+      ]
+    },
+    {
+      "id": "03-voice-input",
+      "stepIndex": 2,
+      "chapter": "03 / 内置能力 · 语音输入",
+      "title": "长按实体键盘 0 键，说话直接转文字",
+      "transitionTitle": "原生键盘语音听写",
+      "transitionLine": "默认 Edge 免费免配置 · 长按 0 键即可说话",
+      "badge": "内置功能 03 · 语音输入",
+      "explainTitle": "Edge 免费免配置，按需切换引擎",
+      "explainBody": "任意输入框长按实体键盘 0 键说话，松开自动转写中文；也可按需切 DeepSeek、Azure 或自定义接口",
+      "narration": "点击语音输入进入内置设置页。默认走免费免配置的 Edge 引擎，不需要填任何密钥，在任意输入框长按实体键盘零键说话，松开就能直接转成文字。需要更高精度时，也可以随时切到 DeepSeek 或自定义接口。",
+      "displaySubstitutions": [
+        ["零键", "0 键"]
+      ]
+    },
+    {
+      "id": "04-hub-email",
+      "stepIndex": 3,
+      "chapter": "04 / 内置能力 · 系统邮箱",
+      "title": "告别插电脑，手机一键接入系统 Hub",
+      "transitionTitle": "系统 Hub 邮箱配置",
+      "transitionLine": "自动识别主流邮箱 · 授权码走私有通道用完即清",
+      "badge": "内置功能 04 · 系统邮箱",
+      "explainTitle": "3 步填好邮箱与授权码，直写系统 Hub",
+      "explainBody": "自动识别 QQ、Foxmail、163、126、新浪、阿里云及自定义服务器，直连邮件服务器无中转",
+      "narration": "系统邮箱再也不用连电脑敲命令。在手机里填好邮箱地址和网页端生成的授权码，点一下就能直接写入黑莓 Hub。支持自动识别 QQ、一六三、新浪和阿里云等常用邮箱，授权码只走私有通道，用完立刻清除，不经过任何中转。",
+      "displaySubstitutions": [
+        ["一六三", "163"]
+      ]
+    },
+    {
+      "id": "05-companion-apps",
+      "stepIndex": 4,
+      "chapter": "05 / 扩展应用 · 轻重分开装",
+      "title": "通话录音、VoLTE 与 BB-Chromium 浏览器",
+      "transitionTitle": "三款独立扩展应用",
+      "transitionLine": "统一无背景圆形图标 · 录音与 VoLTE 随包离线装",
+      "badge": "扩展应用 05 · 06 · 07",
+      "explainTitle": "轻量应用随包离线装，60 MB 浏览器按需装",
+      "explainBody": "通话录音与 VoLTE 一键安装不改基带；BB-Chromium 内置 Chromium 120，适配物理键盘与触控板",
+      "narration": "下面的三款扩展应用采用轻重分开策略。不到一兆的通话录音和 BB10 VoLTE 已经内置在安装包里，离线点一下就装好，绝不私自改动基带。六十兆的 BB-Chromium 采用现代 Chromium 一二零内核，需要时把安装包放进手机 downloads 目录，校验通过一键安装。",
+      "displaySubstitutions": [
+        ["不到一兆", "不到 1 MB"],
+        ["六十兆", "60 MB"],
+        ["一二零", "120"]
+      ]
+    },
+    {
+      "id": "06-install-about",
+      "stepIndex": 5,
+      "chapter": "06 / 安装上手 · 永久免费",
+      "title": "官网一站下载，个人永久免费使用",
+      "transitionTitle": "一分钟安装上手",
+      "transitionLine": "bbtools.octoooo.com · 个人永久免费，暂不开源",
+      "badge": "上手指南 · OctoLab",
+      "explainTitle": "老用户直接装 BAR，新用户两步轻松上手",
+      "explainBody": "官网已提供 OctoBBTools、BB-Chromium 与 Sachesi 2.0.4 Windows 备份直链，个人永久免费",
+      "narration": "怎么上手呢？如果你的黑莓十已经装过 VoLTE 或完成过 AutoRoot V4，直接去官网下载这一个安装包，用手机端安装器或电脑 Sachesi 装上就能用；全新用户按官网指南先完成一次 Root，官网也备好了 Sachesi 下载备份。OctoBBTools 针对个人永久免费，目前暂不开源，欢迎去官网体验。",
+      "displaySubstitutions": [
+        ["黑莓十", "黑莓 10"]
+      ]
+    }
+  ]
+}

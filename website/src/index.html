@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OctoBBTools — 黑莓 10 一站式工具箱 · 千手实验室</title>
-  <meta name="description" content="OctoBBTools：黑莓 10 一站式工具箱。天气、地图、语音输入与系统邮箱内置即用，通话录音与 VoLTE 离线一键装，简览浏览器按需安装。针对个人永久免费，暂不开源。">
+  <meta name="description" content="OctoBBTools：黑莓 10 一站式工具箱。天气、地图、语音输入与系统邮箱内置即用，通话录音与 VoLTE 离线一键装，BB-Chromium 浏览器按需安装。针对个人永久免费，暂不开源。">
   <meta name="theme-color" content="#F6F3EC">
   <link rel="icon" type="image/svg+xml" href="/site-assets/favicon.svg">
   <link rel="icon" type="image/png" sizes="64x64" href="/site-assets/favicon-64-dark.png">
@@ -59,9 +59,9 @@
             <span class="copper" data-zh="常用的直接用，大的按需装。" data-en="Essentials built in, large apps on demand.">常用的直接用，大的按需装。</span>
           </h1>
           <p class="hero-lead"
-             data-zh="把天气、地图、语音输入和系统邮箱合进一个单文件轻量应用，装好即用、免装后台助手、不占桌面图标；通话录音与 BB10 VoLTE 随包离线安装，简览浏览器按需添加。"
-             data-en="Brings stock Weather, Maps, Voice Input, and Hub Email into one single-file app with zero background daemon and zero icon clutter. Call Recorder and BB10 VoLTE install offline, while the 63 MB browser stays optional.">
-            把天气、地图、语音输入和系统邮箱合进一个单文件轻量应用，装好即用、免装后台助手、不占桌面图标；通话录音与 BB10 VoLTE 随包离线安装，简览浏览器按需添加。
+             data-zh="把天气、地图、语音输入和系统邮箱合进一个单文件轻量应用，装好即用、免装后台助手、不占桌面图标；通话录音与 BB10 VoLTE 随包离线安装，BB-Chromium 浏览器按需添加。"
+             data-en="Brings stock Weather, Maps, Voice Input, and Hub Email into one single-file app with zero background daemon and zero icon clutter. Call Recorder and BB10 VoLTE install offline, while BB-Chromium stays optional.">
+            把天气、地图、语音输入和系统邮箱合进一个单文件轻量应用，装好即用、免装后台助手、不占桌面图标；通话录音与 BB10 VoLTE 随包离线安装，BB-Chromium 浏览器按需添加。
           </p>
 
           <div class="hero-actions">
@@ -160,7 +160,7 @@
                   </div>
                   <div class="bb-card pending">
                     <div class="bb-card-main">
-                      <div class="bb-card-head"><span class="bb-card-t" data-zh="简览浏览器" data-en="BB10 Browser">简览浏览器</span><span class="bb-tag-cta" data-zh="未安装" data-en="Optional">未安装</span></div>
+                      <div class="bb-card-head"><span class="bb-card-t" data-zh="BB-Chromium" data-en="BB-Chromium">BB-Chromium</span><span class="bb-tag-cta" data-zh="未安装" data-en="Optional">未安装</span></div>
                       <div class="bb-card-d" data-zh="请将 bb10-browser.bar 放入 downloads" data-en="Place bb10-browser.bar in downloads">请将 bb10-browser.bar 放入 downloads</div>
                     </div>
                     <div class="bb-pill cta" data-zh="说明" data-en="Guide">说明</div>
@@ -373,7 +373,7 @@
             <div class="section-kicker">02 · APPS</div>
             <h2 class="section-title" data-zh="三款独立应用，轻重分开装" data-en="Three Standalone Apps, Right-Sized">三款独立应用，轻重分开装</h2>
           </div>
-          <p class="section-sub" data-zh="需要独立桌面入口的应用保持各自图标。小体积应用直接随工具箱离线装，大体积浏览器按需传入，避免冗余占空间。" data-en="Full apps keep their own home-screen icons. Compact apps ship bundled offline; the 63 MB browser installs on demand.">
+          <p class="section-sub" data-zh="需要独立桌面入口的应用保持各自图标。小体积应用直接随工具箱离线装，大体积浏览器按需传入，避免冗余占空间。" data-en="Full apps keep their own home-screen icons. Compact apps ship bundled offline; the __BROWSER_MB__ BB-Chromium browser installs on demand.">
             需要独立桌面入口的应用保持各自图标。小体积应用直接随工具箱离线装，大体积浏览器按需传入，避免冗余占空间。
           </p>
         </div>
@@ -382,14 +382,14 @@
           <article class="card">
             <div class="card-top">
               <span class="card-code">05 · RECORDER</span>
-              <span class="badge ok" data-zh="内置离线装 · 301 KB" data-en="Bundled · 301 KB">内置离线装 · 301 KB</span>
+              <span class="badge ok" data-zh="内置离线装 · 296 KB" data-en="Bundled · 296 KB">内置离线装 · 296 KB</span>
             </div>
             <h3 data-zh="通话录音" data-en="Call Recorder">通话录音</h3>
             <p data-zh="黑莓 10 原生通话录音与回放管理应用。在工具箱内点击即可离线安装、检查更新或直接打开。" data-en="Native BlackBerry 10 call recording manager — install, upgrade, or launch offline right from OctoBBTools.">
               黑莓 10 原生通话录音与回放管理应用。在工具箱内点击即可离线安装、检查更新或直接打开。
             </p>
             <div class="card-foot">
-              <span>v__RECORDER_VER__</span>
+              <span>v__RECORDER_VER__ · com.octoooo.bb10recorder</span>
               <span data-zh="内置离线安装" data-en="Offline Bundled">内置离线安装</span>
             </div>
           </article>
@@ -397,14 +397,14 @@
           <article class="card">
             <div class="card-top">
               <span class="card-code">06 · VOLTE</span>
-              <span class="badge ok" data-zh="内置离线装 · 699 KB" data-en="Bundled · 699 KB">内置离线装 · 699 KB</span>
+              <span class="badge ok" data-zh="内置离线装 · 694 KB" data-en="Bundled · 694 KB">内置离线装 · 694 KB</span>
             </div>
             <h3>BB10 VoLTE</h3>
             <p data-zh="一键安装 VoLTE 手机端管理应用。工具箱只负责安全安装和打开，绝不私自修改基带或运营商设置。" data-en="One-tap installer for the BB10 VoLTE mobile app. Registers and launches cleanly without modifying radio files.">
               一键安装 VoLTE 手机端管理应用。工具箱只负责安全安装和打开，绝不私自修改基带或运营商设置。
             </p>
             <div class="card-foot">
-              <span>v__VOLTE_VER__</span>
+              <span>v__VOLTE_VER__ · com.octoooo.bb10volte</span>
               <a href="https://bb10-volte.octoooo.com" target="_blank" rel="noopener">bb10-volte ↗</a>
             </div>
           </article>
@@ -412,15 +412,15 @@
           <article class="card">
             <div class="card-top">
               <span class="card-code">07 · BROWSER</span>
-              <span class="badge copper" data-zh="按需安装 · 63.3 MB" data-en="Optional · 63.3 MB">按需安装 · 63.3 MB</span>
+              <span class="badge copper" data-zh="按需安装 · __BROWSER_MB__" data-en="Optional · __BROWSER_MB__">按需安装 · __BROWSER_MB__</span>
             </div>
-            <h3 data-zh="简览浏览器" data-en="BB10 Browser">简览浏览器</h3>
-            <p data-zh="更现代的网页渲染内核，轻松浏览日常网站。将安装包放入手机 downloads 目录，工具箱自动校验并安装。" data-en="Modern browser engine for everyday websites. Drop bb10-browser.bar in the phone's downloads folder to install.">
-              更现代的网页渲染内核，轻松浏览日常网站。将安装包放入手机 downloads 目录，工具箱自动校验并安装。
+            <h3>BB-Chromium</h3>
+            <p data-zh="基于 Chromium 120 内核的极简浏览器，适配物理键盘与触控板滚动。按需下载安装包放入手机 downloads 目录，工具箱自动校验安装。" data-en="Minimal Chromium 120 browser adapted for BB10 physical keyboard and trackpad. Download bb10-browser.bar to your phone's downloads folder to install.">
+              基于 Chromium 120 内核的极简浏览器，适配物理键盘与触控板滚动。按需下载安装包放入手机 downloads 目录，工具箱自动校验安装。
             </p>
             <div class="card-foot">
-              <span>v__BROWSER_VER__</span>
-              <span>downloads/bb10-browser.bar</span>
+              <span>v__BROWSER_VER__ · com.octoooo.bb10browser</span>
+              <a href="https://bb10-downloads.octoooo.com/bbtools/bb10-browser.bar" download="bb10-browser.bar" data-zh="下载 BAR ↓" data-en="Download BAR ↓">下载 BAR ↓</a>
             </div>
           </article>
         </div>
@@ -544,8 +544,12 @@
                   <span class="step-num">03</span>
                   <div>
                     <strong data-zh="用手机 BARinstaller 或电脑 Sachesi 安装" data-en="Install via BARinstaller or Sachesi">用手机 BARinstaller 或电脑 Sachesi 安装</strong>
-                    <div class="step-desc" data-zh="手机里有兼容的 BARinstaller 时，直接点下载好的 BAR 即可安装；也可以用电脑上的 Sachesi / Darcy's BlackBerry Tools 连线拖入安装。" data-en="Open the downloaded BAR directly with BARinstaller on your phone, or drag it into Sachesi on your computer.">
-                      手机里有兼容的 BARinstaller 时，直接点下载好的 BAR 即可安装；也可以用电脑上的 Sachesi / Darcy's BlackBerry Tools 连线拖入安装。
+                    <div class="step-desc" data-zh="手机里有兼容的 BARinstaller 时，直接点下载好的 BAR 即可安装；也可以用电脑上的 Sachesi 连线拖入安装（下方提供 Windows 备份镜像）。" data-en="Open the downloaded BAR directly with BARinstaller on your phone, or drag it into Sachesi on your computer (Windows backup mirror below).">
+                      手机里有兼容的 BARinstaller 时，直接点下载好的 BAR 即可安装；也可以用电脑上的 Sachesi 连线拖入安装（下方提供 Windows 备份镜像）。
+                    </div>
+                    <div class="step-downloads">
+                      <a class="btn btn-secondary btn-sm" href="https://bb10-downloads.octoooo.com/bbtools/tools/Sachesi2.0.4-Windows.zip" download="Sachesi2.0.4-Windows.zip" data-zh="Sachesi 2.0.4 备份 (Win · __SACHESI_MB__)" data-en="Sachesi 2.0.4 Backup (Win · __SACHESI_MB__)">Sachesi 2.0.4 备份 (Win · __SACHESI_MB__)</a>
+                      <a class="btn btn-secondary btn-sm" href="https://github.com/xsacha/Sachesi/releases" target="_blank" rel="noopener" data-zh="Sachesi GitHub 原站 ↗" data-en="Sachesi GitHub ↗">Sachesi GitHub 原站 ↗</a>
                     </div>
                   </div>
                 </li>
@@ -553,8 +557,8 @@
                   <span class="step-num">04</span>
                   <div>
                     <strong data-zh="打开 OctoBBTools，点「一键安装」即可" data-en="Open OctoBBTools and tap Install All">打开 OctoBBTools，点「一键安装」即可</strong>
-                    <div class="step-desc" data-zh="首次打开请允许一次系统权限提示。点底部「一键安装」会自动启用天气/地图/语音并装好通话录音（已装过的 VoLTE 会自动跳过、绝不覆盖你的配置）。" data-en="Tap Allow on the initial BB10 permission prompt. Tap Install All — existing VoLTE setup is preserved untouched.">
-                      首次打开请允许一次系统权限提示。点底部「一键安装」会自动启用天气/地图/语音并装好通话录音（已装过的 VoLTE 会自动跳过、绝不覆盖你的配置）。
+                    <div class="step-desc" data-zh="首次打开请允许一次系统权限提示。点底部「一键安装」会自动启用天气/地图/语音并装好新版无背景图标的通话录音与 VoLTE（绝不改动已启用的 VoLTE 配置；如手机里留有旧版黑底图标，直接长按删除旧图标即可）。" data-en="Tap Allow on the initial BB10 permission prompt. Tap Install All to set up Weather, Maps, Voice, and the updated com.octoooo apps — your active VoLTE configuration stays untouched.">
+                      首次打开请允许一次系统权限提示。点底部「一键安装」会自动启用天气/地图/语音并装好新版无背景图标的通话录音与 VoLTE（绝不改动已启用的 VoLTE 配置；如手机里留有旧版黑底图标，直接长按删除旧图标即可）。
                     </div>
                   </div>
                 </li>
@@ -590,11 +594,13 @@
                   <span class="step-num">03</span>
                   <div>
                     <strong data-zh="把 OctoBBTools.bar 装进手机" data-en="Sideload OctoBBTools.bar">把 OctoBBTools.bar 装进手机</strong>
-                    <div class="step-desc" data-zh="下载下方安装包，用电脑上的 Sachesi（Windows/Mac 通用）连上手机数据线，把 octobbtools.bar 拖进安装页等待完成即可。" data-en="Download the BAR below, connect your phone via USB, and drop octobbtools.bar into Sachesi to install.">
-                      下载下方安装包，用电脑上的 Sachesi（Windows/Mac 通用）连上手机数据线，把 octobbtools.bar 拖进安装页等待完成即可。
+                    <div class="step-desc" data-zh="下载下方工具箱和电脑端 Sachesi（已提供 Windows 备份直链，macOS/Linux 可点 GitHub 原站），连上数据线后把 octobbtools.bar 拖进 Sachesi 安装页等待完成即可。" data-en="Download OctoBBTools and Sachesi below (Windows backup mirror included; macOS/Linux via GitHub), connect via USB, and drop octobbtools.bar into Sachesi.">
+                      下载下方工具箱和电脑端 Sachesi（已提供 Windows 备份直链，macOS/Linux 可点 GitHub 原站），连上数据线后把 octobbtools.bar 拖进 Sachesi 安装页等待完成即可。
                     </div>
                     <div class="step-downloads">
                       <a class="btn btn-primary btn-sm" href="/downloads/octobbtools.bar" download="octobbtools.bar">octobbtools.bar (__BAR_MB__)</a>
+                      <a class="btn btn-secondary btn-sm" href="https://bb10-downloads.octoooo.com/bbtools/tools/Sachesi2.0.4-Windows.zip" download="Sachesi2.0.4-Windows.zip" data-zh="Sachesi 2.0.4 备份 (Win · __SACHESI_MB__)" data-en="Sachesi 2.0.4 Backup (Win · __SACHESI_MB__)">Sachesi 2.0.4 备份 (Win · __SACHESI_MB__)</a>
+                      <a class="btn btn-secondary btn-sm" href="https://github.com/xsacha/Sachesi/releases" target="_blank" rel="noopener" data-zh="Sachesi GitHub ↗" data-en="Sachesi GitHub ↗">Sachesi GitHub ↗</a>
                       <a class="btn btn-secondary btn-sm" href="/downloads/SHA256SUMS.txt" target="_blank">SHA256SUMS.txt</a>
                     </div>
                   </div>
@@ -612,10 +618,14 @@
             </div>
 
             <div class="install-note">
-              <strong data-zh="安装简览浏览器（可选）与小贴士" data-en="Optional Browser & Tips">安装简览浏览器（可选）与小贴士</strong>
-              <p data-zh="简览浏览器包体约 63 MB，按需把 bb10-browser.bar 复制到手机 downloads 目录，在工具箱里点击「简览浏览器」即可离线安装。长按任意卡片可单独重新修复；工具箱针对个人永久免费使用，本项目暂不开源。" data-en="To add the 63 MB Browser later, copy bb10-browser.bar to your phone's downloads folder and tap Browser inside OctoBBTools. Long-press any card to repair/reinstall individually. Free for personal use; currently closed-source.">
-                简览浏览器包体约 63 MB，按需把 <code>bb10-browser.bar</code> 复制到手机 <code>downloads</code> 目录，在工具箱里点击「简览浏览器」即可离线安装。长按任意卡片可单独重新修复；工具箱针对个人永久免费使用，本项目暂不开源。
+              <strong data-zh="安装 BB-Chromium 浏览器（可选）与小贴士" data-en="Optional BB-Chromium Browser & Tips">安装 BB-Chromium 浏览器（可选）与小贴士</strong>
+              <p data-zh="BB-Chromium（com.octoooo.bb10browser）包体约 __BROWSER_MB__，按需下载 bb10-browser.bar 复制到手机 downloads 目录，在工具箱里点击「BB-Chromium」即可离线安装（也可直接用 Sachesi 安装）。长按任意卡片可单独重新修复；工具箱针对个人永久免费使用，本项目暂不开源。" data-en="To add BB-Chromium (com.octoooo.bb10browser, __BROWSER_MB__), download bb10-browser.bar to your phone's downloads folder and tap BB-Chromium inside OctoBBTools (or sideload with Sachesi). Long-press any card to repair/reinstall individually. Free for personal use; currently closed-source.">
+                BB-Chromium（<code>com.octoooo.bb10browser</code>）包体约 __BROWSER_MB__，按需下载 <code>bb10-browser.bar</code> 复制到手机 <code>downloads</code> 目录，在工具箱里点击「BB-Chromium」即可离线安装（也可直接用 Sachesi 安装）。长按任意卡片可单独重新修复；工具箱针对个人永久免费使用，本项目暂不开源。
               </p>
+              <div class="step-downloads">
+                <a class="btn btn-secondary btn-sm" href="https://bb10-downloads.octoooo.com/bbtools/bb10-browser.bar" download="bb10-browser.bar" data-zh="下载 BB-Chromium (__BROWSER_MB__)" data-en="Download BB-Chromium (__BROWSER_MB__)">下载 BB-Chromium (__BROWSER_MB__)</a>
+                <a class="btn btn-secondary btn-sm" href="https://bb10-downloads.octoooo.com/bbtools/tools/Sachesi2.0.4-Windows.zip" download="Sachesi2.0.4-Windows.zip" data-zh="Sachesi 2.0.4 备份 (Win)" data-en="Sachesi 2.0.4 (Win)">Sachesi 2.0.4 备份 (Win)</a>
+              </div>
             </div>
           </div>
 
@@ -650,7 +660,7 @@
                     <td class="status-ok" data-zh="通过" data-en="PASS">通过</td>
                   </tr>
                   <tr>
-                    <td data-zh="3 款独立应用（录音/VoLTE/简览）" data-en="3 Standalone Apps">3 款独立应用（录音/VoLTE/简览）</td>
+                    <td data-zh="3 款独立应用（录音/VoLTE/BB-Chromium）" data-en="3 Standalone Apps (Recorder/VoLTE/BB-Chromium)">3 款独立应用（录音/VoLTE/BB-Chromium）</td>
                     <td class="status-ok" data-zh="通过" data-en="PASS">通过</td>
                     <td class="status-ok" data-zh="通过" data-en="PASS">通过</td>
                   </tr>

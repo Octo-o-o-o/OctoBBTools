@@ -39,6 +39,7 @@ remove_path("/var/octobbtools/root_helper.py")
 remove_path("/var/octobbtools/job.sh")
 remove_path("/accounts/1000/shared/misc/octobbtools/job.in")
 remove_path("/accounts/1000/shared/misc/octobbtools/job.out")
+remove_path("/var/octobbtools/jobs")
 
 # 3. Remove legacy octoinst-* staging addon dirs (NOT bb10-weather/map/voice/recorder/volte!)
 addons = "/var/addons"
@@ -87,6 +88,13 @@ if os.path.isfile(hook_path):
 # 5. Report any remaining legacy apps in /apps (BarDeploy -uninstallApp removes them cleanly)
 legacy_apps = [
     name for name in sorted(os.listdir("/apps"))
-    if name.startswith(("com.octolab.octoinstaller.", "com.octolab.bb10voice.", "com.octolab.octobbtools."))
+    if name.startswith((
+        "com.octolab.octoinstaller.",
+        "com.octolab.bb10voice.",
+        "com.octolab.octobbtools.",
+        "com.octolab.bb10recorder.",
+        "com.octolab.bb10volte.",
+        "com.octolab.bb10browser.",
+    ))
 ]
 print("LEGACY_APPS_REMAINING", legacy_apps)

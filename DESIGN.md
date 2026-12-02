@@ -4,7 +4,7 @@
 
 > **常用的直接用，大的按需装。**
 
-四个系统级能力（天气、地图、语音输入、系统邮箱）全部内置在 `OctoBBTools` 中，不增加主屏幕零散图标；三个独立应用里，轻量包（通话录音、BB10 VoLTE）随 BAR 内置离线安装，仅体积约 63 MB 的「简览浏览器」按需外部安装。
+四个系统级能力（天气、地图、语音输入、系统邮箱）全部内置在 `OctoBBTools` 中，不增加主屏幕零散图标；三个独立应用里，轻量包（通话录音、BB10 VoLTE）随 BAR 内置离线安装，仅体积约 60.3 MiB 的「BB-Chromium」浏览器（`com.octoooo.bb10browser`）按需外部安装。
 
 ## 目录与打包策略（Schema v2）
 
@@ -16,9 +16,9 @@
 | `map` | 系统地图 | 内置功能 | `patch` | ~21 KB | **内置** | 修复自带地图与本地瓦片/搜索/路线服务，保留原版备份可还原 |
 | `voice` | 语音输入 | 内置功能 | `patch` | ~16 KB | **内置** | 部署本机听写网关与 Dragon 重定向 + **内置设置页**（默认 Edge 免费免配置） |
 | `email` | 系统邮箱 | 内置功能 | `tool` | 内置 | **内置** | **内置 Hub 邮箱向导**（QQ/163/126/Yeah/新浪/阿里云/自定义，直写系统 PIM） |
-| `recorder` | 通话录音 | 扩展应用 | `app` | ~301 KB | **内置** | 离线一键安装/升级/打开 `com.octolab.bb10recorder` |
-| `volte` | BB10 VoLTE | 扩展应用 | `app` | ~699 KB | **内置** | 离线一键安装/升级/打开 `com.octolab.bb10volte`（仅登记应用，不修改 `/radio`） |
-| `browser` | 简览浏览器 | 扩展应用 | `app` | ~63.3 MB | **外部大包** | 放入 `/accounts/1000/shared/downloads/bb10-browser.bar` 后校验 SHA-256 安装 |
+| `recorder` | 通话录音 | 扩展应用 | `app` | ~296 KB | **内置** | 离线一键安装/升级/打开 `com.octoooo.bb10recorder` |
+| `volte` | BB10 VoLTE | 扩展应用 | `app` | ~695 KB | **内置** | 离线一键安装/升级/打开 `com.octoooo.bb10volte`（仅登记应用，不修改 `/radio`） |
+| `browser` | BB-Chromium | 扩展应用 | `app` | ~60.3 MiB | **外部大包** | `com.octoooo.bb10browser`，放入 `/accounts/1000/shared/downloads/bb10-browser.bar` 后校验 SHA-256 安装 |
 
 ## 页面结构（Cascades 1.4 · `VisualStyle::Bright`）
 

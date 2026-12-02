@@ -27,27 +27,72 @@ const barMb = `${(barBytes.length / (1024 * 1024)).toFixed(2)} MB`;
 const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf-8'));
 const byId = Object.fromEntries(catalog.items.map((item) => [item.id, item]));
 
+const barDesc = fs.readFileSync(path.join(repoRoot, 'app', 'native', 'bar-descriptor.xml'), 'utf-8');
+const verNum = (barDesc.match(/<versionNumber>([^<]+)<\/versionNumber>/) || [])[1] || '1.0.0';
+const buildId = (barDesc.match(/<buildId>([^<]+)<\/buildId>/) || [])[1] || '5';
+const appVersion = `${verNum}.${buildId}`;
+
+const browserSize = byId.browser?.size || 63271277;
+const browserSha = byId.browser?.sha256 || '';
+const browserMb = `${(browserSize / (1024 * 1024)).toFixed(1)} MB`;
+const browserUrl = 'https://bb10-downloads.octoooo.com/bbtools/bb10-browser.bar';
+
+const sachesiLocal = 'C:\\LifeSpace\\bbq10\\tools\\Sachesi2.0.4-Windows.zip';
+let sachesiSize = 26403562;
+let sachesiSha = '5d067cce2c6796fcec6fb0cc7f45bea77c0de32dc6cac52618ca99806aa724c1';
+if (fs.existsSync(sachesiLocal)) {
+  const sBytes = fs.readFileSync(sachesiLocal);
+  sachesiSize = sBytes.length;
+  sachesiSha = crypto.createHash('sha256').update(sBytes).digest('hex');
+}
+const sachesiMb = `${(sachesiSize / (1024 * 1024)).toFixed(1)} MB`;
+const sachesiUrl = 'https://bb10-downloads.octoooo.com/bbtools/tools/Sachesi2.0.4-Windows.zip';
+
 const downloadsDir = path.join(distDir, 'downloads');
 fs.mkdirSync(downloadsDir, { recursive: true });
 fs.copyFileSync(barSrc, path.join(downloadsDir, 'octobbtools.bar'));
 
-const checksums = `${barSha}  octobbtools.bar\n`;
+const checksums = [
+  `${barSha}  octobbtools.bar`,
+  browserSha ? `${browserSha}  bb10-browser.bar` : null,
+  `${sachesiSha}  Sachesi2.0.4-Windows.zip`,
+].filter(Boolean).join('\n') + '\n';
 fs.writeFileSync(path.join(downloadsDir, 'SHA256SUMS.txt'), checksums, 'utf-8');
 
 const releaseMeta = {
   package_id: 'com.octoooo.octobbtools',
   name: 'OctoBBTools',
-  version: '1.0.0.4',
+  version: appVersion,
   file: 'octobbtools.bar',
   size: barBytes.length,
   sha256: barSha,
   bundled: catalog.items.filter((i) => i.bundled).map((i) => i.id),
-  catalog: catalog.items.map(({ id, title, section, kind, bundled, version, size, sha256 }) => ({
+  mirrors: {
+    browser: {
+      name: 'BB-Chromium',
+      package_id: byId.browser?.package_name || 'com.octoooo.bb10browser',
+      version: byId.browser?.version || '2.0.0.5',
+      file: 'bb10-browser.bar',
+      url: browserUrl,
+      size: browserSize,
+      sha256: browserSha,
+    },
+    sachesi_windows: {
+      name: 'Sachesi 2.0.4 (Windows)',
+      file: 'Sachesi2.0.4-Windows.zip',
+      url: sachesiUrl,
+      upstream: 'https://github.com/xsacha/Sachesi/releases/tag/2.0.4',
+      size: sachesiSize,
+      sha256: sachesiSha,
+    },
+  },
+  catalog: catalog.items.map(({ id, title, section, kind, bundled, package_name, version, size, sha256 }) => ({
     id,
     title,
     section,
     kind,
     bundled,
+    package_id: package_name || '',
     version: version || 'builtin',
     size,
     sha256,
@@ -58,15 +103,17 @@ fs.writeFileSync(path.join(downloadsDir, 'release.json'), JSON.stringify(release
 const indexPath = path.join(distDir, 'index.html');
 let html = fs.readFileSync(indexPath, 'utf-8');
 const replacements = {
-  '__VERSION__': '1.0.0.4',
+  '__VERSION__': appVersion,
   '__BAR_MB__': barMb,
   '__BAR_SHA256__': barSha,
   '__RECORDER_VER__': byId.recorder?.version || '0.1.0.2',
   '__VOLTE_VER__': byId.volte?.version || '0.2.7.0',
-  '__BROWSER_VER__': byId.browser?.version || '2.0.0.4',
+  '__BROWSER_VER__': byId.browser?.version || '2.0.0.5',
+  '__BROWSER_MB__': browserMb,
+  '__SACHESI_MB__': sachesiMb,
 };
 for (const [key, val] of Object.entries(replacements)) {
   html = html.split(key).join(val);
 }
 fs.writeFileSync(indexPath, html, 'utf-8');
-console.log(`Built website -> ${distDir} (octobbtools.bar ${barBytes.length} bytes, sha256=${barSha.slice(0, 12)}...)`);
+console.log(`Built website v${appVersion} -> ${distDir} (octobbtools.bar ${barBytes.length} bytes, sha256=${barSha.slice(0, 12)}...)`);
