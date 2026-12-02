@@ -5,14 +5,14 @@
 
 - **项目官网与直接下载**：[bbtools.octoooo.com](https://bbtools.octoooo.com)
 - **GitHub Releases**：[Octo-o-o-o/OctoBBTools/releases](https://github.com/Octo-o-o-o/OctoBBTools/releases)
-- **配套开源项目**：[BB-Chromium（Chromium 120 浏览器）](https://github.com/Octo-o-o-o/BB-Chromium) · [BB10 VoLTE](https://github.com/Octo-o-o-o/bb10-volte) · [BB10 通话录音](https://github.com/Octo-o-o-o/bb10-call-recorder)
+- **配套开源项目**：[BB-Chromium（Chromium 120 浏览器）](https://github.com/Octo-o-o-o/BB-Chromium) · [BB10 验证器（2FA）](https://github.com/Octo-o-o-o/bb10-authenticator) · [BB10 VoLTE](https://github.com/Octo-o-o-o/bb10-volte) · [BB10 通话录音](https://github.com/Octo-o-o-o/bb10-call-recorder)
 - **许可协议**：[PolyForm Noncommercial License 1.0.0](LICENSE)（个人与非商业用途永久免费，商业用途须另行付费授权）
 
 ---
 
-## 核心能力（v1.0.0.12 · 5 项内置功能 + 3 款独立应用）
+## 核心能力（v1.0.0.13 · 5 项内置功能 + 4 款独立应用）
 
-单个 **`octobbtools.bar`（约 1.36 MB）** 即装即用，无需预装后台常驻助手，也不增加工具箱自身的开机钩子。
+单个 **`octobbtools.bar`（约 1.58 MB）** 即装即用，无需预装后台常驻助手，也不增加工具箱自身的开机钩子。
 
 ### 01 · 五项内置系统功能（不给主屏幕添零散图标）
 
@@ -24,12 +24,13 @@
 | **系统邮箱** | 手机端免插电脑直连 BlackBerry Hub 邮箱 | 自动识别 QQ / 163 / 126 / 新浪 / 阿里云及自定义 IMAP/POP3；授权码经 root 私有内存管道直写后立刻销毁，不落共享存储 |
 | **系统字体** | 替换系统常规与粗体中文为任意 TrueType (`.ttf`) 字体 | 自动校验 SFNT 表并对齐 `Monotype Hei GB18030` 名称表、零改只读 `/base` 分区（QNX `ln -sPf`）、支持常规双覆盖或独立粗体、开机持久、精准重建 Cascades Zygote 与确认弹窗一键还原原厂黑体 |
 
-### 02 · 三款独立扩展应用（轻重分开装）
+### 02 · 四款独立扩展应用（轻重分开装）
 
 | 应用 | 包名 | 体积 / 版本 | 安装方式 |
 | --- | --- | --- | --- |
 | **通话录音** | `com.octoooo.bb10recorder` | ~289 KB · `0.1.0.3` | 随 BAR 内置，离线一键安装 / 打开（零联网权限） |
 | **BB10 VoLTE** | `com.octoooo.bb10volte` | ~678 KB · `0.2.8.0` | 随 BAR 内置，离线一键安装 / 打开（工具箱绝不私自改动 `/radio` 基带） |
+| **BB10 验证器** | `com.octoooo.bb10auth` | ~231 KB · `1.0.0.1` | 随 BAR 内置，离线一键安装 / 打开（零联网、免 Root，支持谷歌验证器迁移码与 AES-256 加密备份） |
 | **BB-Chromium** | `com.octoooo.bb10browser` | ~60.4 MiB · `2.0.0.6` | 按需外部大包：下载 `bb10-browser.bar` 放入手机 `downloads` 目录，工具箱校验 SHA-256 后离线安装 |
 
 ---

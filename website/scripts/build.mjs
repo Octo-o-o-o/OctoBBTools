@@ -60,8 +60,13 @@ const byId = Object.fromEntries(catalog.items.map((item) => [item.id, item]));
 
 const barDesc = fs.readFileSync(path.join(repoRoot, 'app', 'native', 'bar-descriptor.xml'), 'utf-8');
 const verNum = (barDesc.match(/<versionNumber>([^<]+)<\/versionNumber>/) || [])[1] || '1.0.0';
-const buildId = (barDesc.match(/<buildId>([^<]+)<\/buildId>/) || [])[1] || '12';
+const buildId = (barDesc.match(/<buildId>([^<]+)<\/buildId>/) || [])[1] || '13';
 const appVersion = `${verNum}.${buildId}`;
+
+const authLocal = 'C:\\LifeSpace\\bb10-authenticator\\dist\\bb10-authenticator.bar';
+const authSize = byId.auth?.size || 236242;
+const authSha = byId.auth?.sha256 || '';
+const authKb = `${Math.round(authSize / 1024)} KB`;
 
 const browserSize = byId.browser?.size || 63340534;
 const browserSha = byId.browser?.sha256 || '';
@@ -82,9 +87,13 @@ const sachesiUrl = 'https://bb10-downloads.octoooo.com/bbtools/tools/Sachesi2.0.
 const downloadsDir = path.join(distDir, 'downloads');
 fs.mkdirSync(downloadsDir, { recursive: true });
 fs.copyFileSync(barSrc, path.join(downloadsDir, 'octobbtools.bar'));
+if (fs.existsSync(authLocal)) {
+  fs.copyFileSync(authLocal, path.join(downloadsDir, 'bb10-authenticator.bar'));
+}
 
 const checksums = [
   `${barSha}  octobbtools.bar`,
+  authSha ? `${authSha}  bb10-authenticator.bar` : null,
   browserSha ? `${browserSha}  bb10-browser.bar` : null,
   `${sachesiSha}  Sachesi2.0.4-Windows.zip`,
 ].filter(Boolean).join('\n') + '\n';
@@ -101,6 +110,17 @@ const releaseMeta = {
   sha256: barSha,
   bundled: catalog.items.filter((i) => i.bundled).map((i) => i.id),
   mirrors: {
+    authenticator: {
+      name: 'BB10 验证器 (BB10 Authenticator)',
+      package_id: byId.auth?.package_name || 'com.octoooo.bb10auth',
+      version: byId.auth?.version || '1.0.0.1',
+      license: 'PolyForm-Noncommercial-1.0.0',
+      repository: 'https://github.com/Octo-o-o-o/bb10-authenticator',
+      file: 'bb10-authenticator.bar',
+      url: 'https://bbtools.octoooo.com/downloads/bb10-authenticator.bar',
+      size: authSize,
+      sha256: authSha,
+    },
     browser: {
       name: 'BB-Chromium',
       package_id: byId.browser?.package_name || 'com.octoooo.bb10browser',
@@ -147,6 +167,8 @@ const replacements = {
   '__BAR_SHA256__': barSha,
   '__RECORDER_VER__': byId.recorder?.version || '0.1.0.3',
   '__VOLTE_VER__': byId.volte?.version || '0.2.8.0',
+  '__AUTH_VER__': byId.auth?.version || '1.0.0.1',
+  '__AUTH_KB__': authKb,
   '__BROWSER_VER__': byId.browser?.version || '2.0.0.6',
   '__BROWSER_MB__': browserMb,
   '__SACHESI_MB__': sachesiMb,

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OctoBBTools — 黑莓 10 一站式工具箱 · 千手实验室</title>
-  <meta name="description" content="OctoBBTools：黑莓 10 一站式工具箱。天气、地图、语音输入、系统邮箱与系统字体内置即用，通话录音与 VoLTE 离线一键装，BB-Chromium 浏览器按需安装。采用 PolyForm Noncommercial 1.0.0 开源，个人非商业永久免费。">
+  <meta name="description" content="OctoBBTools：黑莓 10 一站式工具箱。天气、地图、语音输入、系统邮箱与系统字体内置即用，通话录音、VoLTE 与两步验证器离线一键装，BB-Chromium 浏览器按需安装。采用 PolyForm Noncommercial 1.0.0 开源，个人非商业永久免费。">
   <meta name="theme-color" content="#F6F3EC">
   <link rel="icon" type="image/svg+xml" href="/site-assets/favicon.svg">
   <link rel="icon" type="image/png" sizes="64x64" href="/site-assets/favicon-64-dark.png">
@@ -138,7 +138,7 @@
                       <div class="bb-mast-sub" data-zh="全部功能已就绪，点击任意项打开" data-en="All 8 items ready — tap to open">全部功能已就绪，点击任意项打开</div>
                     </div>
                   </div>
-                  <div class="bb-ready-pill" data-zh="8/8 就绪" data-en="8/8 READY">8/8 就绪</div>
+                  <div class="bb-ready-pill" data-zh="9/9 就绪" data-en="9/9 READY">9/9 就绪</div>
                 </div>
                 <div class="bb-body">
                   <div class="bb-sec-label" data-zh="内置功能 · 装好即用" data-en="BUILT-IN · READY TO USE">内置功能 · 装好即用</div>
@@ -166,7 +166,7 @@
                   <div class="bb-sec-label" data-zh="扩展应用 · 按需安装" data-en="APPS · ON DEMAND">扩展应用 · 按需安装</div>
                   <div class="bb-card">
                     <div class="bb-card-main">
-                      <div class="bb-card-head"><span class="bb-card-t" data-zh="通话录音 · BB10 VoLTE" data-en="Recorder & VoLTE">通话录音 · BB10 VoLTE</span><span class="bb-tag-ok" data-zh="已安装" data-en="Installed">已安装</span></div>
+                      <div class="bb-card-head"><span class="bb-card-t" data-zh="录音 · VoLTE · 验证器" data-en="Recorder · VoLTE · 2FA">录音 · VoLTE · 验证器</span><span class="bb-tag-ok" data-zh="已安装" data-en="Installed">已安装</span></div>
                       <div class="bb-card-d" data-zh="内置离线包，点此打开" data-en="Bundled offline, tap to open">内置离线包，点此打开</div>
                     </div>
                     <div class="bb-pill" data-zh="打开" data-en="Open">打开</div>
@@ -417,14 +417,14 @@
         <div class="section-head">
           <div>
             <div class="section-kicker">02 · APPS</div>
-            <h2 class="section-title" data-zh="三款独立应用，轻重分开装" data-en="Three Standalone Apps, Right-Sized">三款独立应用，轻重分开装</h2>
+            <h2 class="section-title" data-zh="四款独立应用，轻重分开装" data-en="Four Standalone Apps, Right-Sized">四款独立应用，轻重分开装</h2>
           </div>
-          <p class="section-sub" data-zh="轻量应用随包离线装，__BROWSER_MB__ 现代浏览器按需添加，不白占手机空间。" data-en="Compact apps install offline from the bundle; the __BROWSER_MB__ browser stays optional.">
-            轻量应用随包离线装，__BROWSER_MB__ 现代浏览器按需添加，不白占手机空间。
+          <p class="section-sub" data-zh="三款轻量应用随包离线装（验证器亦支持免 Root 单独安装），__BROWSER_MB__ 现代浏览器按需添加。" data-en="Three compact apps install offline from the bundle (Authenticator also works unrooted); the __BROWSER_MB__ browser stays optional.">
+            三款轻量应用随包离线装（验证器亦支持免 Root 单独安装），__BROWSER_MB__ 现代浏览器按需添加。
           </p>
         </div>
 
-        <div class="grid-3">
+        <div class="grid-2">
           <article class="card">
             <div class="card-top">
               <span class="card-code">06 · RECORDER</span>
@@ -463,7 +463,25 @@
 
           <article class="card">
             <div class="card-top">
-              <span class="card-code">08 · BROWSER</span>
+              <span class="card-code">08 · AUTHENTICATOR</span>
+              <span class="badge ok" data-zh="随包内置 · __AUTH_KB__ · 免 Root" data-en="Bundled · __AUTH_KB__ · No Root">随包内置 · __AUTH_KB__ · 免 Root</span>
+            </div>
+            <h3 data-zh="BB10 验证器" data-en="BB10 Authenticator">BB10 验证器</h3>
+            <p data-zh="零联网、免 Root 的离线两步验证（2FA / TOTP / HOTP）客户端：支持相机扫码、本地图片识别、谷歌验证器批量迁移码导入导出、本地密码锁与 AES-256-GCM 加密备份。" data-en="Offline, zero-network 2FA (TOTP/HOTP) authenticator that works even without root — with live camera &amp; photo QR scanning, Google Authenticator batch migration import/export, and AES-256-GCM encrypted backups.">
+              零联网、免 Root 的离线两步验证（2FA / TOTP / HOTP）客户端：支持相机扫码、本地图片识别、谷歌验证器批量迁移码导入导出、本地密码锁与 AES-256-GCM 加密备份。
+            </p>
+            <div class="card-foot">
+              <span>v__AUTH_VER__</span>
+              <div class="card-foot-links">
+                <a href="https://github.com/Octo-o-o-o/bb10-authenticator" target="_blank" rel="noopener">GitHub ↗</a>
+                <a href="/downloads/bb10-authenticator.bar" download="bb10-authenticator.bar" data-zh="单独下载 ↓" data-en="Standalone BAR ↓">单独下载 ↓</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-top">
+              <span class="card-code">09 · BROWSER</span>
               <span class="badge copper" data-zh="按需安装 · __BROWSER_MB__" data-en="Optional · __BROWSER_MB__">按需安装 · __BROWSER_MB__</span>
             </div>
             <h3>BB-Chromium</h3>
@@ -576,8 +594,8 @@
                   <span class="step-num">01</span>
                   <div>
                     <strong data-zh="下载 OctoBBTools.bar（__BAR_MB__）" data-en="Download OctoBBTools.bar (__BAR_MB__)">下载 OctoBBTools.bar（__BAR_MB__）</strong>
-                    <div class="step-desc" data-zh="单包已内置天气、地图、语音、邮箱、系统字体、通话录音与 VoLTE。" data-en="Includes Weather, Maps, Voice, Email, System Font, Call Recorder, and VoLTE offline.">
-                      单包已内置天气、地图、语音、邮箱、系统字体、通话录音与 VoLTE。
+                    <div class="step-desc" data-zh="单包已内置天气、地图、语音、邮箱、系统字体、通话录音、VoLTE 与两步验证器。" data-en="Includes Weather, Maps, Voice, Email, System Font, Call Recorder, VoLTE, and Authenticator offline.">
+                      单包已内置天气、地图、语音、邮箱、系统字体、通话录音、VoLTE 与两步验证器。
                     </div>
                     <div class="step-downloads">
                       <a class="btn btn-primary btn-sm" href="/downloads/octobbtools.bar" download="octobbtools.bar">octobbtools.bar (__BAR_MB__)</a>
@@ -645,8 +663,8 @@
                   <span class="step-num">03</span>
                   <div>
                     <strong data-zh="手机内一键启用全部功能" data-en="Tap Install All On-Device">手机内一键启用全部功能</strong>
-                    <div class="step-desc" data-zh="打开 OctoBBTools 允许权限后点「一键安装」，天气、地图、语音、录音与 VoLTE 会自动就绪；邮箱与自定义字体可在「系统邮箱 / 系统字体」页按需配置。" data-en="Open OctoBBTools, allow the prompt, and tap Install All. Configure mailboxes or custom .ttf fonts anytime inside Hub Email &amp; System Font.">
-                      打开 OctoBBTools 允许权限后点「一键安装」，天气、地图、语音、录音与 VoLTE 会自动就绪；邮箱与自定义字体可在「系统邮箱 / 系统字体」页按需配置。
+                    <div class="step-desc" data-zh="打开 OctoBBTools 允许权限后点「一键安装」，天气、地图、语音、录音、VoLTE 与验证器会自动就绪；邮箱与自定义字体可在「系统邮箱 / 系统字体」页按需配置。" data-en="Open OctoBBTools, allow the prompt, and tap Install All. Configure mailboxes or custom .ttf fonts anytime inside Hub Email &amp; System Font.">
+                      打开 OctoBBTools 允许权限后点「一键安装」，天气、地图、语音、录音、VoLTE 与验证器会自动就绪；邮箱与自定义字体可在「系统邮箱 / 系统字体」页按需配置。
                     </div>
                   </div>
                 </li>
@@ -696,7 +714,7 @@
                     <td class="status-ok" data-zh="通过" data-en="PASS">通过</td>
                   </tr>
                   <tr>
-                    <td data-zh="3 款独立应用（含浏览器 2.0.0.6）" data-en="3 Apps (incl. Browser 2.0.0.6)">3 款独立应用（含浏览器 2.0.0.6）</td>
+                    <td data-zh="4 款独立应用（含验证器与浏览器）" data-en="4 Apps (incl. 2FA &amp; Browser)">4 款独立应用（含验证器与浏览器）</td>
                     <td class="status-ok" data-zh="通过" data-en="PASS">通过</td>
                     <td class="status-ok" data-zh="通过" data-en="PASS">通过</td>
                   </tr>
@@ -740,6 +758,8 @@
               <span class="studio-dot" aria-hidden="true">·</span>
               <a href="https://github.com/Octo-o-o-o/BB-Chromium" target="_blank" rel="noopener">BB-Chromium ↗</a>
               <span class="studio-dot" aria-hidden="true">·</span>
+              <a href="https://github.com/Octo-o-o-o/bb10-authenticator" target="_blank" rel="noopener" data-zh="BB10 验证器 ↗" data-en="BB10 Auth ↗">BB10 验证器 ↗</a>
+              <span class="studio-dot" aria-hidden="true">·</span>
               <a href="mailto:octoooo@octoooo.com">octoooo@octoooo.com</a>
             </div>
           </div>
@@ -781,6 +801,7 @@
         </a>
         <div class="footer-links">
           <a href="https://github.com/Octo-o-o-o/OctoBBTools" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/Octo-o-o-o/bb10-authenticator" target="_blank" rel="noopener" data-zh="BB10 验证器" data-en="BB10 Auth">BB10 验证器</a>
           <a href="https://github.com/Octo-o-o-o/BB-Chromium" target="_blank" rel="noopener">BB-Chromium</a>
           <a href="#octolab" data-open-sponsor data-zh="给作者买些Token" data-en="Sponsor Tokens">给作者买些Token</a>
           <a href="https://octoooo.com" target="_blank" rel="noopener" data-zh="千手实验室官网" data-en="OctoLab Home">千手实验室官网</a>

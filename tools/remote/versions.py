@@ -5,6 +5,7 @@ import os
 NAMES = (
     "com.octoooo.bb10recorder",
     "com.octoooo.bb10volte",
+    "com.octoooo.bb10auth",
     "com.octoooo.bb10browser",
 )
 LEGACY_PREFIXES = (
@@ -92,6 +93,7 @@ if len(self_matches) == 1:
         "native/assets/packages/voice",
         "native/assets/packages/recorder",
         "native/assets/packages/volte",
+        "native/assets/packages/auth",
     ):
         p = "/apps/" + sf + "/" + rel
         h = hashlib.sha256(open(p, "rb").read()).hexdigest() if os.path.isfile(p) else ""

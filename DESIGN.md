@@ -4,11 +4,11 @@
 
 > **常用的直接用，大的按需装。**
 
-五项系统级能力（天气、地图、语音输入、系统邮箱、系统字体）全部内置在 `OctoBBTools` 中，不增加主屏幕零散图标；三款独立应用里，轻量包（通话录音、BB10 VoLTE）随 BAR 内置离线安装，仅体积约 60.4 MiB 的「BB-Chromium」浏览器（`com.octoooo.bb10browser` `2.0.0.6`）按需外部安装。
+五项系统级能力（天气、地图、语音输入、系统邮箱、系统字体）全部内置在 `OctoBBTools` 中，不增加主屏幕零散图标；四款独立应用里，轻量包（通话录音、BB10 VoLTE、BB10 验证器）随 BAR 内置离线安装，仅体积约 60.4 MiB 的「BB-Chromium」浏览器（`com.octoooo.bb10browser` `2.0.0.6`）按需外部安装。
 
 ## 目录与打包策略（Schema v2）
 
-构建时 `tools/package_lib.py` 从各上游仓库读取已验证产物并计算 SHA-256 写入 `catalog.json`，并将 5 项轻量包直接内置进 `OctoBBTools.bar`（总 BAR 约 **1.36 MB**）：
+构建时 `tools/package_lib.py` 从各上游仓库读取已验证产物并计算 SHA-256 写入 `catalog.json`，并将 6 项轻量包直接内置进 `OctoBBTools.bar`（总 BAR 约 **1.58 MB**）：
 
 | 编号 | 名称 | 分区 | 类型 | 体积 | 打包方式 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -19,6 +19,7 @@
 | `font` | 系统字体 | 内置功能 | `tool` | 内置 | **内置** | **内置中文系统字体引擎**：校验 `.ttf` 结构、对齐 SFNT `name` 表（`Monotype Hei GB18030`）、落盘 `/var/octobbtools_fonts` 并通过 QNX `ln -sPf` 挂载至 `MHeiM/MHeiB`（零改 `/base`），支持常规+可选独立粗体、开机自启持久、精准重建 Cascades Zygote 与一键还原 |
 | `recorder` | 通话录音 | 扩展应用 | `app` | ~289 KB | **内置** | 离线一键安装/升级/打开 `com.octoooo.bb10recorder`（`0.1.0.3`） |
 | `volte` | BB10 VoLTE | 扩展应用 | `app` | ~678 KB | **内置** | 离线一键安装/升级/打开 `com.octoooo.bb10volte`（`0.2.8.0`，仅登记应用，不修改 `/radio`） |
+| `auth` | BB10 验证器 | 扩展应用 | `app` | ~231 KB | **内置** | 离线一键安装/升级/打开 `com.octoooo.bb10auth`（`1.0.0.1`，零联网/免 Root 两步验证客户端，兼容谷歌验证器迁移码） |
 | `browser` | BB-Chromium | 扩展应用 | `app` | ~60.4 MiB | **外部大包** | `com.octoooo.bb10browser`（`2.0.0.6`，完整多媒体/全屏视频/下载管理/原生文件上传），放入 `/accounts/1000/shared/downloads/bb10-browser.bar` 后校验 SHA-256 安装 |
 
 ## 页面结构（Cascades 1.4 · `VisualStyle::Bright`）

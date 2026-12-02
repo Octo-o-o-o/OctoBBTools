@@ -20,12 +20,12 @@ def load_module(name, path):
 
 
 class OctoBBToolsTests(unittest.TestCase):
-    def test_catalog_covers_eight_items_and_bundling(self):
+    def test_catalog_covers_nine_items_and_bundling(self):
         catalog, blobs = package_lib.catalog_items()
         self.assertEqual(catalog["schema"], 2)
         self.assertEqual(
             [item["id"] for item in catalog["items"]],
-            ["weather", "map", "voice", "email", "font", "recorder", "volte", "browser"],
+            ["weather", "map", "voice", "email", "font", "recorder", "volte", "auth", "browser"],
         )
         by_id = dict((item["id"], item) for item in catalog["items"])
         self.assertEqual(by_id["weather"]["section"], "system")
@@ -37,25 +37,30 @@ class OctoBBToolsTests(unittest.TestCase):
         self.assertEqual(by_id["font"]["kind"], "tool")
         self.assertEqual(by_id["recorder"]["section"], "app")
         self.assertEqual(by_id["volte"]["section"], "app")
+        self.assertEqual(by_id["auth"]["section"], "app")
         self.assertEqual(by_id["browser"]["section"], "app")
-        # 5 small items bundled (~1.1 MB total), 63 MB browser external
-        for item_id in ("weather", "map", "voice", "recorder", "volte"):
+        # 6 small items bundled (~1.3 MB total), 63 MB browser external
+        for item_id in ("weather", "map", "voice", "recorder", "volte", "auth"):
             self.assertTrue(by_id[item_id]["bundled"])
         self.assertFalse(by_id["browser"]["bundled"])
         self.assertEqual(by_id["browser"]["external_filename"], "bb10-browser.bar")
-        bundled_bytes = sum(len(blobs[k]) for k in ("weather", "map", "voice", "recorder", "volte"))
-        self.assertLess(bundled_bytes, 1_500_000)
+        bundled_bytes = sum(len(blobs[k]) for k in ("weather", "map", "voice", "recorder", "volte", "auth"))
+        self.assertLess(bundled_bytes, 1_800_000)
 
         self.assertEqual(by_id["recorder"]["package_name"], "com.octoooo.bb10recorder")
         self.assertEqual(by_id["recorder"]["invoke_target"], "com.octoooo.bb10recorder.open")
         self.assertEqual(by_id["volte"]["package_name"], "com.octoooo.bb10volte")
         self.assertEqual(by_id["volte"]["invoke_target"], "com.octoooo.bb10volte.open")
+        self.assertEqual(by_id["auth"]["title"], "BB10 验证器")
+        self.assertEqual(by_id["auth"]["package_name"], "com.octoooo.bb10auth")
+        self.assertEqual(by_id["auth"]["invoke_target"], "com.octoooo.bb10auth.open")
         self.assertEqual(by_id["browser"]["title"], "BB-Chromium")
         self.assertEqual(by_id["browser"]["package_name"], "com.octoooo.bb10browser")
         self.assertEqual(by_id["browser"]["invoke_target"], "com.octoooo.bb10browser.open")
         for app_id, key in (
             ("recorder", b"Invoke-Target-Key: com.octoooo.bb10recorder.open"),
             ("volte", b"Invoke-Target-Key: com.octoooo.bb10volte.open"),
+            ("auth", b"Invoke-Target-Key: com.octoooo.bb10auth.open"),
             ("browser", b"Invoke-Target-Key: com.octoooo.bb10browser.open"),
         ):
             with zipfile.ZipFile(io.BytesIO(blobs[app_id])) as archive:

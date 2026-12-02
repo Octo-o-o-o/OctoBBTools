@@ -26,6 +26,7 @@ SHARED = "/accounts/1000/shared/misc/octobbtools"
 PACKAGES = {
     "com.octoooo.bb10recorder": "recorder",
     "com.octoooo.bb10volte": "volte",
+    "com.octoooo.bb10auth": "auth",
     "com.octoooo.bb10browser": "browser",
 }
 
@@ -461,7 +462,7 @@ def one_phone(info, password, catalog, proxy=None, connect_process=None):
         if not install_data.get("ok"):
             raise SystemExit("%s install-all failed: %s" % (info["kind"], install_data))
         by_id = dict((row["id"], row) for row in install_data.get("items", []))
-        for item_id in ("weather", "map", "voice", "recorder", "volte", "browser"):
+        for item_id in ("weather", "map", "voice", "recorder", "volte", "auth", "browser"):
             st = by_id.get(item_id, {}).get("state")
             if st not in ("installed", "newer_on_phone"):
                 raise SystemExit("%s item %s not installed: %s" % (info["kind"], item_id, by_id.get(item_id)))

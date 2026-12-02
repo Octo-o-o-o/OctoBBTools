@@ -89,8 +89,8 @@
       enTitle: 'SHA-256 Verified, Never Downgrades',
       zhBody: '内置包与外部 BB-Chromium 浏览器在安装前都会校验大小和 SHA-256；若手机已是同版或新版，会自动跳过保护现有环境。',
       enBody: 'Every bundled payload and the optional BB-Chromium package is SHA-256 verified before install; newer versions already on-device are always preserved.',
-      zhCode: `// 校验策略\n{\n  "bundled_offline": ["weather", "map", "voice", "recorder", "volte"],\n  "optional_external": ["bb10-browser.bar"],\n  "integrity": "exact_size + sha256 + no_downgrade"\n}`,
-      enCode: `// Integrity Policy\n{\n  "bundled_offline": ["weather", "map", "voice", "recorder", "volte"],\n  "optional_external": ["bb10-browser.bar"],\n  "integrity": "exact_size + sha256 + no_downgrade"\n}`
+      zhCode: `// 校验策略\n{\n  "bundled_offline": ["weather", "map", "voice", "recorder", "volte", "auth"],\n  "optional_external": ["bb10-browser.bar"],\n  "integrity": "exact_size + sha256 + no_downgrade"\n}`,
+      enCode: `// Integrity Policy\n{\n  "bundled_offline": ["weather", "map", "voice", "recorder", "volte", "auth"],\n  "optional_external": ["bb10-browser.bar"],\n  "integrity": "exact_size + sha256 + no_downgrade"\n}`
     },
     {
       kicker: '03 · CLEAN PERSISTENCE',

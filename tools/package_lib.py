@@ -77,6 +77,15 @@ SOURCES = (
         "path": Path(r"C:\LifeSpace\bbq10\opensource\q10-unicom-volte\assets\mobile\bb10-volte.bar"),
     },
     {
+        "id": "auth",
+        "title": "BB10 验证器",
+        "section": "app",
+        "kind": "app",
+        "bundled": True,
+        "invoke_target": "com.octoooo.bb10auth.open",
+        "path": Path(r"C:\LifeSpace\bb10-authenticator\dist\bb10-authenticator.bar"),
+    },
+    {
         "id": "browser",
         "title": "BB-Chromium",
         "section": "app",
@@ -215,6 +224,13 @@ INVOKE_PATCH = {
         "BB10 VoLTE",
         "native/assets/icon.png",
         "actions=bb.action.OPEN;types=*;uris=bb10volte://;",
+    ),
+    "auth": (
+        "BB10 验证器",
+        "com.octoooo.bb10auth.open",
+        "BB10 验证器",
+        "native/assets/icon.png",
+        "actions=bb.action.OPEN;types=*;uris=bb10auth://;",
     ),
     "browser": (
         "BB-Chromium",

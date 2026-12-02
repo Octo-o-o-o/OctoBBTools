@@ -59,7 +59,7 @@ STD_ENV = {
 
 WEATHER_URL = b"http://127.0.0.1:8765/xxxxxxxxxxwidget/rimbb10/"
 MAP_HOST_MARKER = b"704b5c4f7e7d666d74\x00\x00"
-ALLOWED_ORDER = ["weather", "map", "voice", "email", "font", "recorder", "volte", "browser"]
+ALLOWED_ORDER = ["weather", "map", "voice", "email", "font", "recorder", "volte", "auth", "browser"]
 PATCH_APP_PREFIX = {
     "weather": "sys.weather.",
     "map": "com.tcs.maps.",
