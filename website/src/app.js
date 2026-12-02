@@ -20,9 +20,10 @@
     root.dataset.preference = pref;
     if (themeMeta) themeMeta.setAttribute('content', dark ? '#121613' : '#F6F3EC');
     if (themeBtn) {
-      const label = dark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+      const en = root.dataset.lang === 'en';
+      const label = dark ? (en ? 'Switch to Light Mode' : '切换到浅色模式') : (en ? 'Switch to Dark Mode' : '切换到深色模式');
       themeBtn.setAttribute('aria-label', label);
-      themeBtn.setAttribute('title', dark ? '切换到浅色模式' : '切换到深色模式');
+      themeBtn.setAttribute('title', label);
     }
   }
   const savedTheme = localStorage.getItem('octobbtools-theme') || 'system';
@@ -48,6 +49,7 @@
       el.textContent = lang === 'en' ? el.dataset.en : el.dataset.zh;
     });
     if (langBtn) langBtn.textContent = lang === 'en' ? '中 / EN' : 'EN / 中';
+    applyTheme(root.dataset.preference || 'system');
     renderLayer(activeLayer);
     syncSponsorWidgets();
   }
@@ -74,16 +76,16 @@
   const LAYERS = [
     {
       kicker: '01 · DIRECT ROOT BRIDGE',
-      zhTitle: '单文件直连系统 Root，免装后台助手',
-      enTitle: 'Single BAR, Direct /bin/__root Bridge',
-      zhBody: 'OctoBBTools 界面以标准黑莓应用权限运行，需要执行修复或安装时，直接通过异步管道调用 AutoRoot V4 自带的原生 Root 入口（自动兼容 u_root / __root）。无需额外安装常驻后台助手，也不用电脑脚本引导，装完单个 BAR 即刻可用。',
-      enBody: 'The Cascades UI runs in the normal BB10 sandbox and invokes AutoRoot V4 natively (auto-selecting u_root / __root) over a private pipe only when needed — zero background daemon and zero PC setup scripts.',
+      zhTitle: '单文件直连 Root，免装后台助手',
+      enTitle: 'Single BAR, Direct Root Bridge',
+      zhBody: 'OctoBBTools 界面以标准黑莓应用权限运行，需要执行修复或安装时，直接通过异步管道调用 AutoRoot V4 原生 Root 入口（自动兼容 u_root / __root）。无需额外安装后台常驻助手，也无需电脑脚本引导，装完单个 BAR 即可使用。',
+      enBody: 'The Cascades UI runs in the standard BB10 sandbox and invokes AutoRoot V4 natively (auto-selecting u_root / __root) over a private pipe only when needed — zero background daemon and zero PC setup scripts.',
       zhCode: `// 单包架构与执行通道\n{\n  "package": "com.octoooo.octobbtools",\n  "bridge": "async QProcess -> u_root / __root",\n  "background_daemon": false,\n  "pathtrust_before_exec": true\n}`,
       enCode: `// Single-BAR Execution Bridge\n{\n  "package": "com.octoooo.octobbtools",\n  "bridge": "async QProcess -> u_root / __root",\n  "background_daemon": false,\n  "pathtrust_before_exec": true\n}`
     },
     {
       kicker: '02 · INTEGRITY & NO DOWNGRADE',
-      zhTitle: '每次安装先核对完整性，不覆盖更高版本',
+      zhTitle: '安装前校验完整性，不覆盖更高版本',
       enTitle: 'SHA-256 Verified, Never Downgrades',
       zhBody: '无论是内置在安装包里的天气、地图、语音、录音和 VoLTE，还是放入 downloads 的 BB-Chromium 浏览器（com.octoooo.bb10browser），安装前都会校验大小和 SHA-256；如果手机上已有同版或更新版本会自动跳过。',
       enBody: 'All five bundled payloads and the optional external BB-Chromium package (com.octoooo.bb10browser) are SHA-256 verified before installation. Newer versions already on your phone are never overwritten.',
@@ -94,19 +96,19 @@
       kicker: '03 · CLEAN PERSISTENCE',
       zhTitle: '仅保留必要自启，工具箱本身零常驻',
       enTitle: 'Only Essential Hooks, Zero Toolkit Bloat',
-      zhBody: '天气、地图、语音三项系统能力各自维护独立开机段，互不干扰；OctoBBTools 工具箱本身不添加任何开机自启项，冷启动通过本地缓存约 138 ms 秒开并后台静默同步。',
-      enBody: 'Weather, Maps, and Voice each maintain an isolated startup block. OctoBBTools itself installs zero boot hooks and cold-starts in ~138 ms from local cache.',
+      zhBody: '天气、地图、语音三项系统能力各自维护独立开机段，互不干扰；OctoBBTools 工具箱本身不添加任何开机自启项，冷启动通过本地缓存约 138 ms 完成，并在后台静默同步状态。',
+      enBody: 'Weather, Maps, and Voice each maintain an isolated startup block. OctoBBTools itself installs zero boot hooks and cold-starts in ~138 ms from local cache while syncing status in the background.',
       zhCode: `# 开机自启核对（Q20 实测）\n系统天气       -> 独立自启 (1)\n系统地图       -> 独立自启 + 自动恢复信任 (1)\n语音输入       -> 独立自启 + 自动重定向听写 (1)\nOctoBBTools   -> 零常驻 / 零开机钩子 (0)`,
       enCode: `# Boot Hooks (Verified on Q20)\nStock Weather  -> isolated hook (count=1)\nStock Maps     -> isolated hook + cold-boot pathtrust (count=1)\nVoice Input    -> isolated hook + Dragon redirect (count=1)\nOctoBBTools    -> zero daemon / zero boot hook (count=0)`
     },
     {
       kicker: '04 · SAFETY, PRIVACY & POLICY',
       zhTitle: '明确的安全边界，个人永久免费',
-      enTitle: 'Strict Boundaries & Personal-Free Policy',
-      zhBody: '绝不修改 /radio 基带分区、绝不卸载系统商店；系统地图保留原版备份随时可还原；添加邮箱时授权码仅经内存管道写入 root 私有 0700 目录并用完即删。本项目针对个人永久免费，暂不开源。',
-      enBody: 'Never touches /radio or removes sys.appworld. Keeps untouched stock Maps backup for restore. Email auth codes stay off shared storage and are deleted immediately. Free forever for personal use; closed-source.',
-      zhCode: `// 安全红线与授权\n{\n  "modify_radio": false,\n  "remove_appworld": false,\n  "email_secret_in_shared": false,\n  "license": "free_for_personal_use (source_closed)"\n}`,
-      enCode: `// Safety Invariants & License\n{\n  "modify_radio": false,\n  "remove_appworld": false,\n  "email_secret_in_shared": false,\n  "license": "free_for_personal_use (source_closed)"\n}`
+      enTitle: 'Clear Safety Boundaries & Personal-Free Policy',
+      zhBody: '不修改 /radio 基带分区、不卸载系统商店；系统地图保留原版备份随时可还原；添加邮箱时授权码仅经内存管道写入 root 私有 0700 目录并用完即删。本项目针对个人永久免费，暂不开源。',
+      enBody: 'Never modifies /radio or removes sys.appworld. Keeps untouched stock Maps backup for restore. Email auth codes stay off shared storage and are deleted immediately. Free forever for personal use; closed-source.',
+      zhCode: `// 安全边界与授权\n{\n  "modify_radio": false,\n  "remove_appworld": false,\n  "email_secret_in_shared": false,\n  "license": "free_for_personal_use (source_closed)"\n}`,
+      enCode: `// Safety Boundaries & License\n{\n  "modify_radio": false,\n  "remove_appworld": false,\n  "email_secret_in_shared": false,\n  "license": "free_for_personal_use (source_closed)"\n}`
     }
   ];
 
