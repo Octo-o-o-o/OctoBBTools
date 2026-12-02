@@ -13,7 +13,7 @@
 | 编号 | 名称 | 分区 | 类型 | 体积 | 打包方式 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `weather` | 系统天气 | 内置功能 | `patch` | ~11 KB | **内置** | 修复自带天气库与本地守护，点行直接打开系统天气 |
-| `map` | 系统地图 | 内置功能 | `patch` | ~27 KB | **内置** | 修复自带地图瓦片/路线、系统 `rimlocp` 室内定位与 `localsearchservice` 搜索/联想/分类，保留原版备份可还原 |
+| `map` | 系统地图 | 内置功能 | `patch` | ~29 KB | **内置** | 修复自带地图瓦片/多路段路线规划、详情页 `libRenderEngine3d.so` 预览图、系统 `rimlocp` 室内定位与 `localsearchservice` 搜索/联想及 `placesservice` ACL，零改动 `/base` 且保留原版备份可还原 |
 | `voice` | 语音输入 | 内置功能 | `patch` | ~16 KB | **内置** | 部署本机听写网关与 Dragon 重定向 + **内置设置页**（默认 Edge 免费免配置） |
 | `email` | 系统邮箱 | 内置功能 | `tool` | 内置 | **内置** | **内置 Hub 邮箱向导**（QQ/163/126/Yeah/新浪/阿里云/自定义，直写系统 PIM） |
 | `recorder` | 通话录音 | 扩展应用 | `app` | ~296 KB | **内置** | 离线一键安装/升级/打开 `com.octoooo.bb10recorder` |

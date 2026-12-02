@@ -347,6 +347,13 @@ def map_current(data):
         return False
     if not map_binary_patched_file(library):
         return False
+    if os.path.isfile("/base/usr/lib/liblocalsearchservice.so") and not os.path.isfile("/var/bb10_map/liblocalsearchservice.so"):
+        return False
+    if (
+        os.path.isfile("/base/usr/lib/qt4/plugins/mapview-renderengine/libRenderEngine3d.so")
+        and not os.path.isfile(folder + "/native/lib/mapview-renderengine/libRenderEngine3d.so")
+    ):
+        return False
     checks = (
         ("device/map_shim.py", "/var/bb10_map/device/map_shim.py"),
         ("device/patch_host.py", "/var/bb10_map/device/patch_host.py"),
