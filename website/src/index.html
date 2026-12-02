@@ -257,7 +257,7 @@
                     <div class="bb-pill" style="flex:1" data-zh="工具箱官网" data-en="Website">工具箱官网</div>
                     <div class="bb-pill" style="flex:1" data-zh="OctoLab 主页" data-en="OctoLab">OctoLab 主页</div>
                   </div>
-                  <div class="bb-btn-fill" data-zh="请作者喝杯咖啡（支付宝 / 微信）" data-en="Buy Maker a Coffee (Alipay / WeChat)">请作者喝杯咖啡（支付宝 / 微信）</div>
+                  <button type="button" class="bb-btn-fill bb-btn-action" data-open-sponsor data-zh="给作者买些Token（支付宝 / 微信）" data-en="Sponsor Some Tokens (Alipay / WeChat)">给作者买些Token（支付宝 / 微信）</button>
                 </div>
                 <div class="bb-actionbar">
                   <div data-zh="← 返回" data-en="← Back">← 返回</div>
@@ -681,6 +681,48 @@
         </div>
       </div>
     </section>
+
+    <!-- Section 05: Voluntary Token Sponsor -->
+    <section id="sponsor" class="section sponsor-section">
+      <div class="wrap">
+        <div class="sponsor-band">
+          <div class="sponsor-copy">
+            <div class="section-kicker">05 · SUPPORT</div>
+            <h2 class="section-title" data-zh="喜欢的话，给作者买些Token" data-en="Sponsor Some Tokens">喜欢的话，给作者买些Token</h2>
+            <p class="sponsor-lead" data-zh="OctoBBTools 由千手实验室（OctoLab）独立开发与维护，针对个人用户永久免费使用，目前暂不开源。如果它让抽屉里的老黑莓重新派上了用场，欢迎自愿给作者买些 Token，助力持续适配与维护。" data-en="OctoBBTools is independently built and maintained by OctoLab — free forever for personal use, currently closed-source. If it brought your BlackBerry 10 back to daily life, feel free to sponsor some tokens to support ongoing work.">
+              OctoBBTools 由千手实验室（OctoLab）独立开发与维护，针对个人用户永久免费使用，目前暂不开源。如果它让抽屉里的老黑莓重新派上了用场，欢迎自愿给作者买些 Token，助力持续适配与维护。
+            </p>
+            <ul class="sponsor-points">
+              <li data-zh="针对个人永久免费，打赏完全自愿、丰俭由人" data-en="Free forever for personal use — tips are 100% voluntary">针对个人永久免费，打赏完全自愿、丰俭由人</li>
+              <li data-zh="支持支付宝与微信扫码，自选金额或常用档位一键切换" data-en="Supports Alipay & WeChat Pay with custom or preset amounts">支持支付宝与微信扫码，自选金额或常用档位一键切换</li>
+              <li data-zh="打赏不构成商业用途授权或源码授权；商务合作请联系 octoooo@octoooo.com" data-en="Tips do not grant commercial or source-code licenses; email octoooo@octoooo.com for licensing">打赏不构成商业用途授权或源码授权；商务合作请联系 octoooo@octoooo.com</li>
+            </ul>
+          </div>
+
+          <div class="sponsor-card" data-sponsor-widget>
+            <div class="sponsor-seg" role="group" aria-label="Payment provider">
+              <button type="button" class="sponsor-seg-btn active" data-provider="alipay" aria-pressed="true" data-zh="支付宝" data-en="Alipay">支付宝</button>
+              <button type="button" class="sponsor-seg-btn" data-provider="wechat" aria-pressed="false" data-zh="微信支付" data-en="WeChat Pay">微信支付</button>
+            </div>
+            <div class="sponsor-amounts" role="group" aria-label="Tip amount">
+              <button type="button" class="sponsor-amt-btn active" data-amount="custom" aria-pressed="true" data-zh="自选金额" data-en="Custom">自选金额</button>
+              <button type="button" class="sponsor-amt-btn" data-amount="9_90" aria-pressed="false">¥9.90</button>
+              <button type="button" class="sponsor-amt-btn" data-amount="19_90" aria-pressed="false">¥19.90</button>
+              <button type="button" class="sponsor-amt-btn" data-amount="29_90" aria-pressed="false">¥29.90</button>
+            </div>
+            <div class="sponsor-qr-wrap">
+              <div class="sponsor-qr-frame">
+                <img class="sponsor-qr-img" src="/site-assets/support/alipay-custom.png" width="208" height="208" loading="lazy" alt="给作者买些Token收款二维码">
+              </div>
+              <div class="sponsor-qr-meta">
+                <span class="sponsor-qr-badge" data-sponsor-label>支付宝 · 自选金额</span>
+                <p class="sponsor-qr-hint" data-sponsor-hint>请用支付宝扫码，自行填写金额，并在支付应用中核对收款人。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer">
@@ -697,6 +739,7 @@
           <span class="brand-lab" data-zh="千手实验室" data-en="OctoLab">千手实验室</span>
         </a>
         <div class="footer-links">
+          <a href="#sponsor" data-open-sponsor data-zh="给作者买些Token" data-en="Sponsor Tokens">给作者买些Token</a>
           <a href="https://octoooo.com" target="_blank" rel="noopener" data-zh="千手实验室官网" data-en="OctoLab Home">千手实验室官网</a>
           <a href="https://bb10-volte.octoooo.com" target="_blank" rel="noopener">BB10 VoLTE</a>
           <a href="https://octoooo.com/skills" target="_blank" rel="noopener">Skills</a>
@@ -714,6 +757,42 @@
       </div>
     </div>
   </footer>
+
+  <!-- Interactive Sponsor Modal (opened from Hero About Preview & Footer) -->
+  <div id="sponsorModal" class="sponsor-modal" role="dialog" aria-modal="true" aria-labelledby="sponsorModalTitle" hidden>
+    <div class="sponsor-modal-backdrop" data-close-sponsor></div>
+    <div class="sponsor-modal-dialog" data-sponsor-widget>
+      <div class="sponsor-modal-head">
+        <div>
+          <div class="section-kicker" style="margin-bottom:2px">OCTOLAB · SUPPORT</div>
+          <h3 id="sponsorModalTitle" data-zh="给作者买些Token" data-en="Sponsor Some Tokens">给作者买些Token</h3>
+        </div>
+        <button type="button" class="sponsor-modal-close" data-close-sponsor aria-label="Close">×</button>
+      </div>
+      <p class="sponsor-modal-sub" data-zh="针对个人用户永久免费，打赏完全自愿（不构成商业或源码授权）。" data-en="Free forever for personal use — tips are 100% voluntary (no commercial or source license).">
+        针对个人用户永久免费，打赏完全自愿（不构成商业或源码授权）。
+      </p>
+      <div class="sponsor-seg" role="group" aria-label="Payment provider">
+        <button type="button" class="sponsor-seg-btn active" data-provider="alipay" aria-pressed="true" data-zh="支付宝" data-en="Alipay">支付宝</button>
+        <button type="button" class="sponsor-seg-btn" data-provider="wechat" aria-pressed="false" data-zh="微信支付" data-en="WeChat Pay">微信支付</button>
+      </div>
+      <div class="sponsor-amounts" role="group" aria-label="Tip amount">
+        <button type="button" class="sponsor-amt-btn active" data-amount="custom" aria-pressed="true" data-zh="自选金额" data-en="Custom">自选金额</button>
+        <button type="button" class="sponsor-amt-btn" data-amount="9_90" aria-pressed="false">¥9.90</button>
+        <button type="button" class="sponsor-amt-btn" data-amount="19_90" aria-pressed="false">¥19.90</button>
+        <button type="button" class="sponsor-amt-btn" data-amount="29_90" aria-pressed="false">¥29.90</button>
+      </div>
+      <div class="sponsor-qr-wrap">
+        <div class="sponsor-qr-frame">
+          <img class="sponsor-qr-img" src="/site-assets/support/alipay-custom.png" width="220" height="220" alt="给作者买些Token收款二维码">
+        </div>
+        <div class="sponsor-qr-meta">
+          <span class="sponsor-qr-badge" data-sponsor-label>支付宝 · 自选金额</span>
+          <p class="sponsor-qr-hint" data-sponsor-hint>请用支付宝扫码，自行填写金额，并在支付应用中核对收款人。</p>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/app.js"></script>

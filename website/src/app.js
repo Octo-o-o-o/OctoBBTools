@@ -49,6 +49,7 @@
     });
     if (langBtn) langBtn.textContent = lang === 'en' ? '中 / EN' : 'EN / 中';
     renderLayer(activeLayer);
+    syncSponsorWidgets();
   }
 
   // Interactive BB10 720x720 Preview Tabs (Home / Voice / Email / About)
@@ -126,6 +127,87 @@
   }
   document.querySelectorAll('.layer-item').forEach((btn, i) => {
     btn.addEventListener('click', () => renderLayer(i));
+  });
+
+  const sponsorState = { provider: 'alipay', amount: 'custom' };
+  const AMOUNT_LABELS = {
+    custom: { zh: '自选金额', en: 'Custom' },
+    '9_90': { zh: '¥9.90', en: 'CNY 9.90' },
+    '19_90': { zh: '¥19.90', en: 'CNY 19.90' },
+    '29_90': { zh: '¥29.90', en: 'CNY 29.90' }
+  };
+  function syncSponsorWidgets() {
+    const en = root.dataset.lang === 'en';
+    const providerLabel = sponsorState.provider === 'wechat'
+      ? (en ? 'WeChat Pay' : '微信支付')
+      : (en ? 'Alipay' : '支付宝');
+    const amountLabel = (AMOUNT_LABELS[sponsorState.amount] || AMOUNT_LABELS.custom)[en ? 'en' : 'zh'];
+    const qrSrc = `/site-assets/support/${sponsorState.provider}-${sponsorState.amount}.png`;
+    const hint = sponsorState.amount === 'custom'
+      ? (en
+        ? `Scan with ${providerLabel} and enter any amount. Please verify recipient in your payment app.`
+        : `请用${providerLabel}扫码，自行填写金额，并在支付应用中核对收款人。`)
+      : (en
+        ? `Scan with ${providerLabel} for ${amountLabel}. Please verify recipient and amount in your payment app.`
+        : `请用${providerLabel}扫码，并在支付应用中核对收款人与金额（${amountLabel}）。`);
+
+    document.querySelectorAll('[data-sponsor-widget]').forEach((widget) => {
+      widget.querySelectorAll('[data-provider]').forEach((btn) => {
+        const active = btn.dataset.provider === sponsorState.provider;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      widget.querySelectorAll('[data-amount]').forEach((btn) => {
+        const active = btn.dataset.amount === sponsorState.amount;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      const img = widget.querySelector('.sponsor-qr-img');
+      if (img && img.getAttribute('src') !== qrSrc) {
+        img.setAttribute('src', qrSrc);
+      }
+      const badge = widget.querySelector('[data-sponsor-label]');
+      if (badge) badge.textContent = `${providerLabel} · ${amountLabel}`;
+      const hintEl = widget.querySelector('[data-sponsor-hint]');
+      if (hintEl) hintEl.textContent = hint;
+    });
+  }
+
+  document.querySelectorAll('[data-sponsor-widget]').forEach((widget) => {
+    widget.querySelectorAll('[data-provider]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sponsorState.provider = btn.dataset.provider;
+        syncSponsorWidgets();
+      });
+    });
+    widget.querySelectorAll('[data-amount]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sponsorState.amount = btn.dataset.amount;
+        syncSponsorWidgets();
+      });
+    });
+  });
+
+  const sponsorModal = document.getElementById('sponsorModal');
+  function setSponsorModal(open) {
+    if (!sponsorModal) return;
+    sponsorModal.hidden = !open;
+    document.body.style.overflow = open ? 'hidden' : '';
+    if (open) syncSponsorWidgets();
+  }
+  document.querySelectorAll('[data-open-sponsor]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.preventDefault();
+      setSponsorModal(true);
+    });
+  });
+  document.querySelectorAll('[data-close-sponsor]').forEach((el) => {
+    el.addEventListener('click', () => setSponsorModal(false));
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && sponsorModal && !sponsorModal.hidden) {
+      setSponsorModal(false);
+    }
   });
 
   const savedLang = localStorage.getItem('octobbtools-lang') || 'zh';

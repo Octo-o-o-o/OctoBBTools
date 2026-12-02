@@ -175,9 +175,9 @@ Page {
 
             Divider { topMargin: 24; bottomMargin: 18 }
 
-            // Voluntary Coffee / Payment QR Section
+            // Voluntary Token Sponsor / Payment QR Section
             Button {
-                text: aboutPage.coffeeExpanded ? "\u6536\u8d77\u8d5e\u8d4f\u7801" : "\u8bf7\u4f5c\u8005\u559d\u676f\u5496\u5561"
+                text: aboutPage.coffeeExpanded ? "\u6536\u8d77\u8d5e\u8d4f\u7801" : "\u7ed9\u4f5c\u8005\u4e70\u4e9bToken"
                 horizontalAlignment: HorizontalAlignment.Fill
                 onClicked: aboutPage.coffeeExpanded = !aboutPage.coffeeExpanded
             }

@@ -21,6 +21,18 @@ if (!fs.existsSync(catalogPath)) {
 fs.rmSync(distDir, { recursive: true, force: true });
 fs.cpSync(srcDir, distDir, { recursive: true });
 
+// Sync verified Alipay / WeChat sponsor QR images from the BB10 app assets (single source of truth)
+const supportSrc = path.join(repoRoot, 'app', 'native', 'assets', 'support');
+const supportDst = path.join(distDir, 'site-assets', 'support');
+if (fs.existsSync(supportSrc)) {
+  fs.mkdirSync(supportDst, { recursive: true });
+  for (const name of fs.readdirSync(supportSrc)) {
+    if (name.endsWith('.png')) {
+      fs.copyFileSync(path.join(supportSrc, name), path.join(supportDst, name));
+    }
+  }
+}
+
 const barBytes = fs.readFileSync(barSrc);
 const barSha = crypto.createHash('sha256').update(barBytes).digest('hex');
 const barMb = `${(barBytes.length / (1024 * 1024)).toFixed(2)} MB`;
