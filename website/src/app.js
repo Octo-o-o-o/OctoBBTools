@@ -107,8 +107,8 @@
       enTitle: 'Reversible & Private by Default',
       zhBody: '不碰 /radio 基带与只读 /base 分区、不删系统商店；地图备份与系统字体均可一键还原；邮箱授权码走内存管道直写后立刻销毁，不落共享目录。',
       enBody: 'Never touches /radio, read-only /base, or App World. Stock Maps and System Font both support one-tap restore. Email auth codes stay off shared storage and are deleted immediately.',
-      zhCode: `// 安全边界\n{\n  "modify_radio": false,\n  "modify_base_ro": false,\n  "font_one_tap_restore": true,\n  "email_secret_in_shared": false,\n  "license": "free_personal (closed_source)"\n}`,
-      enCode: `// Safety Boundaries\n{\n  "modify_radio": false,\n  "modify_base_ro": false,\n  "font_one_tap_restore": true,\n  "email_secret_in_shared": false,\n  "license": "free_personal (closed_source)"\n}`
+      zhCode: `// 安全边界\n{\n  "modify_radio": false,\n  "modify_base_ro": false,\n  "font_one_tap_restore": true,\n  "email_secret_in_shared": false,\n  "license": "PolyForm-Noncommercial-1.0.0"\n}`,
+      enCode: `// Safety Boundaries\n{\n  "modify_radio": false,\n  "modify_base_ro": false,\n  "font_one_tap_restore": true,\n  "email_secret_in_shared": false,\n  "license": "PolyForm-Noncommercial-1.0.0"\n}`
     }
   ];
 

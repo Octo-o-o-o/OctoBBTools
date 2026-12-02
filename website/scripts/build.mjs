@@ -60,7 +60,7 @@ const byId = Object.fromEntries(catalog.items.map((item) => [item.id, item]));
 
 const barDesc = fs.readFileSync(path.join(repoRoot, 'app', 'native', 'bar-descriptor.xml'), 'utf-8');
 const verNum = (barDesc.match(/<versionNumber>([^<]+)<\/versionNumber>/) || [])[1] || '1.0.0';
-const buildId = (barDesc.match(/<buildId>([^<]+)<\/buildId>/) || [])[1] || '11';
+const buildId = (barDesc.match(/<buildId>([^<]+)<\/buildId>/) || [])[1] || '12';
 const appVersion = `${verNum}.${buildId}`;
 
 const browserSize = byId.browser?.size || 63340534;
@@ -94,6 +94,8 @@ const releaseMeta = {
   package_id: 'com.octoooo.octobbtools',
   name: 'OctoBBTools',
   version: appVersion,
+  license: 'PolyForm-Noncommercial-1.0.0',
+  repository: 'https://github.com/Octo-o-o-o/OctoBBTools',
   file: 'octobbtools.bar',
   size: barBytes.length,
   sha256: barSha,
@@ -103,6 +105,8 @@ const releaseMeta = {
       name: 'BB-Chromium',
       package_id: byId.browser?.package_name || 'com.octoooo.bb10browser',
       version: byId.browser?.version || '2.0.0.6',
+      license: 'PolyForm-Noncommercial-1.0.0',
+      repository: 'https://github.com/Octo-o-o-o/BB-Chromium',
       file: 'bb10-browser.bar',
       url: browserUrl,
       size: browserSize,

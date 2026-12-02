@@ -37,6 +37,8 @@ void SupportController::openLink(const QString &id)
         url = "https://bbtools.octoooo.com/";
     } else if (id == "studio") {
         url = "https://octoooo.com/";
+    } else if (id == "github") {
+        url = "https://github.com/Octo-o-o-o/OctoBBTools";
     } else if (id == "volte") {
         url = "https://bb10-volte.octoooo.com/";
     }

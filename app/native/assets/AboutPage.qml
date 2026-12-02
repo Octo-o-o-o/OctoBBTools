@@ -52,7 +52,7 @@ Page {
                         bottomMargin: 0
                     }
                     Label {
-                        text: "\u4e2a\u4eba\u6c38\u4e45\u514d\u8d39 \u00b7 \u6682\u4e0d\u5f00\u6e90"
+                        text: "\u4e2a\u4eba\u975e\u5546\u4e1a\u514d\u8d39 \u00b7 \u5f00\u6e90\u9879\u76ee"
                         textStyle.fontSize: FontSize.XXSmall
                         textStyle.color: Color.create("#555B55")
                         topMargin: 2
@@ -80,7 +80,7 @@ Page {
                 textFormat: TextFormat.Plain
             }
 
-            // Clear Free-for-Personal & Closed-Source Notice Card
+            // Clear Open-Source & PolyForm Noncommercial Notice Card
             Container {
                 horizontalAlignment: HorizontalAlignment.Fill
                 topMargin: 18
@@ -110,14 +110,14 @@ Page {
                         layout: StackLayout { orientation: LayoutOrientation.TopToBottom }
 
                         Label {
-                            text: "\u514d\u8d39\u4e0e\u6388\u6743\u8bf4\u660e"
+                            text: "\u5f00\u6e90\u4e0e\u6388\u6743\u8bf4\u660e"
                             textStyle.color: Color.create("#1C201D")
                             textStyle.fontSize: FontSize.XSmall
                             textStyle.fontWeight: FontWeight.Bold
                             bottomMargin: 4
                         }
                         Label {
-                            text: "\u2022 \u9488\u5bf9\u4e2a\u4eba\u7528\u6237\u6c38\u4e45\u514d\u8d39\u4f7f\u7528\n\u2022 \u672c\u9879\u76ee\u6682\u4e0d\u5f00\u6e90\uff0c\u4ec5\u4f9b\u4e2a\u4eba\u975e\u5546\u4e1a\u81ea\u7528\n\u2022 \u5546\u4e1a\u7528\u9014\u6216\u4e8c\u6b21\u5206\u53d1\u8bf7\u8054\u7cfb OctoLab \u53e6\u884c\u6388\u6743"
+                            text: "\u2022 \u91c7\u7528 PolyForm Noncommercial 1.0.0 \u5f00\u6e90\u534f\u8bae\n\u2022 \u4e2a\u4eba\u81ea\u7528\u3001\u5b66\u4e60\u7814\u7a76\u53ca\u975e\u5546\u4e1a\u7528\u9014\u6c38\u4e45\u514d\u8d39\n\u2022 \u5546\u4e1a\u7528\u9014\uff08\u4ee3\u5237/\u9884\u88c5\u552e\u673a/\u4ed8\u8d39\u5206\u53d1\u7b49\uff09\u987b\u8054\u7cfb octoooo@octoooo.com \u4ed8\u8d39\u6388\u6743"
                             multiline: true
                             textFormat: TextFormat.Plain
                             textStyle.color: Color.create("#555B55")
@@ -138,11 +138,19 @@ Page {
                     onClicked: support.openLink("website")
                 }
                 Button {
-                    text: "OctoLab \u4e3b\u9875"
+                    text: "GitHub \u6e90\u7801"
                     layoutProperties: StackLayoutProperties { spaceQuota: 1 }
                     enabled: !support.opening
-                    onClicked: support.openLink("studio")
+                    onClicked: support.openLink("github")
                 }
+            }
+
+            Button {
+                topMargin: 8
+                text: "OctoLab \u5343\u624b\u5b9e\u9a8c\u5ba4\u4e3b\u9875"
+                horizontalAlignment: HorizontalAlignment.Fill
+                enabled: !support.opening
+                onClicked: support.openLink("studio")
             }
 
             // Link Opening Feedback & Copy Fallback
@@ -184,7 +192,7 @@ Page {
 
             Label {
                 topMargin: 8
-                text: "\u559c\u6b22\u7684\u8bdd\uff0c\u968f\u610f\u5c31\u597d\u3002\u9488\u5bf9\u4e2a\u4eba\u6c38\u4e45\u514d\u8d39\uff0c\u6253\u8d4f\u5b8c\u5168\u81ea\u613f\uff08\u6253\u8d4f\u4e0d\u6784\u6210\u5546\u4e1a\u6216\u6e90\u7801\u6388\u6743\uff09\u3002"
+                text: "\u559c\u6b22\u7684\u8bdd\uff0c\u968f\u610f\u5c31\u597d\u3002\u4e2a\u4eba\u975e\u5546\u4e1a\u6c38\u4e45\u514d\u8d39\uff0c\u6253\u8d4f\u5b8c\u5168\u81ea\u613f\uff08\u6253\u8d4f\u4e0d\u6784\u6210\u5546\u4e1a\u4f7f\u7528\u6388\u6743\uff09\u3002"
                 multiline: true
                 textStyle.fontSize: FontSize.XSmall
                 textStyle.color: Color.create("#555B55")

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OctoBBTools — 黑莓 10 一站式工具箱 · 千手实验室</title>
-  <meta name="description" content="OctoBBTools：黑莓 10 一站式工具箱。天气、地图、语音输入、系统邮箱与系统字体内置即用，通话录音与 VoLTE 离线一键装，BB-Chromium 浏览器按需安装。针对个人永久免费，暂不开源。">
+  <meta name="description" content="OctoBBTools：黑莓 10 一站式工具箱。天气、地图、语音输入、系统邮箱与系统字体内置即用，通话录音与 VoLTE 离线一键装，BB-Chromium 浏览器按需安装。采用 PolyForm Noncommercial 1.0.0 开源，个人非商业永久免费。">
   <meta name="theme-color" content="#F6F3EC">
   <link rel="icon" type="image/svg+xml" href="/site-assets/favicon.svg">
   <link rel="icon" type="image/png" sizes="64x64" href="/site-assets/favicon-64-dark.png">
@@ -34,6 +34,11 @@
       </nav>
 
       <div class="header-tools">
+        <a class="tool-btn tool-icon" href="https://github.com/Octo-o-o-o/OctoBBTools" target="_blank" rel="noopener" aria-label="GitHub 源码仓库" title="GitHub: Octo-o-o-o/OctoBBTools">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+          </svg>
+        </a>
         <button id="langToggle" class="tool-btn" type="button" aria-label="Switch language">EN / 中</button>
         <button id="themeToggle" class="tool-btn tool-icon" type="button" aria-label="切换深浅色主题" title="切换深浅色主题">
           <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -55,7 +60,7 @@
         <div class="hero-copy">
           <span class="eyebrow">
             <span class="eyebrow-ver">v__VERSION__</span>
-            <span class="eyebrow-text" data-zh="BlackBerry 10 · Q10 / Q20 · 个人永久免费" data-en="BB10 · Q10 / Q20 · Free Personal Use">BlackBerry 10 · Q10 / Q20 · 个人永久免费</span>
+            <span class="eyebrow-text" data-zh="BlackBerry 10 · Q10 / Q20 · 个人非商业免费开源" data-en="BB10 · Q10 / Q20 · Free Noncommercial OSS">BlackBerry 10 · Q10 / Q20 · 个人非商业免费开源</span>
           </span>
           <h1>
             <span data-zh="黑莓 10 一站式工具箱，" data-en="One BlackBerry 10 Toolkit,">黑莓 10 一站式工具箱，</span><br>
@@ -84,7 +89,9 @@
           <div class="hero-footnote">
             <span data-zh="需 BB10 10.3.3 · AutoRoot V4" data-en="Requires BB10 10.3.3 · AutoRoot V4">需 BB10 10.3.3 · AutoRoot V4</span>
             <span class="fn-sep" aria-hidden="true">·</span>
-            <span data-zh="免后台常驻 · 暂不开源" data-en="Zero daemon · Closed source">免后台常驻 · 暂不开源</span>
+            <span data-zh="免后台常驻 · PolyForm 非商业开源" data-en="Zero daemon · PolyForm Noncommercial">免后台常驻 · PolyForm 非商业开源</span>
+            <span class="fn-sep" aria-hidden="true">·</span>
+            <a class="fn-copy" href="https://github.com/Octo-o-o-o/OctoBBTools" target="_blank" rel="noopener">GitHub ↗</a>
             <span class="fn-sep" aria-hidden="true">·</span>
             <button class="fn-copy" type="button" data-copy-sha="__BAR_SHA256__" data-zh="复制 SHA-256" data-en="Copy SHA-256">复制 SHA-256</button>
           </div>
@@ -284,13 +291,13 @@
                   </div>
                   <div class="bb-card pending">
                     <div class="bb-card-main">
-                      <div class="bb-card-t" data-zh="免费与授权说明" data-en="License & Policy">免费与授权说明</div>
-                      <div class="bb-card-d" style="white-space:normal" data-zh="针对个人用户永久免费使用；本项目暂不开源，请勿用于商业分发。" data-en="Free forever for personal use. Currently closed-source; no commercial redistribution.">针对个人用户永久免费使用；本项目暂不开源，请勿用于商业分发。</div>
+                      <div class="bb-card-t" data-zh="开源与授权说明" data-en="Open Source &amp; License">开源与授权说明</div>
+                      <div class="bb-card-d" style="white-space:normal" data-zh="采用 PolyForm Noncommercial 1.0.0 开源：个人非商业永久免费，商用须另行获取授权。" data-en="Open source under PolyForm Noncommercial 1.0.0: free for personal noncommercial use; commercial use requires a license.">采用 PolyForm Noncommercial 1.0.0 开源：个人非商业永久免费，商用须另行获取授权。</div>
                     </div>
                   </div>
                   <div class="bb-about-btns">
                     <div class="bb-pill" style="flex:1" data-zh="工具箱官网" data-en="Website">工具箱官网</div>
-                    <div class="bb-pill" style="flex:1" data-zh="OctoLab 主页" data-en="OctoLab">OctoLab 主页</div>
+                    <div class="bb-pill" style="flex:1" data-zh="GitHub 源码" data-en="GitHub">GitHub 源码</div>
                   </div>
                   <button type="button" class="bb-btn-fill bb-btn-action" data-open-sponsor data-zh="给作者买些Token（支付宝 / 微信）" data-en="Sponsor Some Tokens (Alipay / WeChat)">给作者买些Token（支付宝 / 微信）</button>
                 </div>
@@ -429,7 +436,10 @@
             </p>
             <div class="card-foot">
               <span>v__RECORDER_VER__</span>
-              <span data-zh="离线一键装" data-en="Offline Install">离线一键装</span>
+              <div class="card-foot-links">
+                <a href="https://github.com/Octo-o-o-o/bb10-call-recorder" target="_blank" rel="noopener">GitHub ↗</a>
+                <span data-zh="离线一键装" data-en="Offline Install">离线一键装</span>
+              </div>
             </div>
           </article>
 
@@ -444,7 +454,10 @@
             </p>
             <div class="card-foot">
               <span>v__VOLTE_VER__</span>
-              <a href="https://bb10-volte.octoooo.com" target="_blank" rel="noopener" data-zh="VoLTE 专页 ↗" data-en="VoLTE Page ↗">VoLTE 专页 ↗</a>
+              <div class="card-foot-links">
+                <a href="https://github.com/Octo-o-o-o/bb10-volte" target="_blank" rel="noopener">GitHub ↗</a>
+                <a href="https://bb10-volte.octoooo.com" target="_blank" rel="noopener" data-zh="VoLTE 专页 ↗" data-en="VoLTE Page ↗">VoLTE 专页 ↗</a>
+              </div>
             </div>
           </article>
 
@@ -459,7 +472,10 @@
             </p>
             <div class="card-foot">
               <span>v__BROWSER_VER__</span>
-              <a href="https://bb10-downloads.octoooo.com/bbtools/bb10-browser.bar" download="bb10-browser.bar" data-zh="下载安装包 ↓" data-en="Download BAR ↓">下载安装包 ↓</a>
+              <div class="card-foot-links">
+                <a href="https://github.com/Octo-o-o-o/BB-Chromium" target="_blank" rel="noopener">GitHub ↗</a>
+                <a href="https://bb10-downloads.octoooo.com/bbtools/bb10-browser.bar" download="bb10-browser.bar" data-zh="下载安装包 ↓" data-en="Download BAR ↓">下载安装包 ↓</a>
+              </div>
             </div>
           </article>
         </div>
@@ -716,11 +732,13 @@
               <span class="section-kicker" style="margin:0" data-zh="05 · 千手实验室" data-en="05 · OCTOLAB">05 · 千手实验室</span>
             </div>
             <h2 class="section-title" data-zh="让老黑莓再多用一阵。" data-en="Keep BlackBerry going a little longer.">让老黑莓再多用一阵。</h2>
-            <p class="studio-lead" data-zh="千手实验室（OctoLab）专注 AI 产品与系统工程，打造受控 AI 工作台 OctoDesk（千手）、跨设备节点 Anyvia（手边）与硬件作品。OctoBBTools 个人永久免费，暂不开源。" data-en="OctoLab builds AI products and systems tools — including OctoDesk, Anyvia, and embedded hardware works. OctoBBTools is free forever for personal use and closed-source.">
-              千手实验室（OctoLab）专注 AI 产品与系统工程，打造受控 AI 工作台 OctoDesk（千手）、跨设备节点 Anyvia（手边）与硬件作品。OctoBBTools 个人永久免费，暂不开源。
+            <p class="studio-lead" data-zh="千手实验室（OctoLab）专注 AI 产品与系统工程，打造受控 AI 工作台 OctoDesk（千手）、跨设备节点 Anyvia（手边）与硬件作品。OctoBBTools 与 BB-Chromium 均按 PolyForm Noncommercial 1.0.0 开源，个人非商业永久免费，商用请另行联系授权。" data-en="OctoLab builds AI products and systems tools — including OctoDesk, Anyvia, and embedded hardware works. OctoBBTools and BB-Chromium are open source under PolyForm Noncommercial 1.0.0 (free for personal noncommercial use; commercial license available on request).">
+              千手实验室（OctoLab）专注 AI 产品与系统工程，打造受控 AI 工作台 OctoDesk（千手）、跨设备节点 Anyvia（手边）与硬件作品。OctoBBTools 与 BB-Chromium 均按 PolyForm Noncommercial 1.0.0 开源，个人非商业永久免费，商用请另行联系授权。
             </p>
             <div class="studio-meta">
-              <span data-zh="反馈与合作" data-en="Contact">反馈与合作</span>
+              <a href="https://github.com/Octo-o-o-o/OctoBBTools" target="_blank" rel="noopener">GitHub · OctoBBTools ↗</a>
+              <span class="studio-dot" aria-hidden="true">·</span>
+              <a href="https://github.com/Octo-o-o-o/BB-Chromium" target="_blank" rel="noopener">BB-Chromium ↗</a>
               <span class="studio-dot" aria-hidden="true">·</span>
               <a href="mailto:octoooo@octoooo.com">octoooo@octoooo.com</a>
             </div>
@@ -762,6 +780,8 @@
           <span class="brand-lab" data-zh="千手实验室" data-en="OctoLab">千手实验室</span>
         </a>
         <div class="footer-links">
+          <a href="https://github.com/Octo-o-o-o/OctoBBTools" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/Octo-o-o-o/BB-Chromium" target="_blank" rel="noopener">BB-Chromium</a>
           <a href="#octolab" data-open-sponsor data-zh="给作者买些Token" data-en="Sponsor Tokens">给作者买些Token</a>
           <a href="https://octoooo.com" target="_blank" rel="noopener" data-zh="千手实验室官网" data-en="OctoLab Home">千手实验室官网</a>
           <a href="https://bb10-volte.octoooo.com" target="_blank" rel="noopener">BB10 VoLTE</a>
@@ -772,7 +792,7 @@
       </div>
       <div class="footer-bottom">
         <div class="footer-legal">
-          <span data-zh="© 2026 千手实验室 · 个人永久免费，暂不开源" data-en="© 2026 OctoLab · Free for personal use, source closed">© 2026 千手实验室 · 个人永久免费，暂不开源</span>
+          <span data-zh="© 2026 千手实验室 · PolyForm Noncommercial 1.0.0 开源（个人非商业免费）" data-en="© 2026 OctoLab · Open Source (PolyForm Noncommercial 1.0.0)">© 2026 千手实验室 · PolyForm Noncommercial 1.0.0 开源（个人非商业免费）</span>
           <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">京ICP备2025153079号-1</a>
           <a href="https://beian.mps.gov.cn/#/query/webSearch?code=11011502039306" target="_blank" rel="noopener">京公网安备11011502039306号</a>
         </div>
@@ -841,8 +861,8 @@
         </div>
         <button type="button" class="sponsor-modal-close" data-close-sponsor aria-label="Close">×</button>
       </div>
-      <p class="sponsor-modal-sub" data-zh="工具针对个人永久免费，喜欢作品欢迎随心支持更多 Token，感谢你的鼓励。" data-en="Free forever for personal use — thank you for supporting more tokens and ongoing updates.">
-        工具针对个人永久免费，喜欢作品欢迎随心支持更多 Token，感谢你的鼓励。
+      <p class="sponsor-modal-sub" data-zh="个人非商业永久免费（自愿赞赏不构成商业使用授权），喜欢作品欢迎随心支持更多 Token，感谢你的鼓励。" data-en="Free for personal noncommercial use (voluntary tips do not grant a commercial license) — thank you for supporting ongoing updates.">
+        个人非商业永久免费（自愿赞赏不构成商业使用授权），喜欢作品欢迎随心支持更多 Token，感谢你的鼓励。
       </p>
       <div class="sponsor-seg" role="group" aria-label="Payment provider">
         <button type="button" class="sponsor-seg-btn active" data-provider="alipay" aria-pressed="true" data-zh="支付宝" data-en="Alipay">支付宝</button>

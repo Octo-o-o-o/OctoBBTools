@@ -241,6 +241,30 @@ class OctoBBToolsTests(unittest.TestCase):
             with self.assertRaises(agent.AgentError):
                 agent.validate_user_font_path(bad)
 
+    def test_open_source_license_and_copy_alignment(self):
+        license_text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+        self.assertIn("PolyForm Noncommercial License 1.0.0", license_text)
+        self.assertIn("octoooo@octoooo.com", license_text)
+
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("PolyForm Noncommercial License 1.0.0", readme)
+        self.assertIn("https://github.com/Octo-o-o-o/OctoBBTools", readme)
+        self.assertIn("https://github.com/Octo-o-o-o/BB-Chromium", readme)
+
+        for rel in (
+            "app/native/assets/AboutPage.qml",
+            "website/src/index.html",
+            "website/src/app.js",
+            "DESIGN.md",
+            "README.md",
+        ):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            lower = text.lower()
+            self.assertNotIn("暂不开源", text, msg=f"closed-source text still in {rel}")
+            self.assertNotIn("closed_source", lower, msg=f"closed_source still in {rel}")
+            self.assertNotIn("closed-source", lower, msg=f"closed-source still in {rel}")
+            self.assertNotIn("source closed", lower, msg=f"source closed still in {rel}")
+
 
 if __name__ == "__main__":
     unittest.main()

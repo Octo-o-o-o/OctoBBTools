@@ -54,7 +54,7 @@ public:
     explicit ToolsController(QObject *parent = 0);
 
     bb::cascades::DataModel *items() const { return m_items; }
-    QString appVersion() const { return QString::fromLatin1("1.0.0.11"); }
+    QString appVersion() const { return QString::fromLatin1("1.0.0.12"); }
     QString statusText() const { return m_statusText; }
     QString notice() const { return m_notice; }
     QString readySummary() const { return m_readySummary; }

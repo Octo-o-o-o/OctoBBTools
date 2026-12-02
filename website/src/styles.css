@@ -889,6 +889,12 @@ code, pre, .mono { font-family: var(--font-mono); }
 }
 .card-foot a { color: var(--copper); font-weight: 600; white-space: nowrap; }
 .card-foot a:hover { text-decoration: underline; }
+.card-foot-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
 
 /* Monolith Dark Engineering Band */
 .monolith {
