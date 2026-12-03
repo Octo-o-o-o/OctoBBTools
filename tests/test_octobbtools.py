@@ -6,6 +6,7 @@ import os
 import re
 import sys
 import tempfile
+import tokenize
 import unittest
 import zipfile
 from pathlib import Path
@@ -59,6 +60,7 @@ class OctoBBToolsTests(unittest.TestCase):
         self.assertEqual(by_id["auth"]["title"], "BB10 验证器")
         self.assertEqual(by_id["auth"]["package_name"], "com.octoooo.bb10auth")
         self.assertEqual(by_id["auth"]["invoke_target"], "com.octoooo.bb10auth.open")
+        self.assertEqual(by_id["auth"]["version"], "1.0.0.2")
         self.assertEqual(by_id["browser"]["title"], "BB-Chromium")
         self.assertEqual(by_id["browser"]["package_name"], "com.octoooo.bb10browser")
         self.assertEqual(by_id["browser"]["invoke_target"], "com.octoooo.bb10browser.open")
@@ -109,6 +111,11 @@ class OctoBBToolsTests(unittest.TestCase):
 
     def _assert_py32_compatible(self, source_text, filename):
         tree = ast.parse(source_text, filename=filename)
+        pep3151 = {
+            "FileNotFoundError", "FileExistsError", "PermissionError", "TimeoutError",
+            "ConnectionError", "ConnectionResetError", "ConnectionRefusedError",
+            "BrokenPipeError", "IsADirectoryError", "NotADirectoryError",
+        }
         for node in ast.walk(tree):
             if hasattr(ast, "JoinedStr") and isinstance(node, ast.JoinedStr):
                 self.fail("f-string (Python 3.6+) forbidden on BB10 Python 3.2 in %s:%s" % (filename, node.lineno))
@@ -117,6 +124,13 @@ class OctoBBToolsTests(unittest.TestCase):
             if isinstance(node, ast.Attribute) and node.attr == "replace":
                 if isinstance(node.value, ast.Name) and node.value.id == "os":
                     self.fail("os.replace (Python 3.3+) forbidden on BB10 Python 3.2 in %s:%s" % (filename, node.lineno))
+            if isinstance(node, ast.Name) and node.id in pep3151:
+                self.fail("PEP 3151 exception %s (Python 3.3+) forbidden on BB10 Python 3.2 in %s:%s" % (node.id, filename, node.lineno))
+        for tok in tokenize.generate_tokens(io.StringIO(source_text).readline):
+            if tok.type == tokenize.STRING:
+                prefix = tok.string.split('"', 1)[0].split("'", 1)[0].lower()
+                if "u" in prefix:
+                    self.fail("u'' literal (Python 3.3+) forbidden on BB10 Python 3.2 in %s:%s" % (filename, tok.start[0]))
 
     def test_weather_map_voice_patch_zips(self):
         _catalog, blobs = package_lib.catalog_items()
@@ -135,7 +149,7 @@ class OctoBBToolsTests(unittest.TestCase):
                 self.assertNotIn(b"\r\n", raw, msg="CRLF found in weather/" + member)
                 if member.endswith(".py"):
                     self._assert_py32_compatible(raw.decode("utf-8"), "weather/" + member)
-            self.assertIn(b'u.params', archive.read("device/weather_shim.py"))
+            self.assertIn(b'urlsplit', archive.read("device/weather_shim.py"))
             w_start = archive.read("device/start.sh")
             self.assertNotIn(b'pidin -p "$holder" >/dev/null', w_start)
             self.assertIn(b'grep -q "[b]b10_weather/device/start.sh"', w_start)
@@ -154,7 +168,7 @@ class OctoBBToolsTests(unittest.TestCase):
                 self.assertNotIn(b"\r\n", raw, msg="CRLF found in map/" + member)
                 if member.endswith(".py"):
                     self._assert_py32_compatible(raw.decode("utf-8"), "map/" + member)
-            self.assertIn(b'u.params', archive.read("device/map_shim.py"))
+            self.assertIn(b'urlsplit', archive.read("device/map_shim.py"))
             m_start = archive.read("device/start.sh")
             self.assertNotIn(b'pidin -p "$holder" >/dev/null', m_start)
             self.assertIn(b'grep -q "[b]b10_map/device/start.sh"', m_start)
@@ -420,7 +434,8 @@ class OctoBBToolsTests(unittest.TestCase):
         self.assertEqual(agent._coerce_ssl_mode("SSL", "TLS", choices=bb_choices), "TLS")
         self.assertEqual(agent._coerce_ssl_mode("OFF", "TLSOPTIONAL", choices=bb_choices), "TLSOPTIONAL")
         self.assertIs(agent._coerce_ssl_mode(True, "OFF"), False)
-        self.assertIs(agent._coerce_ssl_mode(False, "TLS"), True)
+        self.assertIs(agent._coerce_ssl_mode(False, "SSL"), True)
+        self.assertIs(agent._coerce_ssl_mode(False, "TLS"), False)
         self.assertEqual(agent._coerce_port(110, 995), 995)
         self.assertEqual(agent._coerce_port("110", 995), "995")
 
@@ -483,20 +498,36 @@ class OctoBBToolsTests(unittest.TestCase):
         font_qml = (ROOT / "app" / "native" / "assets" / "FontPage.qml").read_text(encoding="utf-8")
         headers = (ROOT / "website" / "src" / "_headers").read_text(encoding="utf-8")
 
-        self.assertIn("<buildId>15</buildId>", xml)
-        self.assertIn('"1.0.0.15"', hdr)
+        self.assertIn("<buildId>16</buildId>", xml)
+        self.assertIn('"1.0.0.16"', hdr)
         self.assertIn("canInstallAll", hdr)
         self.assertIn("fontCanRestore", hdr)
+        self.assertIn("clearEmailNotice", hdr)
         self.assertNotIn("size() != 8", cpp)
+        self.assertNotIn('name + " · " + email', cpp)
+        self.assertIn('name + zh(" · ") + email', cpp)
+        self.assertIn('state == "newer_on_phone"', cpp)
         self.assertIn("umask 022\\n/usr/bin/python3.2", cpp)
         self.assertIn("fi\\n\"\n                       \"/proc/boot/pathtrust !/var/octobbtools/agent.py", cpp)
         self.assertIn("InvokeTargetReply", cpp)
         self.assertIn("tools.canInstallAll", main_qml)
+        self.assertIn('ListItemData.state !== "newer_on_phone"', main_qml)
         self.assertIn("ui.du(", about_qml)
         self.assertIn("ScalingMethod.AspectFit", about_qml)
         self.assertIn("tools.fontCanRestore", font_qml)
         self.assertIn('filename="bb10-authenticator.bar"', headers)
         self.assertIn('filename="octobbtools.bar"', headers)
+        self.assertIn("/downloads/release.json", headers)
+        self.assertIn("/downloads/SHA256SUMS.txt", headers)
+        for remote_py in sorted((ROOT / "tools" / "remote").glob("*.py")):
+            self._assert_py32_compatible(remote_py.read_text(encoding="utf-8"), "tools/remote/" + remote_py.name)
+        vtt = (ROOT / "docs" / "recordings" / "octobbtools-showcase-web" / "subtitles.vtt").read_text(encoding="utf-8")
+        self.assertNotIn("暂不开源", vtt)
+        index_html = (ROOT / "website" / "src" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('data-tab="auth"', index_html)
+        self.assertIn('data-pane="auth"', index_html)
+        self.assertIn("__AUTH_SHA256__", index_html)
+        self.assertIn("<th>Passport</th>", index_html)
 
     def test_agent_email_all_presets_overrides_and_edge_cases(self):
         agent = load_module("octobb_agent_email_full", ROOT / "app" / "native" / "assets" / "agent.py")
@@ -763,6 +794,186 @@ class OctoBBToolsTests(unittest.TestCase):
         agent_presets = ["auto"] + [p["id"] for p in agent.EMAIL_PRESETS] + ["custom"]
         self.assertEqual(qml_presets, agent_presets)
         self.assertEqual(cpp_presets, agent_presets)
+
+    def test_v16_email_voice_weather_map_regressions(self):
+        agent = load_module("octobb_agent_v16", ROOT / "app" / "native" / "assets" / "agent.py")
+        # H1: bare custom POP & preset + bare host override must use secure defaults / preset port+SSL
+        cfg_pop_bare = agent.resolve_email_config({
+            "preset": "custom", "protocol": "pop", "email": "u@corp.example", "password": "pw",
+            "incoming_server": "pop.corp.example", "smtp_server": "smtp.corp.example",
+        })
+        self.assertEqual(cfg_pop_bare["incoming_port"], 995)
+        self.assertEqual(cfg_pop_bare["incoming_ssl"], "SSL")
+        self.assertEqual(cfg_pop_bare["smtp_port"], 465)
+        self.assertEqual(cfg_pop_bare["smtp_ssl"], "SSL")
+
+        cfg_icloud_override = agent.resolve_email_config({
+            "preset": "icloud", "protocol": "imap", "email": "u@icloud.com", "password": "pw",
+            "incoming_server": "imap.mail.me.com", "smtp_server": "smtp.mail.me.com",
+        })
+        self.assertEqual(cfg_icloud_override["smtp_port"], 587)
+        self.assertEqual(cfg_icloud_override["smtp_ssl"], "TLS")
+
+        # H2: POP3 rejects starttls:// and boolean schema only maps SSL -> True
+        with self.assertRaises(agent.AgentError):
+            agent.resolve_email_config({
+                "preset": "custom", "protocol": "pop", "email": "u@corp.example", "password": "pw",
+                "incoming_server": "starttls://pop.corp.example", "smtp_server": "smtp.corp.example",
+            })
+        self.assertIs(agent._coerce_ssl_mode(False, "SSL"), True)
+        self.assertIs(agent._coerce_ssl_mode(True, "TLS"), False)
+        self.assertIs(agent._coerce_ssl_mode(True, "OFF"), False)
+
+        # M2: plain:// and none:// explicitly disable SSL; unsupported schemes rejected
+        cfg_plain = agent.resolve_email_config({
+            "preset": "custom", "protocol": "imap", "email": "u@outlook.com", "password": "pw",
+            "incoming_server": "plain://127.0.0.1:1143", "smtp_server": "none://127.0.0.1:1025",
+        })
+        self.assertEqual(cfg_plain["incoming_ssl"], "OFF")
+        self.assertEqual(cfg_plain["smtp_ssl"], "OFF")
+        with self.assertRaises(agent.AgentError):
+            agent._parse_server_endpoint("http://imap.example.com", "imap")
+
+        # M4 + vip.sina.cn + Gmail multi-space password
+        cfg_vs = agent.resolve_email_config({"preset": "auto", "protocol": "imap", "email": "u@vip.sina.cn", "password": "pw"})
+        self.assertEqual(cfg_vs["incoming_server"], "imap.vip.sina.com")
+        self.assertIs(cfg_vs["append_to_sent_folder"], False)
+        cfg_gm_sp = agent.resolve_email_config({"preset": "auto", "protocol": "imap", "email": "u@gmail.com", "password": "abcd  efgh\tijkl mnop"})
+        self.assertEqual(cfg_gm_sp["password"], "abcdefghijklmnop")
+        cfg_custom_ali = agent.resolve_email_config({
+            "preset": "custom", "protocol": "imap", "email": "u@biz.cn", "password": "pw",
+            "incoming_server": "imap.mxhichina.com", "smtp_server": "smtp.mxhichina.com",
+        })
+        self.assertIs(cfg_custom_ali["append_to_sent_folder"], False)
+
+        # M3: format_pim_error checks low_err for connection reset / timeout / ssl / refused & strips newlines
+        err_rst = agent.format_pim_error({
+            "exc_type": "pim.exception.network.ServerCommunicationError",
+            "exc_value": "error",
+            "exc_kwds": {"server": "imap.163.com", "port": 993, "errstr": "Connection reset by peer\nline2"},
+        }, "", "")
+        self.assertIn("连接被服务器中断", err_rst)
+        self.assertNotIn("\n", err_rst)
+
+        # M1: pre-session validation failure must NOT emit "accounts": []
+        emitted = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            req_file = os.path.join(tmp, "email.req")
+            with open(req_file, "wb") as handle:
+                handle.write(json.dumps({"preset": "auto", "protocol": "imap", "email": "bad-email", "password": "pw"}).encode("utf-8"))
+            with mock.patch.object(agent, "EMAIL_REQ_PRIVATE", req_file), \
+                 mock.patch.object(agent, "EMAIL_REQ_SHARED", os.path.join(tmp, "shared.req")), \
+                 mock.patch.object(agent, "email_list_safe", side_effect=AssertionError("should not query PIM")), \
+                 mock.patch.object(agent, "emit", side_effect=lambda p: emitted.update(p) or 0):
+                agent.email_add_action()
+        self.assertFalse(emitted["ok"])
+        self.assertNotIn("accounts", emitted)
+
+        # Voice Azure bare region expansion + no plaintext speech logged
+        gw = load_module("bb10_voice_gw_v16", Path(r"C:\LifeSpace\bb10-voice-input\phone\local_gateway.py"))
+        self.assertEqual(
+            gw.normalize_azure_endpoint("eastasia"),
+            "https://eastasia.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1",
+        )
+        self.assertEqual(
+            gw.normalize_azure_endpoint("https://custom.example/stt"),
+            "https://custom.example/stt",
+        )
+        gw_src = Path(r"C:\LifeSpace\bb10-voice-input\phone\local_gateway.py").read_text(encoding="utf-8")
+        self.assertNotIn("text=%s", gw_src)
+        self.assertIn("PROTOCOL_TLSv1_2", gw_src)
+
+        # Weather install.sh unconditionally rewrites hook (no skipping existing bb10-weather-boot2)
+        w_inst = Path(r"C:\LifeSpace\bb10-weather-repair\install.sh").read_text(encoding="utf-8")
+        self.assertNotIn('if ! grep -q "bb10-weather-boot2"', w_inst)
+        self.assertEqual(w_inst.count("bb10-weather-boot2"), 2)
+
+    def test_weather_map_china_direct_liveness_and_diagnostics(self):
+        agent = load_module("octobb_agent_live", ROOT / "app" / "native" / "assets" / "agent.py")
+        _catalog, blobs = package_lib.catalog_items()
+
+        # 1. Missing stock com.tcs.maps (AutoRoot V4 default patch.txt) reports unavailable instead of absent
+        with mock.patch.object(agent, "find_dir", return_value=""):
+            row_map = agent.describe(
+                {"id": "map", "title": "系统地图", "section": "system", "kind": "patch", "bundled": True},
+                blobs["map"],
+            )
+            self.assertEqual(row_map["state"], "unavailable")
+            self.assertIn("AutoRoot V4", row_map["detail"])
+
+        # 2. Dead shim daemon (port closed) makes weather_current/map_current return False and CTA show "启动"
+        with mock.patch.object(agent, "find_dir", return_value="/apps/sys.weather.test"), \
+             mock.patch.object(agent, "_boot_hook_ok", return_value=True), \
+             mock.patch.object(agent.os.path, "isfile", return_value=True), \
+             mock.patch.object(agent, "_file_world_rx", return_value=True), \
+             mock.patch.object(agent, "_dir_world_rx", return_value=True), \
+             mock.patch.object(agent, "_file_world_r", return_value=True), \
+             mock.patch.object(agent, "_port_open", return_value=False), \
+             mock.patch.object(agent, "read_file", side_effect=lambda p, _m=0: (
+                 agent.WEATHER_URL * 3 if p.endswith("libweatherlib.so.1")
+                 else zipfile.ZipFile(io.BytesIO(blobs["weather"])).read(
+                     "device/" + p.rsplit("/", 1)[-1]
+                 )
+             )):
+            self.assertFalse(agent.weather_current(blobs["weather"]))
+            self.assertTrue(agent.weather_files_present())
+            row_w = agent.describe(
+                {"id": "weather", "title": "系统天气", "section": "system", "kind": "patch", "bundled": True},
+                blobs["weather"],
+            )
+            self.assertEqual(row_w["state"], "upgrade")
+            self.assertEqual(row_w["action_label"], "启动")
+
+        # 3. Unpatched QNX proxy / geoloc bytes in libweatherlib.so.1 force upgrade even when URLs are patched
+        with mock.patch.object(agent, "find_dir", return_value="/apps/sys.weather.test"), \
+             mock.patch.object(agent, "_boot_hook_ok", return_value=True), \
+             mock.patch.object(agent.os.path, "isfile", return_value=True), \
+             mock.patch.object(agent, "_file_world_rx", return_value=True), \
+             mock.patch.object(agent, "_dir_world_rx", return_value=True), \
+             mock.patch.object(agent, "_file_world_r", return_value=True), \
+             mock.patch.object(agent, "_port_open", return_value=True), \
+             mock.patch.object(agent, "read_file", side_effect=lambda p, _m=0: (
+                 (agent.WEATHER_URL * 3 + agent.WEATHER_PROXY_UNPATCHED) if p.endswith("libweatherlib.so.1")
+                 else zipfile.ZipFile(io.BytesIO(blobs["weather"])).read(
+                     "device/" + p.rsplit("/", 1)[-1]
+                 )
+             )):
+            self.assertFalse(agent.weather_current(blobs["weather"]))
+
+        # 4. run_checked surfaces real error line from apply.log instead of bare installer_exit_1
+        with tempfile.TemporaryDirectory() as tmp:
+            log_file = os.path.join(tmp, "apply.log")
+            with mock.patch.object(agent, "STD_ENV", os.environ.copy()):
+                with self.assertRaises(agent.AgentError) as ctx:
+                    agent.run_checked([sys.executable, "-c", "print('missing stock com.tcs.maps'); raise SystemExit(1)"], log_file, 10)
+            self.assertIn("missing stock com.tcs.maps", str(ctx.exception))
+
+        # 5. Verify China-direct endpoints & IPv4-first helpers in weather_shim.py and map_shim.py
+        ws_src = Path(r"C:\LifeSpace\bb10-weather-repair\device\weather_shim.py").read_text(encoding="utf-8")
+        ms_src = Path(r"C:\LifeSpace\bb10-map-repair\device\map_shim.py").read_text(encoding="utf-8")
+        self.assertIn("https://cn.bing.com/api/v6/Places/AutoSuggest", ws_src)
+        self.assertIn("https://ditu.amap.com/service/regeo", ws_src)
+        self.assertIn("https://api.met.no/weatherapi/locationforecast/2.0/compact", ws_src)
+        self.assertIn("https://api.live.bilibili.com/xlive/web-room/v1/index/getIpInfo", ws_src)
+        self.assertIn("_connect_ipv4_first", ws_src)
+        self.assertIn("https://cn.bing.com/api/v6/Places/AutoSuggest", ms_src)
+        self.assertIn("https://ditu.amap.com/service/regeo", ms_src)
+        self.assertIn("https://api.live.bilibili.com/xlive/web-room/v1/index/getIpInfo", ms_src)
+        self.assertIn("_connect_ipv4_first", ms_src)
+        self.assertIn("z >= 3", ms_src)
+
+        # 6. Verify destructive awk guard fixed in both install.sh scripts (awk && [ -s "$tmp_hook" ] BEFORE appending)
+        for p in (Path(r"C:\LifeSpace\bb10-weather-repair\install.sh"), Path(r"C:\LifeSpace\bb10-map-repair\install.sh")):
+            txt = p.read_text(encoding="utf-8")
+            self.assertIn('&& [ -s "$tmp_hook" ]; then', txt)
+            self.assertIn("for rb in /base/bin/__root /bin/__root /base/bin/u_root /bin/u_root", txt)
+
+        # 7. Verify cache-busting on website downloads
+        headers = (ROOT / "website" / "src" / "_headers").read_text(encoding="utf-8")
+        idx_html = (ROOT / "website" / "src" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("max-age=3600", headers)
+        self.assertIn("/downloads/octobbtools.bar?v=__VERSION__", idx_html)
+        self.assertIn("/downloads/bb10-authenticator.bar?v=__AUTH_VER__", idx_html)
 
 
 if __name__ == "__main__":

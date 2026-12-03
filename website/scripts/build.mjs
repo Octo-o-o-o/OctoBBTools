@@ -60,12 +60,12 @@ const byId = Object.fromEntries(catalog.items.map((item) => [item.id, item]));
 
 const barDesc = fs.readFileSync(path.join(repoRoot, 'app', 'native', 'bar-descriptor.xml'), 'utf-8');
 const verNum = (barDesc.match(/<versionNumber>([^<]+)<\/versionNumber>/) || [])[1] || '1.0.0';
-const buildId = (barDesc.match(/<buildId>([^<]+)<\/buildId>/) || [])[1] || '15';
+const buildId = (barDesc.match(/<buildId>([^<]+)<\/buildId>/) || [])[1] || '16';
 const appVersion = `${verNum}.${buildId}`;
 
 const authPkg = path.join(repoRoot, 'dist', 'packages', 'auth');
 const authLocal = 'C:\\LifeSpace\\bb10-authenticator\\dist\\bb10-authenticator.bar';
-const authSize = byId.auth?.size || 236242;
+const authSize = byId.auth?.size || 109207;
 const authSha = byId.auth?.sha256 || '';
 const authKb = `${Math.round(authSize / 1024)} KB`;
 
@@ -89,14 +89,15 @@ const downloadsDir = path.join(distDir, 'downloads');
 fs.mkdirSync(downloadsDir, { recursive: true });
 fs.copyFileSync(barSrc, path.join(downloadsDir, 'octobbtools.bar'));
 const authSrc = fs.existsSync(authPkg) ? authPkg : authLocal;
-if (fs.existsSync(authSrc)) {
-  const authBytes = fs.readFileSync(authSrc);
-  const actualAuthSha = crypto.createHash('sha256').update(authBytes).digest('hex');
-  if (authSha && actualAuthSha !== authSha) {
-    throw new Error(`bb10-authenticator.bar SHA-256 mismatch: ${actualAuthSha} != ${authSha}`);
-  }
-  fs.writeFileSync(path.join(downloadsDir, 'bb10-authenticator.bar'), authBytes);
+if (!fs.existsSync(authSrc)) {
+  throw new Error(`Missing bb10-authenticator.bar artifact: checked ${authPkg} and ${authLocal}`);
 }
+const authBytes = fs.readFileSync(authSrc);
+const actualAuthSha = crypto.createHash('sha256').update(authBytes).digest('hex');
+if (authSha && actualAuthSha !== authSha) {
+  throw new Error(`bb10-authenticator.bar SHA-256 mismatch: ${actualAuthSha} != ${authSha}`);
+}
+fs.writeFileSync(path.join(downloadsDir, 'bb10-authenticator.bar'), authBytes);
 
 const checksums = [
   `${barSha}  octobbtools.bar`,
@@ -174,14 +175,19 @@ const replacements = {
   '__BAR_SHA256__': barSha,
   '__RECORDER_VER__': byId.recorder?.version || '0.1.0.3',
   '__VOLTE_VER__': byId.volte?.version || '0.2.8.0',
-  '__AUTH_VER__': byId.auth?.version || '1.0.0.1',
+  '__AUTH_VER__': byId.auth?.version || '1.0.0.2',
   '__AUTH_KB__': authKb,
+  '__AUTH_SHA256__': authSha || actualAuthSha,
   '__BROWSER_VER__': byId.browser?.version || '2.0.0.6',
   '__BROWSER_MB__': browserMb,
   '__SACHESI_MB__': sachesiMb,
 };
 for (const [key, val] of Object.entries(replacements)) {
   html = html.split(key).join(val);
+}
+const leaked = html.match(/__[A-Z0-9_]+__/g);
+if (leaked) {
+  throw new Error(`Unreplaced placeholder(s) in index.html: ${[...new Set(leaked)].join(', ')}`);
 }
 fs.writeFileSync(indexPath, html, 'utf-8');
 console.log(`Built website v${appVersion} -> ${distDir} (octobbtools.bar ${barBytes.length} bytes, sha256=${barSha.slice(0, 12)}...)`);

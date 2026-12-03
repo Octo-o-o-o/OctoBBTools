@@ -26,10 +26,11 @@ for line in blob.splitlines():
         print(line[:180])
 if os.path.isfile("/var/rootdata/install.sh"):
     hook = open("/var/rootdata/install.sh", "rb").read().decode("utf-8", "replace")
-    print("HOOKS weather=%d map=%d voice=%d octobbtools=%d legacy_octoinst=%d" % (
+    print("HOOKS weather=%d map=%d voice=%d font=%d octobbtools=%d legacy_octoinst=%d" % (
         hook.count("bb10-weather-boot2"),
         hook.count("bb10-map-boot-start"),
         hook.count("bb10-voice-boot-start"),
+        hook.count("bb10-font-boot-start"),
         hook.count("octobbtools-boot-start"),
         hook.count("octoinstaller-boot"),
     ))

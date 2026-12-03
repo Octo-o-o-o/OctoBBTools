@@ -8,18 +8,18 @@
 
 ## 目录与打包策略（Schema v2）
 
-构建时 `tools/package_lib.py` 从各上游仓库读取已验证产物并计算 SHA-256 写入 `catalog.json`，并将 6 项轻量包直接内置进 `OctoBBTools.bar`（总 BAR 约 **1.60 MB**）：
+构建时 `tools/package_lib.py` 从各上游仓库读取已验证产物并计算 SHA-256 写入 `catalog.json`，并将 6 项轻量包直接内置进 `OctoBBTools.bar`（总 BAR 约 **1.50 MB**）：
 
 | 编号 | 名称 | 分区 | 类型 | 体积 | 打包方式 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `weather` | 系统天气 | 内置功能 | `patch` | ~15 KB | **内置** | 修复自带天气库与本地守护，点行直接打开系统天气 |
-| `map` | 系统地图 | 内置功能 | `patch` | ~34 KB | **内置** | 修复自带地图瓦片/多路段路线规划、详情页 `libRenderEngine3d.so` 预览图、系统 `rimlocp` 室内定位与 `localsearchservice` 搜索/联想及 `placesservice` ACL，零改动 `/base` 且保留原版备份可还原 |
-| `voice` | 语音输入 | 内置功能 | `patch` | ~18 KB | **内置** | 部署本机听写网关与 Dragon 重定向 + **内置设置页**（默认 Edge 免费免配置） |
+| `weather` | 系统天气 | 内置功能 | `patch` | ~21 KB | **内置** | 修复自带天气库与本地守护（含国内直连、代理绕过、室内定位兜底），点行直接打开系统天气 |
+| `map` | 系统地图 | 内置功能 | `patch` | ~37 KB | **内置** | 修复自带地图瓦片/多路段路线规划、详情页 `libRenderEngine3d.so` 预览图、系统 `rimlocp` 室内定位与 `localsearchservice` 搜索/联想及 `placesservice` ACL（国内直连必应中国+高德反地理），零改动 `/base` 且保留原版备份可还原 |
+| `voice` | 语音输入 | 内置功能 | `patch` | ~19 KB | **内置** | 部署本机听写网关与 Dragon 重定向 + **内置设置页**（默认 Edge 免费免配置） |
 | `email` | 系统邮箱 | 内置功能 | `tool` | 内置 | **内置** | **内置 Hub 邮箱向导**（QQ/Foxmail/163/VIP163/188/126/Yeah/新浪/阿里云/139/189/搜狐/iCloud/Gmail/腾讯·阿里·网易企业邮/自定义 `host:端口`，自动防已发送重复，直写系统 PIM） |
 | `font` | 系统字体 | 内置功能 | `tool` | 内置 | **内置** | **内置中文系统字体引擎**：校验 `.ttf` 结构、对齐 SFNT `name` 表（`Monotype Hei GB18030`）、落盘 `/var/octobbtools_fonts` 并通过 QNX `ln -sPf` 挂载至 `MHeiM/MHeiB`（零改 `/base`），支持常规+可选独立粗体、开机自启持久、精准重建 Cascades Zygote 与一键还原 |
 | `recorder` | 通话录音 | 扩展应用 | `app` | ~289 KB | **内置** | 离线一键安装/升级/打开 `com.octoooo.bb10recorder`（`0.1.0.3`） |
 | `volte` | BB10 VoLTE | 扩展应用 | `app` | ~678 KB | **内置** | 离线一键安装/升级/打开 `com.octoooo.bb10volte`（`0.2.8.0`，仅登记应用，不修改 `/radio`） |
-| `auth` | BB10 验证器 | 扩展应用 | `app` | ~231 KB | **内置** | 离线一键安装/升级/打开 `com.octoooo.bb10auth`（`1.0.0.1`，零联网/免 Root 两步验证客户端，兼容谷歌验证器迁移码） |
+| `auth` | BB10 验证器 | 扩展应用 | `app` | ~107 KB | **内置** | 离线一键安装/升级/打开 `com.octoooo.bb10auth`（`1.0.0.2`，独立桌面图标、零联网/运行时免 Root 两步验证客户端，兼容谷歌验证器迁移码与休眠锁定） |
 | `browser` | BB-Chromium | 扩展应用 | `app` | ~60.4 MiB | **外部大包** | `com.octoooo.bb10browser`（`2.0.0.6`，完整多媒体/全屏视频/下载管理/原生文件上传），放入 `/accounts/1000/shared/downloads/bb10-browser.bar` 后校验 SHA-256 安装 |
 
 ## 页面结构（Cascades 1.4 · `VisualStyle::Bright`）

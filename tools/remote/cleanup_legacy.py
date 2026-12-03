@@ -78,11 +78,23 @@ if os.path.isfile(hook_path):
                 if stripped == "# octobbtools-boot-end":
                     skip_mode = ""
         cleaned = "".join(out).rstrip("\n") + "\n"
-        handle = open(hook_path, "wb")
+        tmp_path = hook_path + ".cleanup.tmp"
+        handle = open(tmp_path, "wb")
         try:
             handle.write(cleaned.encode("utf-8"))
+            handle.flush()
+            os.fsync(handle.fileno())
         finally:
             handle.close()
+        try:
+            os.chmod(tmp_path, 0o755)
+        except OSError:
+            pass
+        os.rename(tmp_path, hook_path)
+        try:
+            subprocess.call(["/proc/boot/pathtrust", "!" + hook_path])
+        except Exception:
+            pass
         print("STRIPPED_DEPRECATED_BOOT_HOOKS")
 
 # 5. Report any remaining legacy apps in /apps (BarDeploy -uninstallApp removes them cleanly)

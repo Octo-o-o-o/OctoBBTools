@@ -2,6 +2,7 @@ import bb.cascades 1.4
 
 Page {
     id: aboutPage
+    objectName: "aboutPage"
     property variant appNavigation
     property bool coffeeExpanded: false
     property string provider: "alipay"
@@ -36,8 +37,9 @@ Page {
                 layout: StackLayout { orientation: LayoutOrientation.LeftToRight }
                 ImageView {
                     imageSource: "asset:///brand-mark.png"
-                    preferredWidth: 44
-                    preferredHeight: 44
+                    scalingMethod: ScalingMethod.AspectFit
+                    preferredWidth: ui.du(5.2)
+                    preferredHeight: ui.du(5.2)
                     verticalAlignment: VerticalAlignment.Center
                 }
                 Container {

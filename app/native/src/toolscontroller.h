@@ -56,7 +56,7 @@ public:
     explicit ToolsController(QObject *parent = 0);
 
     bb::cascades::DataModel *items() const { return m_items; }
-    QString appVersion() const { return QString::fromLatin1("1.0.0.15"); }
+    QString appVersion() const { return QString::fromLatin1("1.0.0.16"); }
     QString statusText() const { return m_statusText; }
     QString notice() const { return m_notice; }
     QString readySummary() const { return m_readySummary; }
@@ -89,6 +89,7 @@ public:
     Q_INVOKABLE void openEmail();
     Q_INVOKABLE void openFont();
     Q_INVOKABLE void installVoice();
+    Q_INVOKABLE void clearEmailNotice();
     Q_INVOKABLE void refreshEmail();
     Q_INVOKABLE void addEmail(int presetIndex, int protocolIndex,
                               const QString &email, const QString &password,

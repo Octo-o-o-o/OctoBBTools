@@ -180,25 +180,29 @@ sleep 1
 # Register bounded Autoroot V4 boot hook without disturbing weather/map/font hooks
 if [ -f /var/rootdata/install.sh ]; then
     tmp_hook="$BASE/install.sh.new"
-    awk 'BEGIN{skip=0} /^# bb10-voice-boot-start/{skip=1;next} /^# bb10-voice-boot-end/{skip=0;next} !skip{print}' \\
-        /var/rootdata/install.sh > "$tmp_hook"
-    cat >> "$tmp_hook" << 'EOF'
+    if awk 'BEGIN{skip=0} {sub(/\\r$/,"")} /^# bb10-voice-boot-start/{skip=1;next} /^# bb10-voice-boot-end/{skip=0;next} !skip{print}' \\
+        /var/rootdata/install.sh > "$tmp_hook" && [ -s "$tmp_hook" ]; then
+        cat >> "$tmp_hook" << 'EOF'
 
 # bb10-voice-boot-start
-/base/bin/__root << 'ENDHOOK'
+ROOTBIN=""
+for rb in /base/bin/__root /bin/__root /base/bin/u_root /bin/u_root; do
+    if [ -x "$rb" ]; then ROOTBIN="$rb"; break; fi
+done
+[ -n "$ROOTBIN" ] && "$ROOTBIN" << 'ENDHOOK'
 PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin
 export PATH
 umask 022
 export PYTHONHOME=/usr
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONPATH=/usr/lib/python32.zip:/usr/lib/python3.2/lib-dynload
-if [ ! -f /tmp/root.done ]; then
+if [ ! -f /tmp/root.done ] && [ -x /base/bin/mount ]; then
     /base/bin/mount >> /accounts/1000/sysdata/asr/btool.log 2>&1
 fi
 chmod 755 /accounts/1000/sysdata/asr 2>/dev/null
 if [ -f /var/addons/bb10-voice-input/init/start.sh ]; then
     if ! pidin ar | grep -q "[l]ocal_gateway.py"; then
-        /proc/boot/pathtrust "!/var/addons/bb10-voice-input/init/start.sh"
+        /proc/boot/pathtrust "!/var/addons/bb10-voice-input/init/start.sh" 2>/dev/null || true
         on -d /bin/sh /var/addons/bb10-voice-input/init/start.sh </dev/null >> /accounts/1000/sysdata/asr/boot.log 2>&1
     fi
 fi
@@ -206,7 +210,6 @@ exit
 ENDHOOK
 # bb10-voice-boot-end
 EOF
-    if [ -s "$tmp_hook" ]; then
         cat "$tmp_hook" > /var/rootdata/install.sh
         /proc/boot/pathtrust "!/var/rootdata/install.sh" 2>/dev/null || true
     fi

@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import os
+import socket
 import struct
 import subprocess
 import sys
@@ -58,6 +59,8 @@ STD_ENV = {
 }
 
 WEATHER_URL = b"http://127.0.0.1:8765/xxxxxxxxxxwidget/rimbb10/"
+WEATHER_PROXY_UNPATCHED = b"\x01\x22\x03\x98\x42\xf2\x10\x71"
+WEATHER_GEOLOC_UNPATCHED = b"\x06\x46\x60\xb9\x97\xed\x02\x7b"
 MAP_HOST_MARKER = b"704b5c4f7e7d666d74\x00\x00"
 ALLOWED_ORDER = ["weather", "map", "voice", "email", "font", "recorder", "volte", "auth", "browser"]
 PATCH_APP_PREFIX = {
@@ -127,7 +130,7 @@ EMAIL_PRESETS = (
     {
         "id": "sina",
         "label": "Sina",
-        "domains": ("sina.com", "sina.com.cn", "sina.cn", "vip.sina.com", "vip.sina.com.cn"),
+        "domains": ("sina.com", "sina.com.cn", "sina.cn", "vip.sina.com", "vip.sina.com.cn", "vip.sina.cn"),
         "imap_server": "imap.sina.com",
         "pop_server": "pop.sina.com",
         "smtp_server": "smtp.sina.com",
@@ -144,6 +147,12 @@ EMAIL_PRESETS = (
                 "smtp_server": "smtp.vip.sina.com",
             },
             "vip.sina.com.cn": {
+                "label": "VIP Sina",
+                "imap_server": "imap.vip.sina.com",
+                "pop_server": "pop.vip.sina.com",
+                "smtp_server": "smtp.vip.sina.com",
+            },
+            "vip.sina.cn": {
                 "label": "VIP Sina",
                 "imap_server": "imap.vip.sina.com",
                 "pop_server": "pop.vip.sina.com",
@@ -243,7 +252,7 @@ UNSUPPORTED_BASIC_AUTH_DOMAINS = (
 AUTO_SENT_DOMAINS = (
     "qq.com", "vip.qq.com", "foxmail.com",
     "163.com", "vip.163.com", "188.com", "126.com", "vip.126.com", "yeah.net",
-    "sina.com", "sina.com.cn", "sina.cn", "vip.sina.com", "vip.sina.com.cn",
+    "sina.com", "sina.com.cn", "sina.cn", "vip.sina.com", "vip.sina.com.cn", "vip.sina.cn",
     "aliyun.com", "139.com", "189.cn", "gmail.com", "googlemail.com",
 )
 
@@ -448,6 +457,28 @@ def _file_world_r(path):
         return False
 
 
+def _file_world_rx(path):
+    try:
+        return os.path.isfile(path) and ((os.stat(path).st_mode & 0o005) == 0o005)
+    except OSError:
+        return False
+
+
+def _port_open(port, timeout=0.35):
+    try:
+        sock = socket.create_connection(("127.0.0.1", int(port)), timeout)
+        sock.close()
+        return True
+    except Exception:
+        return False
+
+
+def _boot_hook_ok(marker):
+    if not os.path.isfile("/var/rootdata/install.sh"):
+        return True
+    return marker in read_boot_hook()
+
+
 def weather_current(data):
     folder = find_dir("sys.weather.")
     if not folder:
@@ -455,14 +486,13 @@ def weather_current(data):
     lib_dir = folder + "/native/lib"
     library = lib_dir + "/libweatherlib.so.1"
     addon = "/var/addons/bb10-weather/init/start.sh"
-    if not os.path.isfile(addon):
+    if not _file_world_rx(addon):
         return False
     if not _dir_world_rx(lib_dir) or not _file_world_r(library):
         return False
     if not _dir_world_rx("/var/bb10_weather") or not _dir_world_rx("/var/bb10_weather/device"):
         return False
-    hook_bytes = read_boot_hook()
-    if b"bb10-weather-boot2" not in hook_bytes:
+    if not _boot_hook_ok(b"bb10-weather-boot2"):
         return False
     checks = (
         ("device/weather_shim.py", "/var/bb10_weather/device/weather_shim.py"),
@@ -480,7 +510,11 @@ def weather_current(data):
         library_bytes = read_file(library, 4000000)
     except (OSError, IOError, KeyError, zipfile.BadZipfile, AgentError):
         return False
-    return library_bytes.count(WEATHER_URL) == 3
+    if library_bytes.count(WEATHER_URL) != 3:
+        return False
+    if WEATHER_PROXY_UNPATCHED in library_bytes or WEATHER_GEOLOC_UNPATCHED in library_bytes:
+        return False
+    return _port_open(8765)
 
 
 def weather_files_present():
@@ -489,7 +523,7 @@ def weather_files_present():
         return False
     if not os.path.isfile("/var/bb10_weather/device/weather_shim.py") or not os.path.isfile("/var/addons/bb10-weather/init/start.sh"):
         return False
-    if b"bb10-weather-boot2" not in read_boot_hook():
+    if not _boot_hook_ok(b"bb10-weather-boot2"):
         return False
     library = folder + "/native/lib/libweatherlib.so.1"
     try:
@@ -512,16 +546,25 @@ def map_binary_patched_file(path):
         fd = os.open(path, os.O_RDONLY)
     except OSError:
         return False
+    matched_exact = True
     try:
         for offset, expected in checks:
             os.lseek(fd, offset, os.SEEK_SET)
             if os.read(fd, len(expected)) != expected:
-                return False
-        return True
+                matched_exact = False
+                break
     except OSError:
-        return False
+        matched_exact = False
     finally:
         os.close(fd)
+    if matched_exact:
+        return True
+    # Fallback for shifted OS builds patched via context/literal search
+    try:
+        raw = read_file(path, 8 * 1024 * 1024)
+        return MAP_HOST_MARKER in raw
+    except (OSError, IOError, AgentError):
+        return False
 
 
 def map_current(data):
@@ -531,11 +574,11 @@ def map_current(data):
     library = folder + "/native/libmaps.so.1.0.0"
     backup = "/var/bb10_map/libmaps.so.1.0.0.orig"
     addon = "/var/addons/bb10-map/init/start.sh"
-    if not os.path.isfile(backup) or not os.path.isfile(addon):
+    if not os.path.isfile(backup) or not _file_world_rx(addon):
         return False
     if not _dir_world_rx("/var/bb10_map") or not _dir_world_rx("/var/bb10_map/device") or not _file_world_r(library):
         return False
-    if b"bb10-map-boot-start" not in read_boot_hook():
+    if not _boot_hook_ok(b"bb10-map-boot-start"):
         return False
     if not map_binary_patched_file(library):
         return False
@@ -563,7 +606,7 @@ def map_current(data):
                 return False
     except (OSError, IOError, KeyError, zipfile.BadZipfile, AgentError):
         return False
-    return True
+    return _port_open(8768)
 
 
 def map_files_present():
@@ -571,7 +614,7 @@ def map_files_present():
     if not folder:
         return False
     if (
-        b"bb10-map-boot-start" not in read_boot_hook()
+        not _boot_hook_ok(b"bb10-map-boot-start")
         or not os.path.isfile("/var/bb10_map/device/map_shim.py")
         or not os.path.isfile("/var/addons/bb10-map/init/start.sh")
     ):
@@ -580,7 +623,7 @@ def map_files_present():
 
 
 def voice_current(data):
-    if b"bb10-voice-boot-start" not in read_boot_hook():
+    if not _boot_hook_ok(b"bb10-voice-boot-start"):
         return False
     asr_dir = "/accounts/1000/sysdata/asr"
     if not _dir_world_rx(asr_dir):
@@ -631,8 +674,14 @@ def email_redact(obj, secret=""):
         return out
     if isinstance(obj, list):
         return [email_redact(item, secret) for item in obj]
-    if isinstance(obj, str) and secret and len(secret) >= 4 and secret in obj:
-        return obj.replace(secret, "(secret)")
+    if isinstance(obj, str) and secret and len(secret) >= 4:
+        text = obj
+        if secret in text:
+            text = text.replace(secret, "(secret)")
+        escaped = repr(secret)[1:-1]
+        if escaped and escaped != secret and escaped in text:
+            text = text.replace(escaped, "(secret)")
+        return text
     return obj
 
 
@@ -780,6 +829,8 @@ def _parse_server_endpoint(raw, kind):
         ("ssl://", "SSL", {"imap": 993, "pop": 995, "smtp": 465}),
         ("starttls://", "TLS", {"imap": 143, "pop": 110, "smtp": 587}),
         ("tls://", "TLS", {"imap": 143, "pop": 110, "smtp": 587}),
+        ("plain://", "OFF", {"imap": 143, "pop": 110, "smtp": 25}),
+        ("none://", "OFF", {"imap": 143, "pop": 110, "smtp": 25}),
         ("imap://", None, None),
         ("pop3://", None, None),
         ("pop://", None, None),
@@ -791,6 +842,10 @@ def _parse_server_endpoint(raw, kind):
             if def_ports:
                 default_scheme_port = def_ports.get(kind)
             break
+    if "://" in text:
+        raise AgentError("\u4e0d\u652f\u6301\u7684\u670d\u52a1\u5668\u534f\u8bae\u524d\u7f00")
+    if kind == "pop" and scheme_ssl == "TLS":
+        raise AgentError("POP3 \u6682\u4e0d\u652f\u6301 STARTTLS\uff0c\u8bf7\u4f7f\u7528 SSL (995) \u6216\u6539\u7528 IMAP")
     text = text.rstrip("/")
     port = None
     if ":" in text:
@@ -799,7 +854,7 @@ def _parse_server_endpoint(raw, kind):
         host, port_s = text.split(":", 1)
         host = host.strip().lower()
         port_s = port_s.strip()
-        if not port_s.isdigit():
+        if not port_s or not all("0" <= ch <= "9" for ch in port_s):
             raise AgentError("\u670d\u52a1\u5668\u7aef\u53e3\u683c\u5f0f\u4e0d\u6b63\u786e\uff08\u5e94\u4e3a 1-65535\uff09")
         port = int(port_s)
         if port < 1 or port > 65535:
@@ -880,23 +935,38 @@ def resolve_email_config(req):
                 "%s \u90ae\u7bb1\u4ec5\u652f\u6301 IMAP \u534f\u8bae\uff0c\u8bf7\u5c06\u6536\u4fe1\u534f\u8bae\u5207\u6362\u4e3a IMAP" % preset["label"]
             )
         incoming = preset["imap_server"] if protocol == "imap" else preset["pop_server"]
-        port_key = "imap_port" if protocol == "imap" else "pop_port"
-        ssl_key = "imap_ssl" if protocol == "imap" else "pop_ssl"
-        incoming_port = preset.get(port_key) or (993 if protocol == "imap" else 995)
-        incoming_ssl = preset.get(ssl_key) or "SSL"
     if not smtp and preset:
         smtp = preset["smtp_server"]
-        smtp_port = preset.get("smtp_port") or 465
-        smtp_ssl = preset.get("smtp_ssl") or "SSL"
     if not incoming or not smtp:
         if preset_id == "auto" and preset is None:
             raise AgentError("\u672a\u81ea\u52a8\u8bc6\u522b\u8be5\u90ae\u7bb1\u57df\u540d\uff0c\u8bf7\u5207\u6362\u90ae\u7bb1\u7c7b\u578b\uff08\u5982\u4f01\u4e1a\u90ae\u6216\u81ea\u5b9a\u4e49\uff09\u5e76\u586b\u5199\u6536\u53d1\u670d\u52a1\u5668")
         raise AgentError("\u8bf7\u586b\u5199\u6536\u4fe1\u670d\u52a1\u5668\u548c SMTP \u670d\u52a1\u5668")
+    # Apply secure defaults (inheriting preset overrides when present) for bare hostnames
+    if preset:
+        port_key = "imap_port" if protocol == "imap" else "pop_port"
+        ssl_key = "imap_ssl" if protocol == "imap" else "pop_ssl"
+        if incoming_port is None:
+            incoming_port = preset.get(port_key) or (993 if protocol == "imap" else 995)
+        if incoming_ssl is None:
+            incoming_ssl = preset.get(ssl_key) or "SSL"
+        if smtp_port is None:
+            smtp_port = preset.get("smtp_port") or 465
+        if smtp_ssl is None:
+            smtp_ssl = preset.get("smtp_ssl") or "SSL"
+    else:
+        if incoming_port is None:
+            incoming_port = 993 if protocol == "imap" else 995
+        if incoming_ssl is None:
+            incoming_ssl = "SSL"
+        if smtp_port is None:
+            smtp_port = 465
+        if smtp_ssl is None:
+            smtp_ssl = "SSL"
     password = str(req.get("password") or "").strip()
     if not password:
         raise AgentError("\u8bf7\u586b\u5199\u90ae\u7bb1\u6388\u6743\u7801\u6216\u5bc6\u7801")
     if preset and preset["id"] == "gmail":
-        parts = password.split(" ")
+        parts = password.split()
         if len(parts) == 4 and all(
             len(part) == 4 and all("a" <= ch.lower() <= "z" for ch in part)
             for part in parts
@@ -909,7 +979,15 @@ def resolve_email_config(req):
     your_name = str(req.get("your_name") or "").strip()
     if preset is not None and "append_to_sent_folder" in preset:
         append_to_sent = bool(preset["append_to_sent_folder"])
-    elif domain in AUTO_SENT_DOMAINS or smtp in ("smtp.exmail.qq.com", "smtp.qiye.aliyun.com", "smtp.qiye.163.com"):
+    elif domain in AUTO_SENT_DOMAINS or smtp in (
+        "smtp.exmail.qq.com",
+        "smtp.qiye.aliyun.com",
+        "smtp.mxhichina.com",
+        "smtp.qiye.163.com",
+        "smtp.ym.163.com",
+        "smtphz.qiye.163.com",
+        "smtp.gmail.com",
+    ):
         append_to_sent = False
     else:
         append_to_sent = True
@@ -946,9 +1024,9 @@ def _coerce_ssl_mode(cur_value, target_mode="SSL", choices=None):
     if want not in ("OFF", "SSL", "TLS", "TLSOPTIONAL"):
         want = "SSL"
     if isinstance(cur_value, bool):
-        return want != "OFF"
+        return want == "SSL"
     if isinstance(cur_value, int):
-        return 0 if want == "OFF" else 1
+        return 1 if want == "SSL" else 0
     if choices:
         lower_map = {}
         for item in choices:
@@ -965,9 +1043,9 @@ def _coerce_ssl_mode(cur_value, target_mode="SSL", choices=None):
                     return lower_map[alt]
     low = str(cur_value or "").strip().lower()
     if low in ("true", "false"):
-        return "false" if want == "OFF" else "true"
+        return "true" if want == "SSL" else "false"
     if low in ("0", "1"):
-        return "0" if want == "OFF" else "1"
+        return "1" if want == "SSL" else "0"
     return want
 
 
@@ -1004,7 +1082,7 @@ def format_pim_error(created, text, secret=""):
         host = str(kwds.get("server") or kwds.get("host") or "").strip()
         port = kwds.get("port")
         endpoint = (host + ":" + str(port)) if (host and port) else host
-        errstr = str(kwds.get("errstr") or "").strip()
+        errstr = str(kwds.get("errstr") or "").replace("\r", " ").replace("\n", " ").strip()
         if len(errstr) >= 3 and errstr[0] in ("b", "B") and errstr[1] in ("'", '"') and errstr[-1] == errstr[1]:
             errstr = errstr[2:-1].strip()
         low_type = exc_type.lower()
@@ -1029,7 +1107,12 @@ def format_pim_error(created, text, secret=""):
             return email_redact(msg, secret)
         if (
             "communication" in low_type
-            and ("unexpectedly closed" in low_err or "eof" in low_err)
+            and (
+                "unexpectedly closed" in low_err
+                or "eof" in low_err
+                or "connection reset" in low_err
+                or "broken pipe" in low_err
+            )
         ):
             msg = (
                 svc_label
@@ -1046,7 +1129,7 @@ def format_pim_error(created, text, secret=""):
                 + "\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u8fde\u63a5\u6216\u670d\u52a1\u5668\u57df\u540d\u3002"
             )
             return email_redact(msg, secret)
-        if "timeout" in low_type or "timed out" in low_val:
+        if "timeout" in low_type or "timed out" in low_val or "timed out" in low_err or "timeout" in low_err:
             msg = (
                 svc_label
                 + "\u8fde\u63a5\u670d\u52a1\u5668\u8d85\u65f6"
@@ -1054,7 +1137,10 @@ def format_pim_error(created, text, secret=""):
                 + "\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u3001\u7aef\u53e3\u6216\u4ee3\u7406\u8bbe\u7f6e\u3002"
             )
             return email_redact(msg, secret)
-        if "certificate" in low_type or "ssl" in low_type or "tls" in low_type:
+        if (
+            "certificate" in low_type or "ssl" in low_type or "tls" in low_type
+            or "certificate" in low_err or "ssl" in low_err or "tls" in low_err
+        ):
             msg = (
                 svc_label
                 + "\u670d\u52a1\u5668 SSL/TLS \u63e1\u624b\u6216\u8bc1\u4e66\u6821\u9a8c\u5931\u8d25"
@@ -1062,7 +1148,7 @@ def format_pim_error(created, text, secret=""):
                 + "\u3002"
             )
             return email_redact(msg, secret)
-        if "connect" in low_type or "socket" in low_type or "refused" in low_type:
+        if "connect" in low_type or "socket" in low_type or "refused" in low_type or "refused" in low_err:
             msg = (
                 svc_label
                 + "\u65e0\u6cd5\u8fde\u63a5\u670d\u52a1\u5668"
@@ -1108,6 +1194,7 @@ def email_status_action():
 def email_add_action():
     secret = ""
     client = None
+    session_opened = False
     req_path = EMAIL_REQ_PRIVATE if os.path.isfile(EMAIL_REQ_PRIVATE) else EMAIL_REQ_SHARED
     try:
         if not os.path.isfile(req_path):
@@ -1124,6 +1211,7 @@ def email_add_action():
         cfg = resolve_email_config(req)
         secret = cfg["password"]
         client, token = pim_open_session()
+        session_opened = True
         code, body = pim_call(token, "GET", "/accounts/providers/" + cfg["provider"])
         parsed, text = pim_load_json(body)
         if code != 200 or not isinstance(parsed, dict):
@@ -1212,13 +1300,17 @@ def email_add_action():
         err_msg = str(exc)
         if not isinstance(exc, AgentError) and "timed out" in err_msg.lower():
             err_msg = "\u8fde\u63a5\u7cfb\u7edf\u90ae\u7bb1\u670d\u52a1\u6216\u90ae\u4ef6\u670d\u52a1\u5668\u8d85\u65f6\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u540e\u91cd\u8bd5"
-        return emit({
+        result = {
             "ok": False,
             "created": False,
             "already_exists": False,
             "error": email_redact(err_msg, secret),
-            "accounts": email_list_safe() or [],
-        })
+        }
+        if session_opened:
+            latest = email_list_safe()
+            if isinstance(latest, list):
+                result["accounts"] = latest
+        return emit(result)
     finally:
         for p in (EMAIL_REQ_PRIVATE, EMAIL_REQ_SHARED):
             if os.path.isfile(p):
@@ -1617,15 +1709,19 @@ def build_font_boot_script():
 def build_font_boot_hook_block():
     return (
         "\n" + FONT_BOOT_START + "\n"
-        "/base/bin/__root << 'ENDHOOK'\n"
+        "ROOTBIN=\"\"\n"
+        "for rb in /base/bin/__root /bin/__root /base/bin/u_root /bin/u_root; do\n"
+        "    if [ -x \"$rb\" ]; then ROOTBIN=\"$rb\"; break; fi\n"
+        "done\n"
+        "[ -n \"$ROOTBIN\" ] && \"$ROOTBIN\" << 'ENDHOOK'\n"
         "PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin\n"
         "export PATH\n"
         "umask 022\n"
-        "if [ ! -f /tmp/root.done ]; then\n"
+        "if [ ! -f /tmp/root.done ] && [ -x /base/bin/mount ]; then\n"
         "    /base/bin/mount >/dev/null 2>&1\n"
         "fi\n"
         "if [ -f " + FONT_BOOT_SCRIPT + " ] && [ -f " + FONT_REGULAR_FILE + " ]; then\n"
-        "    /proc/boot/pathtrust \"!" + FONT_BOOT_SCRIPT + "\"\n"
+        "    /proc/boot/pathtrust \"!" + FONT_BOOT_SCRIPT + "\" 2>/dev/null || true\n"
         "    /bin/sh " + FONT_BOOT_SCRIPT + " >/dev/null 2>&1\n"
         "fi\n"
         "exit\n"
@@ -2127,21 +2223,40 @@ def describe(item, data, email_accounts=None, font_summary=None, map_ready=None)
         return base
     if item["kind"] == "patch":
         item_id = item["id"]
+        up_label = "\u66f4\u65b0"
         if item_id == "weather":
+            if not find_dir("sys.weather.") or not os.path.isfile("/usr/lib/libweatherlib.so.1"):
+                base["state"] = "unavailable"
+                base["detail"] = "\u672a\u68c0\u6d4b\u5230\u7cfb\u7edf\u539f\u88c5\u5929\u6c14\u5e94\u7528\uff08\u82e5\u88ab\u7cbe\u7b80\u5220\u9664\u8bf7\u5148\u6062\u590d sys.weather\uff09"
+                base["action_label"] = "\u7f3a\u539f\u88c5"
+                return base
             current = weather_current(data) if data is not None else weather_files_present()
             present = True if current else weather_files_present()
             if map_ready is False:
                 ok_detail = "\u5df2\u4fee\u590d\u81ea\u5e26\u5929\u6c14\uff08\u542f\u7528\u7cfb\u7edf\u5730\u56fe\u53ef\u63d0\u5347\u5b9a\u4f4d\u7cbe\u5ea6\uff09\uff0c\u70b9\u6b64\u6253\u5f00"
             else:
                 ok_detail = "\u5df2\u4fee\u590d\u81ea\u5e26\u5929\u6c14\uff0c\u70b9\u6b64\u76f4\u63a5\u6253\u5f00"
-            up_detail = "\u53d1\u73b0\u65b0\u7248\u5929\u6c14\u4fee\u590d\uff0c\u70b9\u6b64\u66f4\u65b0"
+            if present and not current and not _port_open(8765):
+                up_detail = "\u540e\u53f0\u5929\u6c14\u670d\u52a1\u672a\u8fd0\u884c\uff0c\u70b9\u6b64\u542f\u52a8\u5e76\u4fee\u590d"
+                up_label = "\u542f\u52a8"
+            else:
+                up_detail = "\u53d1\u73b0\u65b0\u7248\u5929\u6c14\u4fee\u590d\uff0c\u70b9\u6b64\u66f4\u65b0"
             abs_detail = "\u4fee\u590d\u81ea\u5e26\u5929\u6c14\u5e94\u7528\uff0c\u70b9\u6b64\u4e00\u952e\u542f\u7528"
             done_label = "\u6253\u5f00"
         elif item_id == "map":
+            if not find_dir("com.tcs.maps."):
+                base["state"] = "unavailable"
+                base["detail"] = "\u672a\u68c0\u6d4b\u5230\u539f\u88c5\u5730\u56fe\uff08AutoRoot V4 \u9ed8\u8ba4 patch.txt \u4f1a\u5220\u9664 com.tcs.maps\uff0c\u9700\u5148\u6062\u590d\u539f\u88c5\u5730\u56fe\uff09"
+                base["action_label"] = "\u7f3a\u539f\u88c5"
+                return base
             current = map_current(data) if data is not None else map_files_present()
             present = True if current else map_files_present()
             ok_detail = "\u5df2\u4fee\u590d\u81ea\u5e26\u5730\u56fe\uff0c\u70b9\u6b64\u76f4\u63a5\u6253\u5f00"
-            up_detail = "\u53d1\u73b0\u65b0\u7248\u5730\u56fe\u4fee\u590d\uff0c\u70b9\u6b64\u66f4\u65b0"
+            if present and not current and not _port_open(8768):
+                up_detail = "\u540e\u53f0\u5730\u56fe\u670d\u52a1\u672a\u8fd0\u884c\uff0c\u70b9\u6b64\u542f\u52a8\u5e76\u4fee\u590d"
+                up_label = "\u542f\u52a8"
+            else:
+                up_detail = "\u53d1\u73b0\u65b0\u7248\u5730\u56fe\u4fee\u590d\uff0c\u70b9\u6b64\u66f4\u65b0"
             abs_detail = "\u4fee\u590d\u81ea\u5e26\u5730\u56fe\u5e94\u7528\uff0c\u70b9\u6b64\u4e00\u952e\u542f\u7528"
             done_label = "\u6253\u5f00"
         else:
@@ -2158,7 +2273,7 @@ def describe(item, data, email_accounts=None, font_summary=None, map_ready=None)
         elif present:
             base["state"] = "upgrade"
             base["detail"] = up_detail
-            base["action_label"] = "\u66f4\u65b0"
+            base["action_label"] = up_label
         else:
             base["state"] = "absent"
             base["detail"] = abs_detail
@@ -2305,6 +2420,18 @@ def run_checked(command, log_path, timeout_seconds):
             raise AgentError("installer_timeout")
         time.sleep(0.5)
     if process.returncode != 0:
+        tail = ""
+        try:
+            raw_log = read_file(log_path, 32768).decode("utf-8", "replace")
+            for ln in reversed(raw_log.splitlines()):
+                cleaned = ln.strip()
+                if cleaned:
+                    tail = cleaned[:140]
+                    break
+        except Exception:
+            tail = ""
+        if tail:
+            raise AgentError("installer_exit_%s: %s" % (process.returncode, tail))
         raise AgentError("installer_exit_%s" % process.returncode)
     return process.returncode
 
@@ -2496,8 +2623,10 @@ def install_one(items, item_id, force=False, do_snapshot=True):
     if item is None or item["kind"] == "tool":
         raise AgentError("unknown_item")
     data = find_verified_package(item, strict=False)
+    row = describe(item, data if item["kind"] == "patch" else None)
+    if row["state"] == "unavailable":
+        raise AgentError(row["detail"])
     if not force:
-        row = describe(item, data if item["kind"] == "patch" else None)
         if row["state"] in ("installed", "newer_on_phone"):
             return snapshot_full(items) if do_snapshot else (None, None, None)
     if data is None:
@@ -2516,6 +2645,56 @@ def install_one(items, item_id, force=False, do_snapshot=True):
     return snapshot_full(items) if do_snapshot else (None, None, None)
 
 
+def _ensure_patch_runtime(item_id):
+    devnull = os.open(os.devnull, os.O_WRONLY)
+    try:
+        def trust(path):
+            if os.path.isfile(path):
+                try:
+                    os.chmod(path, 0o755)
+                except OSError:
+                    pass
+                subprocess.call(
+                    ["/proc/boot/pathtrust", "!" + path],
+                    stdout=devnull, stderr=devnull, env=STD_ENV,
+                )
+
+        if item_id == "weather":
+            folder = find_dir("sys.weather.")
+            if folder:
+                trust(folder + "/native/lib/libweatherlib.so.1")
+            if not _port_open(8765) and os.path.isfile("/var/addons/bb10-weather/init/start.sh"):
+                trust("/var/addons/bb10-weather/init/start.sh")
+                subprocess.call(
+                    ["/proc/boot/on", "-d", "/bin/sh", "/var/addons/bb10-weather/init/start.sh"],
+                    stdout=devnull, stderr=devnull, env=STD_ENV,
+                )
+                for _ in range(10):
+                    if _port_open(8765):
+                        break
+                    time.sleep(0.5)
+        elif item_id == "map":
+            folder = find_dir("com.tcs.maps.")
+            if folder:
+                trust(folder + "/native/libmaps.so.1.0.0")
+                trust(folder + "/native/lib/mapview-renderengine/libRenderEngine3d.so")
+            trust("/var/bb10_map/liblocalsearchservice.so")
+            if not _port_open(8768) and os.path.isfile("/var/addons/bb10-map/init/start.sh"):
+                trust("/var/addons/bb10-map/init/start.sh")
+                subprocess.call(
+                    ["/proc/boot/on", "-d", "/bin/sh", "/var/addons/bb10-map/init/start.sh"],
+                    stdout=devnull, stderr=devnull, env=STD_ENV,
+                )
+                for _ in range(10):
+                    if _port_open(8768):
+                        break
+                    time.sleep(0.5)
+    except Exception:
+        pass
+    finally:
+        os.close(devnull)
+
+
 def open_item(items, item_id):
     item = find_item(items, item_id)
     if item is None:
@@ -2529,6 +2708,8 @@ def open_item(items, item_id):
     folder = find_dir(prefix)
     if not folder:
         raise AgentError("not_installed")
+    if item["kind"] == "patch" and item["id"] in ("weather", "map"):
+        _ensure_patch_runtime(item["id"])
     name = folder.rsplit("/", 1)[-1]
     control = "/pps/services/launcher/control"
     message = "msg::start\\ndat::%s\\nid::octobbtools\\n" % name

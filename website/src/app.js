@@ -11,6 +11,21 @@
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2000);
   }
 
+  function safeStoreGet(key, fallback) {
+    try {
+      return localStorage.getItem(key) || fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  function safeStoreSet(key, val) {
+    try {
+      localStorage.setItem(key, val);
+    } catch {
+      // ignore storage restrictions in private browsing
+    }
+  }
+
   // Standard Light / Dark theme toggle with Sun / Moon icon
   const themeBtn = document.getElementById('themeToggle');
   const themeMeta = document.querySelector('meta[name="theme-color"]');
@@ -26,12 +41,12 @@
       themeBtn.setAttribute('title', label);
     }
   }
-  const savedTheme = localStorage.getItem('octobbtools-theme') || 'system';
+  const savedTheme = safeStoreGet('octobbtools-theme', 'system');
   applyTheme(savedTheme);
   if (themeBtn) {
     themeBtn.addEventListener('click', () => {
       const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
-      localStorage.setItem('octobbtools-theme', next);
+      safeStoreSet('octobbtools-theme', next);
       root.classList.add('theme-switching');
       applyTheme(next);
       requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-switching')));
@@ -45,6 +60,9 @@
   function applyLang(lang) {
     root.dataset.lang = lang;
     root.lang = lang === 'en' ? 'en' : 'zh-CN';
+    document.title = lang === 'en'
+      ? 'OctoBBTools — All-in-One BlackBerry 10 Toolkit · OctoLab'
+      : 'OctoBBTools — 黑莓 10 一站式工具箱 · 千手实验室';
     document.querySelectorAll('[data-zh][data-en]').forEach((el) => {
       el.textContent = lang === 'en' ? el.dataset.en : el.dataset.zh;
     });
@@ -98,8 +116,8 @@
       enTitle: 'Clean Cold-Boot Persistence',
       zhBody: '天气、地图、语音与系统字体各自维护独立自启段，关机重启自动恢复；工具箱本身不加开机自启，本地缓存冷启动仅约 138 ms。',
       enBody: 'Weather, Maps, Voice, and System Font maintain isolated startup hooks. OctoBBTools itself installs zero boot hooks and launches in ~138 ms from cache.',
-      zhCode: `# 开机自启（Q20 实测）\n系统天气      -> 独立自启 (1)\n系统地图      -> 独立自启 + 自动恢复信任 (1)\n语音输入      -> 独立自启 + 自动重定向听写 (1)\n系统字体      -> 独立挂载 + 自动重建字库 (1)\nOctoBBTools  -> 零开机钩子 (0)`,
-      enCode: `# Boot Hooks (Verified on Q20)\nStock Weather -> isolated hook (1)\nStock Maps    -> isolated hook + pathtrust (1)\nVoice Input   -> isolated hook + redirect (1)\nSystem Font   -> isolated ln -sPf + zygote (1)\nOctoBBTools   -> zero boot hook (0)`
+      zhCode: `# 开机自启（Q10 / Q20 / Passport）\n系统天气      -> 独立自启 (1)\n系统地图      -> 独立自启 + 自动恢复信任 (1)\n语音输入      -> 独立自启 + 自动重定向听写 (1)\n系统字体      -> 独立挂载 + 自动重建字库 (1)\nOctoBBTools  -> 零开机钩子 (0)`,
+      enCode: `# Boot Hooks (Q10 / Q20 / Passport)\nStock Weather -> isolated hook (1)\nStock Maps    -> isolated hook + pathtrust (1)\nVoice Input   -> isolated hook + redirect (1)\nSystem Font   -> isolated ln -sPf + zygote (1)\nOctoBBTools   -> zero boot hook (0)`
     },
     {
       kicker: '04 · SAFETY BOUNDARY',
@@ -273,12 +291,12 @@
     else if (sponsorModal && !sponsorModal.hidden) setSponsorModal(false);
   });
 
-  const savedLang = localStorage.getItem('octobbtools-lang') || 'zh';
+  const savedLang = safeStoreGet('octobbtools-lang', 'zh');
   applyLang(savedLang);
   if (langBtn) {
     langBtn.addEventListener('click', () => {
       const next = root.dataset.lang === 'en' ? 'zh' : 'en';
-      localStorage.setItem('octobbtools-lang', next);
+      safeStoreSet('octobbtools-lang', next);
       applyLang(next);
     });
   }

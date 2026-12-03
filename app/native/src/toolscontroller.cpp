@@ -37,7 +37,10 @@ static void trace(const QString &text)
 {
     QDir().mkpath(QString::fromLatin1(kSharedDir));
     QFile log(QString::fromLatin1(kSharedDir) + "/debug-ui.txt");
-    if (!log.open(QIODevice::WriteOnly | QIODevice::Append)) return;
+    const QIODevice::OpenMode mode = (log.size() > 65536)
+        ? (QIODevice::WriteOnly | QIODevice::Truncate)
+        : (QIODevice::WriteOnly | QIODevice::Append);
+    if (!log.open(mode)) return;
     QTextStream out(&log);
     out.setCodec("UTF-8");
     out << text << "\n";
@@ -199,6 +202,13 @@ void ToolsController::initialize()
 bool ToolsController::loadStatusCache()
 {
     const QString path = QString::fromLatin1(kSharedDir) + "/cache.json";
+    const QString verPath = QString::fromLatin1(kSharedDir) + "/cache.ver";
+    QFile verFile(verPath);
+    if (!verFile.open(QIODevice::ReadOnly)) return false;
+    const QString cachedVer = QString::fromLatin1(verFile.readAll()).trimmed();
+    verFile.close();
+    if (cachedVer != appVersion()) return false;
+
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) return false;
     const QByteArray raw = file.readAll();
@@ -242,6 +252,11 @@ void ToolsController::saveStatusCache(const QByteArray &jsonLine)
     file.close();
     QFile::remove(dst);
     QFile::rename(tmp, dst);
+    QFile verFile(dir + "/cache.ver");
+    if (verFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        verFile.write(appVersion().toLatin1());
+        verFile.close();
+    }
 }
 
 void ToolsController::loadInitialRows()
@@ -299,6 +314,10 @@ void ToolsController::refresh()
 void ToolsController::installAll()
 {
     if (m_busy || !m_canInstallAll) return;
+    if (m_refreshing) {
+        emit toastMessage(zh("正在核对本机状态，请稍候…"));
+        return;
+    }
     submitJob("install-all", QString(), 900000, true, false, QByteArray(), false);
 }
 
@@ -365,6 +384,16 @@ void ToolsController::activate(const QVariantList &indexPath)
     const QString title = item.value("title").toString();
     const QString state = item.value("state").toString();
     if (id.isEmpty() || state == "checking") return;
+    if (state == "unavailable") {
+        const QString detail = item.value("detail").toString();
+        show(title + zh(" 缺少原装应用"), detail);
+        emit toastMessage(detail.isEmpty() ? zh("缺少系统原装应用，无法启用") : detail);
+        return;
+    }
+    if (m_refreshing && id != "email" && id != "font") {
+        emit toastMessage(zh("正在核对本机状态，请稍候…"));
+        return;
+    }
 
     if (id == "email") {
         emit openEmailPage();
@@ -401,11 +430,25 @@ void ToolsController::activate(const QVariantList &indexPath)
 void ToolsController::reinstallItem(const QVariantList &indexPath)
 {
     if (m_busy || indexPath.isEmpty()) return;
+    if (m_refreshing) {
+        emit toastMessage(zh("正在核对本机状态，请稍候…"));
+        return;
+    }
     const QVariantMap item = m_items->data(indexPath).toMap();
     if (item.value("row_type").toString() != "item") return;
     const QString id = item.value("id").toString();
     const QString state = item.value("state").toString();
     if (id.isEmpty() || state == "checking" || id == "email" || id == "font") return;
+    if (state == "unavailable") {
+        const QString detail = item.value("detail").toString();
+        show(zh("缺少系统原装应用"), detail);
+        emit toastMessage(detail.isEmpty() ? zh("缺少系统原装应用") : detail);
+        return;
+    }
+    if (state == "newer_on_phone") {
+        emit toastMessage(zh("手机已安装更新版本，已跳过重装以避免降级"));
+        return;
+    }
     if (id == "browser" && !item.value("external_ready").toBool()) {
         emit browserGuideNeeded();
         return;
@@ -692,6 +735,9 @@ void ToolsController::onProcessFinished(int exitCode, QProcess::ExitStatus exitS
         const bool silent = m_activeSilent;
         const QByteArray payload = m_activePayload;
         m_jobRunning = false;
+        m_busy = false;
+        m_refreshing = false;
+        setScreenAwake(false);
         submitJob(action, itemId, timeoutMs, mutating, true, payload, silent);
         return;
     }
@@ -892,6 +938,8 @@ void ToolsController::applyItemsResult(const QVariantMap &map, const QByteArray 
             badge = (section == "system") ? zh("已启用") : zh("已安装");
         } else if (state == "upgrade") {
             badge = zh("可更新");
+        } else if (state == "unavailable") {
+            badge = zh("缺原装");
         } else {
             badge = (section == "system") ? zh("未启用") : zh("未安装");
         }
@@ -899,7 +947,7 @@ void ToolsController::applyItemsResult(const QVariantMap &map, const QByteArray 
         row.insert("row_type", "item");
         row.insert("status_badge", badge);
         row.insert("is_ready", isReady);
-        row.insert("is_primary_cta", !isReady);
+        row.insert("is_primary_cta", !isReady && state != "unavailable");
         row.insert("display_detail", row.value("detail").toString());
         newRows.append(row);
     }
@@ -981,10 +1029,11 @@ void ToolsController::formatEmailAccounts(const QVariantList &accounts)
     QStringList lines;
     for (int i = 0; i < accounts.size(); ++i) {
         const QVariantMap acc = accounts.at(i).toMap();
-        const QString name = acc.value("name").toString();
-        const QString email = acc.value("email_address").toString();
-        const QString server = acc.value("server").toString();
-        QString entry = QString("%1. ").arg(i + 1) + (name.isEmpty() ? email : (name + " · " + email));
+        const QString name = acc.value("name").toString().trimmed();
+        const QString email = acc.value("email_address").toString().trimmed();
+        const QString server = acc.value("server").toString().trimmed();
+        const bool sameLabel = name.isEmpty() || name.compare(email, Qt::CaseInsensitive) == 0;
+        QString entry = QString("%1. ").arg(i + 1) + (sameLabel ? email : (name + zh(" · ") + email));
         if (!server.isEmpty()) {
             entry += " (" + server + ")";
         }
@@ -1009,6 +1058,14 @@ void ToolsController::updateEmailRowSummary(int accountCount)
         }
         m_items->replace(i, row);
         break;
+    }
+}
+
+void ToolsController::clearEmailNotice()
+{
+    if (!m_emailNotice.isEmpty()) {
+        m_emailNotice.clear();
+        emit emailChanged();
     }
 }
 
@@ -1107,7 +1164,7 @@ void ToolsController::applyEmailAddResult(bool ok, const QByteArray &line, const
         emit emailChanged();
         return;
     }
-    if (map.contains("accounts")) {
+    if (map.contains("accounts") && map.value("accounts").type() == QVariant::List) {
         const QVariantList accounts = map.value("accounts").toList();
         formatEmailAccounts(accounts);
         m_emailLoaded = true;

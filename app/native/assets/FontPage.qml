@@ -156,9 +156,9 @@ Page {
                     ActivityIndicator {
                         visible: tools.working
                         running: visible
-                        preferredWidth: 40
-                        preferredHeight: 40
-                        rightMargin: 12
+                        preferredWidth: ui.du(4.5)
+                        preferredHeight: ui.du(4.5)
+                        rightMargin: ui.du(1.2)
                         verticalAlignment: VerticalAlignment.Center
                     }
                 }

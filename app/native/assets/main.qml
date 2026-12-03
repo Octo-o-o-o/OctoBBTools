@@ -45,7 +45,7 @@ NavigationPane {
     }
 
     function showAbout() {
-        if (nav.top !== homePage) return
+        if (nav.top && nav.top.objectName === "aboutPage") return
         var page = aboutPageDef.createObject()
         page.appNavigation = nav
         nav.push(page)
@@ -129,8 +129,9 @@ NavigationPane {
 
                 ImageView {
                     imageSource: "asset:///brand-mark.png"
-                    preferredWidth: 38
-                    preferredHeight: 38
+                    scalingMethod: ScalingMethod.AspectFit
+                    preferredWidth: ui.du(4.5)
+                    preferredHeight: ui.du(4.5)
                     verticalAlignment: VerticalAlignment.Center
                 }
 
@@ -180,9 +181,9 @@ NavigationPane {
                 ActivityIndicator {
                     visible: tools.working
                     running: visible
-                    preferredWidth: 36
-                    preferredHeight: 36
-                    rightMargin: 8
+                    preferredWidth: ui.du(4.2)
+                    preferredHeight: ui.du(4.2)
+                    rightMargin: ui.du(0.9)
                     verticalAlignment: VerticalAlignment.Center
                 }
 
@@ -213,12 +214,12 @@ NavigationPane {
             // Signature Brand01 Copper Hairline Rail
             Container {
                 horizontalAlignment: HorizontalAlignment.Fill
-                preferredHeight: 2
+                preferredHeight: ui.px(2)
                 background: Color.create("#DCDAD0")
                 layout: StackLayout { orientation: LayoutOrientation.LeftToRight }
                 Container {
-                    preferredWidth: 108
-                    preferredHeight: 2
+                    preferredWidth: ui.du(12)
+                    preferredHeight: ui.px(2)
                     background: Color.create("#B76546")
                 }
             }
@@ -331,7 +332,7 @@ NavigationPane {
                                     ActionItem {
                                         title: "\u91cd\u65b0\u4fee\u590d / \u91cd\u88c5"
                                         imageSource: "asset:///icons/ic_restart.png"
-                                        enabled: cardRoot.ListItem.view.canMutate && ListItemData.state !== "checking" && ListItemData.id !== "email" && ListItemData.id !== "font"
+                                        enabled: cardRoot.ListItem.view.canMutate && ListItemData.state !== "checking" && ListItemData.state !== "newer_on_phone" && ListItemData.state !== "unavailable" && ListItemData.id !== "email" && ListItemData.id !== "font"
                                         onTriggered: cardRoot.ListItem.view.triggerReinstall(cardRoot.ListItem.indexPath)
                                     }
                                 }
@@ -411,12 +412,12 @@ NavigationPane {
                                         bottomPadding: 2
 
                                         Container {
-                                            minWidth: 86
+                                            minWidth: ui.du(10)
                                             background: ListItemData.is_primary_cta ? cardRoot.ListItem.view.cCopper : cardRoot.ListItem.view.cPillBg
-                                            leftPadding: 14
-                                            rightPadding: 14
-                                            topPadding: 9
-                                            bottomPadding: 9
+                                            leftPadding: ui.du(1.5)
+                                            rightPadding: ui.du(1.5)
+                                            topPadding: ui.du(1.0)
+                                            bottomPadding: ui.du(1.0)
                                             horizontalAlignment: HorizontalAlignment.Center
 
                                             Label {

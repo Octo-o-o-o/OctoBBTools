@@ -5,6 +5,7 @@ import subprocess
 
 SHARED = "/accounts/1000/shared/misc/octobbtools"
 BASE = "/var/octobbtools"
+os.umask(0o022)
 if not os.path.isdir(BASE):
     os.mkdir(BASE, 0o700)
 action = open(SHARED + "/action.txt").read().strip().split()
@@ -19,6 +20,7 @@ os.execve(
         "PYTHONHOME": "/usr",
         "PYTHONDONTWRITEBYTECODE": "1",
         "PATH": "/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin:/base/usr/bin",
+        "LD_LIBRARY_PATH": "/proc/boot:/lib:/usr/lib:/lib/dll:/base/lib:/base/usr/lib:/usr/lib/qt4/lib",
         "PYTHONPATH": "/usr/lib/python32.zip:/usr/lib/python3.2/lib-dynload",
     },
 )

@@ -23,7 +23,11 @@ static void note(const char *text)
 {
     QDir().mkpath(debugDir());
     QFile log(QString::fromLatin1("%1/debug-main.txt").arg(debugDir()));
-    log.open(QIODevice::WriteOnly | QIODevice::Append);
+    if (log.size() > 65536) {
+        log.open(QIODevice::WriteOnly | QIODevice::Truncate);
+    } else {
+        log.open(QIODevice::WriteOnly | QIODevice::Append);
+    }
     log.write(text);
     log.write("\n");
 }

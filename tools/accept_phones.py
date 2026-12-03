@@ -405,6 +405,18 @@ def open_browser(interface, password):
     return False
 
 
+def verify_weather_http(interface):
+    cmd = (
+        "PYTHONHOME=/usr PYTHONPATH=/usr/lib/python32.zip:/usr/lib/python3.2/lib-dynload "
+        "/usr/bin/python3.2 -c \"import urllib.request; d = urllib.request.urlopen('http://127.0.0.1:8765/widget/rimbb10/city-find.asp?location=%E4%B8%8A%E6%B5%B7', timeout=10).read().decode('utf-8','replace'); print('WEATHER_LEN', len(d), 'HAS_CITY', '<city>' in d)\""
+    )
+    status, text, err = voice.ssh(interface, cmd, timeout=20)
+    sys.stdout.write("WEATHER_HTTP: " + text)
+    if err.strip():
+        sys.stdout.write(err[-400:])
+    return status == 0 and "HAS_CITY True" in text
+
+
 def verify_voice_http(interface):
     cmd = (
         "PYTHONHOME=/usr PYTHONPATH=/usr/lib/python32.zip:/usr/lib/python3.2/lib-dynload "
@@ -481,7 +493,9 @@ def one_phone(info, password, catalog, proxy=None, connect_process=None):
             raise SystemExit("%s font-status failed: %s" % (info["kind"], font_data))
         print("FONT_ACTIVE", info["kind"], bool((font_data.get("summary") or {}).get("active")))
 
-        # Verify built-in Voice & Map local daemons
+        # Verify built-in Weather, Voice & Map local daemons
+        if not verify_weather_http(interface):
+            raise SystemExit("%s weather HTTP city-find check failed" % info["kind"])
         if not verify_voice_http(interface):
             raise SystemExit("%s voice HTTP settings check failed" % info["kind"])
         if not verify_map_http(interface):
@@ -537,7 +551,7 @@ def main():
     candidates = []
     for index in voice.interfaces():
         info = voice.identify(index)
-        if info.get("kind") in ("Q10", "Q20"):
+        if info.get("kind") in ("Q10", "Q20", "Passport"):
             print("IF", index, info.get("kind"))
             candidates.append((index, info))
         elif voice.port_open(index, 4455):
@@ -561,7 +575,7 @@ def main():
                 info = voice.identify(index)
                 print("IF", index, "identified", info.get("kind") or info.get("error"))
             kind = info.get("kind")
-            if kind not in ("Q10", "Q20") or (only and kind != only):
+            if kind not in ("Q10", "Q20", "Passport") or (only and kind != only):
                 if process is not None and process.poll() is None:
                     process.terminate()
                 proxy.close()
@@ -577,7 +591,7 @@ def main():
     if only and only not in done:
         raise SystemExit("phone not found: %s (processed: %s)" % (only, done))
     if not done:
-        raise SystemExit("no Q10/Q20 phones were processed")
+        raise SystemExit("no Q10/Q20/Passport phones were processed")
     print("ALL_PHONES_READY", sorted(done))
 
 

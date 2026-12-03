@@ -20,7 +20,7 @@ shutil.copyfile("/var/rootdata/installer", exe)
 os.chmod(exe, 0o700)
 subprocess.check_call(["/proc/boot/pathtrust", "!" + exe])
 log = open(BASE + "/self.log", "wb")
-previous = os.umask(0o007)
+previous = os.umask(0o022)
 try:
     process = subprocess.Popen([exe, target], stdout=log, stderr=log)
 finally:
@@ -28,20 +28,36 @@ finally:
     log.close()
 started = time.time()
 values = ""
-while time.time() - started < 180:
-    if not os.path.exists(job_path):
+try:
+    while time.time() - started < 180:
+        if not os.path.exists(job_path):
+            time.sleep(1)
+            continue
+        handle = os.open(job_path, os.O_RDONLY)
+        try:
+            values = os.read(handle, 65536).decode("utf-8", "replace")
+        finally:
+            os.close(handle)
+        if "result::" in values:
+            break
+        if process.poll() not in (None, 0) and time.time() - started > 8:
+            break
         time.sleep(1)
-        continue
-    handle = os.open(job_path, os.O_RDONLY)
-    try:
-        values = os.read(handle, 65536).decode("utf-8", "replace")
-    finally:
-        os.close(handle)
-    if "result::" in values:
-        break
-    if process.poll() not in (None, 0) and time.time() - started > 8:
-        break
-    time.sleep(1)
+    if process.poll() is None:
+        try:
+            process.terminate()
+            time.sleep(1)
+            if process.poll() is None:
+                process.kill()
+        except Exception:
+            pass
+finally:
+    for stale in (exe, target):
+        try:
+            if os.path.isfile(stale):
+                os.unlink(stale)
+        except OSError:
+            pass
 print("JOB %s" % job)
 print(values.encode("ascii", "replace").decode("ascii"))
 print("EXIT %s" % process.poll())
