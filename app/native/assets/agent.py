@@ -73,22 +73,47 @@ EMAIL_PRESETS = (
         "imap_server": "imap.qq.com",
         "pop_server": "pop.qq.com",
         "smtp_server": "smtp.qq.com",
+        "append_to_sent_folder": False,
     },
     {
         "id": "163",
         "label": "163",
-        "domains": ("163.com",),
+        "domains": ("163.com", "vip.163.com", "188.com"),
         "imap_server": "imap.163.com",
         "pop_server": "pop.163.com",
         "smtp_server": "smtp.163.com",
+        "domain_overrides": {
+            "vip.163.com": {
+                "label": "VIP 163",
+                "imap_server": "imap.vip.163.com",
+                "pop_server": "pop.vip.163.com",
+                "smtp_server": "smtp.vip.163.com",
+            },
+            "188.com": {
+                "label": "188",
+                "imap_server": "imap.188.com",
+                "pop_server": "pop.188.com",
+                "smtp_server": "smtp.188.com",
+            },
+        },
+        "append_to_sent_folder": False,
     },
     {
         "id": "126",
         "label": "126",
-        "domains": ("126.com",),
+        "domains": ("126.com", "vip.126.com"),
         "imap_server": "imap.126.com",
         "pop_server": "pop.126.com",
         "smtp_server": "smtp.126.com",
+        "domain_overrides": {
+            "vip.126.com": {
+                "label": "VIP 126",
+                "imap_server": "imap.vip.126.com",
+                "pop_server": "pop.vip.126.com",
+                "smtp_server": "smtp.vip.126.com",
+            },
+        },
+        "append_to_sent_folder": False,
     },
     {
         "id": "yeah",
@@ -97,14 +122,35 @@ EMAIL_PRESETS = (
         "imap_server": "imap.yeah.net",
         "pop_server": "pop.yeah.net",
         "smtp_server": "smtp.yeah.net",
+        "append_to_sent_folder": False,
     },
     {
         "id": "sina",
         "label": "Sina",
-        "domains": ("sina.com", "sina.cn"),
+        "domains": ("sina.com", "sina.com.cn", "sina.cn", "vip.sina.com", "vip.sina.com.cn"),
         "imap_server": "imap.sina.com",
         "pop_server": "pop.sina.com",
         "smtp_server": "smtp.sina.com",
+        "domain_overrides": {
+            "sina.cn": {
+                "imap_server": "imap.sina.cn",
+                "pop_server": "pop.sina.cn",
+                "smtp_server": "smtp.sina.cn",
+            },
+            "vip.sina.com": {
+                "label": "VIP Sina",
+                "imap_server": "imap.vip.sina.com",
+                "pop_server": "pop.vip.sina.com",
+                "smtp_server": "smtp.vip.sina.com",
+            },
+            "vip.sina.com.cn": {
+                "label": "VIP Sina",
+                "imap_server": "imap.vip.sina.com",
+                "pop_server": "pop.vip.sina.com",
+                "smtp_server": "smtp.vip.sina.com",
+            },
+        },
+        "append_to_sent_folder": False,
     },
     {
         "id": "aliyun",
@@ -113,7 +159,92 @@ EMAIL_PRESETS = (
         "imap_server": "imap.aliyun.com",
         "pop_server": "pop3.aliyun.com",
         "smtp_server": "smtp.aliyun.com",
+        "append_to_sent_folder": False,
     },
+    {
+        "id": "139",
+        "label": "139",
+        "domains": ("139.com",),
+        "imap_server": "imap.139.com",
+        "pop_server": "pop.139.com",
+        "smtp_server": "smtp.139.com",
+        "append_to_sent_folder": False,
+    },
+    {
+        "id": "189",
+        "label": "189",
+        "domains": ("189.cn",),
+        "imap_server": "imap.189.cn",
+        "pop_server": "pop.189.cn",
+        "smtp_server": "smtp.189.cn",
+        "append_to_sent_folder": False,
+    },
+    {
+        "id": "sohu",
+        "label": "Sohu",
+        "domains": ("sohu.com",),
+        "imap_server": "imap.sohu.com",
+        "pop_server": "pop3.sohu.com",
+        "smtp_server": "smtp.sohu.com",
+        "append_to_sent_folder": True,
+    },
+    {
+        "id": "icloud",
+        "label": "iCloud",
+        "domains": ("icloud.com", "me.com", "mac.com"),
+        "imap_server": "imap.mail.me.com",
+        "pop_server": "",
+        "smtp_server": "smtp.mail.me.com",
+        "smtp_port": 587,
+        "smtp_ssl": "TLS",
+        "append_to_sent_folder": True,
+    },
+    {
+        "id": "gmail",
+        "label": "Gmail",
+        "domains": ("gmail.com", "googlemail.com"),
+        "imap_server": "imap.gmail.com",
+        "pop_server": "pop.gmail.com",
+        "smtp_server": "smtp.gmail.com",
+        "append_to_sent_folder": False,
+    },
+    {
+        "id": "exmail_qq",
+        "label": "\u817e\u8baf\u4f01\u4e1a\u90ae",
+        "domains": (),
+        "imap_server": "imap.exmail.qq.com",
+        "pop_server": "pop.exmail.qq.com",
+        "smtp_server": "smtp.exmail.qq.com",
+        "append_to_sent_folder": False,
+    },
+    {
+        "id": "qiye_aliyun",
+        "label": "\u963f\u91cc\u4f01\u4e1a\u90ae",
+        "domains": (),
+        "imap_server": "imap.qiye.aliyun.com",
+        "pop_server": "pop.qiye.aliyun.com",
+        "smtp_server": "smtp.qiye.aliyun.com",
+        "append_to_sent_folder": False,
+    },
+    {
+        "id": "qiye_163",
+        "label": "\u7f51\u6613\u4f01\u4e1a\u90ae",
+        "domains": (),
+        "imap_server": "imap.qiye.163.com",
+        "pop_server": "pop.qiye.163.com",
+        "smtp_server": "smtp.qiye.163.com",
+        "append_to_sent_folder": False,
+    },
+)
+
+UNSUPPORTED_BASIC_AUTH_DOMAINS = (
+    "outlook.com", "hotmail.com", "live.com", "live.cn", "msn.com",
+)
+AUTO_SENT_DOMAINS = (
+    "qq.com", "vip.qq.com", "foxmail.com",
+    "163.com", "vip.163.com", "188.com", "126.com", "vip.126.com", "yeah.net",
+    "sina.com", "sina.com.cn", "sina.cn", "vip.sina.com", "vip.sina.com.cn",
+    "aliyun.com", "139.com", "189.cn", "gmail.com", "googlemail.com",
 )
 
 
@@ -602,53 +733,186 @@ def email_list_safe():
 
 
 def normalize_email_address(email):
-    email = str(email or "").strip()
+    email = str(email or "").replace("\uff20", "@").strip()
     if email.count("@") != 1 or any(ch.isspace() for ch in email):
         raise AgentError("\u90ae\u7bb1\u5730\u5740\u683c\u5f0f\u4e0d\u6b63\u786e")
     local, domain = email.split("@")
-    if not local or "." not in domain:
+    domain = domain.lower()
+    if (
+        not local
+        or not domain
+        or "." not in domain
+        or domain.startswith(".")
+        or domain.endswith(".")
+        or ".." in domain
+    ):
         raise AgentError("\u90ae\u7bb1\u5730\u5740\u683c\u5f0f\u4e0d\u6b63\u786e")
-    return local + "@" + domain.lower()
+    return local + "@" + domain
+
+
+def _is_valid_host(host):
+    if not host or any(ch.isspace() for ch in host):
+        return False
+    if "/" in host or "@" in host or ":" in host:
+        return False
+    if host.startswith(".") or host.endswith(".") or ".." in host:
+        return False
+    if host.startswith("-") or host.endswith("-"):
+        return False
+    for ch in host:
+        if not (("a" <= ch <= "z") or ("0" <= ch <= "9") or ch in ".-"):
+            return False
+    return True
+
+
+def _parse_server_endpoint(raw, kind):
+    text = str(raw or "").replace("\uff1a", ":").strip()
+    if not text:
+        return "", None, None
+    low = text.lower()
+    scheme_ssl = None
+    default_scheme_port = None
+    for prefix, mode, def_ports in (
+        ("imaps://", "SSL", {"imap": 993, "pop": 995, "smtp": 465}),
+        ("pop3s://", "SSL", {"imap": 993, "pop": 995, "smtp": 465}),
+        ("pops://", "SSL", {"imap": 993, "pop": 995, "smtp": 465}),
+        ("smtps://", "SSL", {"imap": 993, "pop": 995, "smtp": 465}),
+        ("ssl://", "SSL", {"imap": 993, "pop": 995, "smtp": 465}),
+        ("starttls://", "TLS", {"imap": 143, "pop": 110, "smtp": 587}),
+        ("tls://", "TLS", {"imap": 143, "pop": 110, "smtp": 587}),
+        ("imap://", None, None),
+        ("pop3://", None, None),
+        ("pop://", None, None),
+        ("smtp://", None, None),
+    ):
+        if low.startswith(prefix):
+            text = text[len(prefix):]
+            scheme_ssl = mode
+            if def_ports:
+                default_scheme_port = def_ports.get(kind)
+            break
+    text = text.rstrip("/")
+    port = None
+    if ":" in text:
+        if text.count(":") > 1:
+            raise AgentError("\u670d\u52a1\u5668\u5730\u5740\u683c\u5f0f\u4e0d\u6b63\u786e")
+        host, port_s = text.split(":", 1)
+        host = host.strip().lower()
+        port_s = port_s.strip()
+        if not port_s.isdigit():
+            raise AgentError("\u670d\u52a1\u5668\u7aef\u53e3\u683c\u5f0f\u4e0d\u6b63\u786e\uff08\u5e94\u4e3a 1-65535\uff09")
+        port = int(port_s)
+        if port < 1 or port > 65535:
+            raise AgentError("\u670d\u52a1\u5668\u7aef\u53e3\u683c\u5f0f\u4e0d\u6b63\u786e\uff08\u5e94\u4e3a 1-65535\uff09")
+    else:
+        host = text.strip().lower()
+    if not _is_valid_host(host):
+        raise AgentError("\u670d\u52a1\u5668\u5730\u5740\u683c\u5f0f\u4e0d\u6b63\u786e")
+    if port is None and default_scheme_port is not None:
+        port = default_scheme_port
+    ssl_mode = scheme_ssl
+    if ssl_mode is None and port is not None:
+        if port in (993, 995, 465):
+            ssl_mode = "SSL"
+        elif port == 587:
+            ssl_mode = "TLS"
+        elif port in (143, 25):
+            ssl_mode = "TLSOPTIONAL"
+        elif port == 110:
+            ssl_mode = "OFF"
+    return host, port, ssl_mode
+
+
+def _apply_preset_domain_override(preset, domain):
+    merged = dict(preset)
+    overrides = preset.get("domain_overrides") or {}
+    if domain in overrides:
+        merged.update(overrides[domain])
+    return merged
+
+
+def _is_unsupported_basic_auth_domain(domain):
+    if domain in UNSUPPORTED_BASIC_AUTH_DOMAINS:
+        return True
+    if domain.startswith("outlook.") or domain.startswith("hotmail."):
+        return True
+    return False
 
 
 def email_preset_lookup(preset_id, email):
+    domain = email.rsplit("@", 1)[-1].lower()
     if preset_id and preset_id != "auto" and preset_id != "custom":
         for preset in EMAIL_PRESETS:
             if preset["id"] == preset_id:
-                return preset
+                return _apply_preset_domain_override(preset, domain)
         return None
     if preset_id == "custom":
         return None
-    domain = email.rsplit("@", 1)[-1].lower()
     for preset in EMAIL_PRESETS:
         if domain in preset["domains"]:
-            return preset
+            return _apply_preset_domain_override(preset, domain)
     return None
 
 
 def resolve_email_config(req):
     email = normalize_email_address(req.get("email"))
+    domain = email.rsplit("@", 1)[-1].lower()
     protocol = str(req.get("protocol") or "imap").strip().lower()
     if protocol not in ("imap", "pop"):
         raise AgentError("bad_protocol")
     preset_id = str(req.get("preset") or "auto").strip().lower()
     preset = email_preset_lookup(preset_id, email)
-    incoming = str(req.get("incoming_server") or "").strip()
-    smtp = str(req.get("smtp_server") or "").strip()
+    incoming, incoming_port, incoming_ssl = _parse_server_endpoint(req.get("incoming_server"), protocol)
+    smtp, smtp_port, smtp_ssl = _parse_server_endpoint(req.get("smtp_server"), "smtp")
+    if (
+        preset is None
+        and preset_id != "custom"
+        and _is_unsupported_basic_auth_domain(domain)
+        and not incoming
+        and not smtp
+    ):
+        raise AgentError(
+            "Outlook / Hotmail / Live \u7b49\u5fae\u8f6f\u4e2a\u4eba\u90ae\u7bb1\u5df2\u505c\u7528\u666e\u901a\u5bc6\u7801\u4e0e\u6388\u6743\u7801\u767b\u5f55\uff08\u4ec5\u652f\u6301 OAuth2\uff09\uff0cBB10 \u539f\u751f Hub \u6682\u65e0\u6cd5\u76f4\u63a5\u6dfb\u52a0"
+        )
     if not incoming and preset:
+        if protocol == "pop" and not preset.get("pop_server"):
+            raise AgentError(
+                "%s \u90ae\u7bb1\u4ec5\u652f\u6301 IMAP \u534f\u8bae\uff0c\u8bf7\u5c06\u6536\u4fe1\u534f\u8bae\u5207\u6362\u4e3a IMAP" % preset["label"]
+            )
         incoming = preset["imap_server"] if protocol == "imap" else preset["pop_server"]
+        port_key = "imap_port" if protocol == "imap" else "pop_port"
+        ssl_key = "imap_ssl" if protocol == "imap" else "pop_ssl"
+        incoming_port = preset.get(port_key) or (993 if protocol == "imap" else 995)
+        incoming_ssl = preset.get(ssl_key) or "SSL"
     if not smtp and preset:
         smtp = preset["smtp_server"]
+        smtp_port = preset.get("smtp_port") or 465
+        smtp_ssl = preset.get("smtp_ssl") or "SSL"
     if not incoming or not smtp:
+        if preset_id == "auto" and preset is None:
+            raise AgentError("\u672a\u81ea\u52a8\u8bc6\u522b\u8be5\u90ae\u7bb1\u57df\u540d\uff0c\u8bf7\u5207\u6362\u90ae\u7bb1\u7c7b\u578b\uff08\u5982\u4f01\u4e1a\u90ae\u6216\u81ea\u5b9a\u4e49\uff09\u5e76\u586b\u5199\u6536\u53d1\u670d\u52a1\u5668")
         raise AgentError("\u8bf7\u586b\u5199\u6536\u4fe1\u670d\u52a1\u5668\u548c SMTP \u670d\u52a1\u5668")
     password = str(req.get("password") or "").strip()
     if not password:
         raise AgentError("\u8bf7\u586b\u5199\u90ae\u7bb1\u6388\u6743\u7801\u6216\u5bc6\u7801")
+    if preset and preset["id"] == "gmail":
+        parts = password.split(" ")
+        if len(parts) == 4 and all(
+            len(part) == 4 and all("a" <= ch.lower() <= "z" for ch in part)
+            for part in parts
+        ):
+            password = "".join(parts)
     user = str(req.get("user") or "").strip() or email
     description = str(req.get("description") or "").strip()
     if not description and preset:
         description = preset["label"]
     your_name = str(req.get("your_name") or "").strip()
+    if preset is not None and "append_to_sent_folder" in preset:
+        append_to_sent = bool(preset["append_to_sent_folder"])
+    elif domain in AUTO_SENT_DOMAINS or smtp in ("smtp.exmail.qq.com", "smtp.qiye.aliyun.com", "smtp.qiye.163.com"):
+        append_to_sent = False
+    else:
+        append_to_sent = True
     return {
         "provider": "imapemail" if protocol == "imap" else "popemail",
         "preset_id": preset["id"] if preset else "",
@@ -659,7 +923,12 @@ def resolve_email_config(req):
         "description": description or email,
         "your_name": your_name,
         "incoming_server": incoming,
+        "incoming_port": incoming_port,
+        "incoming_ssl": incoming_ssl,
         "smtp_server": smtp,
+        "smtp_port": smtp_port,
+        "smtp_ssl": smtp_ssl,
+        "append_to_sent_folder": append_to_sent,
     }
 
 
@@ -672,25 +941,152 @@ def _ssl_is_disabled(value):
     return low in ("", "0", "false", "off", "none", "no")
 
 
-def _coerce_ssl_on(cur_value):
+def _coerce_ssl_mode(cur_value, target_mode="SSL", choices=None):
+    want = str(target_mode or "SSL").strip().upper()
+    if want not in ("OFF", "SSL", "TLS", "TLSOPTIONAL"):
+        want = "SSL"
     if isinstance(cur_value, bool):
-        return True
+        return want != "OFF"
     if isinstance(cur_value, int):
-        return 1
+        return 0 if want == "OFF" else 1
+    if choices:
+        lower_map = {}
+        for item in choices:
+            lower_map[str(item).strip().lower()] = item
+        if want.lower() in lower_map:
+            return lower_map[want.lower()]
+        if want == "TLS":
+            for alt in ("tlsoptional", "ssl"):
+                if alt in lower_map:
+                    return lower_map[alt]
+        elif want == "TLSOPTIONAL":
+            for alt in ("tls", "ssl"):
+                if alt in lower_map:
+                    return lower_map[alt]
     low = str(cur_value or "").strip().lower()
     if low in ("true", "false"):
-        return "true"
+        return "false" if want == "OFF" else "true"
     if low in ("0", "1"):
-        return "1"
-    if low in ("ssl", "tls"):
-        return cur_value
-    return "ssl"
+        return "0" if want == "OFF" else "1"
+    return want
+
+
+def _coerce_ssl_on(cur_value, choices=None):
+    return _coerce_ssl_mode(cur_value, "SSL", choices=choices)
 
 
 def _coerce_port(cur_value, target_port):
     if isinstance(cur_value, str):
         return str(target_port)
     return int(target_port)
+
+
+def _schema_choices(schema, key):
+    entry = schema.get(key) or {}
+    if isinstance(entry, dict):
+        return entry.get("choices")
+    return None
+
+
+def format_pim_error(created, text, secret=""):
+    if isinstance(created, dict):
+        exc_type = str(created.get("exc_type") or "")
+        exc_val = str(created.get("exc_value") or created.get("exception") or "").strip()
+        kwds = created.get("exc_kwds") if isinstance(created.get("exc_kwds"), dict) else {}
+        svc_raw = str(kwds.get("service") or "").strip().lower()
+        svc_label = ""
+        if svc_raw == "smtp":
+            svc_label = "\u53d1\u4fe1(SMTP) "
+        elif svc_raw == "imap":
+            svc_label = "\u6536\u4fe1(IMAP) "
+        elif svc_raw in ("pop", "pop3"):
+            svc_label = "\u6536\u4fe1(POP) "
+        host = str(kwds.get("server") or kwds.get("host") or "").strip()
+        port = kwds.get("port")
+        endpoint = (host + ":" + str(port)) if (host and port) else host
+        errstr = str(kwds.get("errstr") or "").strip()
+        if len(errstr) >= 3 and errstr[0] in ("b", "B") and errstr[1] in ("'", '"') and errstr[-1] == errstr[1]:
+            errstr = errstr[2:-1].strip()
+        low_type = exc_type.lower()
+        low_val = exc_val.lower()
+        low_err = errstr.lower()
+        if (
+            "authentication" in low_type
+            or "autherror" in low_type
+            or "login" in low_type
+        ):
+            proto_hint = "POP/SMTP" if svc_raw in ("pop", "pop3") else "IMAP/SMTP"
+            msg = (
+                svc_label
+                + "\u8ba4\u8bc1\u5931\u8d25"
+                + ((" (" + endpoint + ")") if endpoint else "")
+                + "\uff1a\u8bf7\u786e\u8ba4\u5df2\u5728\u7f51\u9875\u90ae\u7bb1\u5f00\u542f "
+                + proto_hint
+                + " \u670d\u52a1\uff0c\u5e76\u586b\u5199\u201c\u6388\u6743\u7801/\u5e94\u7528\u4e13\u7528\u5bc6\u7801\u201d\uff08\u975e\u767b\u5f55\u5bc6\u7801\uff09\u3002"
+            )
+            if errstr and len(errstr) <= 120:
+                msg += " [" + errstr + "]"
+            return email_redact(msg, secret)
+        if (
+            "communication" in low_type
+            and ("unexpectedly closed" in low_err or "eof" in low_err)
+        ):
+            msg = (
+                svc_label
+                + "\u8fde\u63a5\u88ab\u670d\u52a1\u5668\u4e2d\u65ad"
+                + ((" (" + endpoint + ")") if endpoint else "")
+                + "\uff1a\u5e38\u89c1\u539f\u56e0\u4e3a\u6388\u6743\u7801\u9519\u8bef\u3001\u7f51\u9875\u7aef\u672a\u5f00\u542f IMAP/SMTP \u670d\u52a1\uff0c\u6216\u7aef\u53e3/\u52a0\u5bc6\u65b9\u5f0f\u4e0d\u5339\u914d\uff0c\u8bf7\u6838\u5bf9\u540e\u91cd\u8bd5\u3002"
+            )
+            return email_redact(msg, secret)
+        if "noaddressforhost" in low_type or "hostnotfound" in low_type or "dns" in low_type:
+            msg = (
+                svc_label
+                + "\u65e0\u6cd5\u89e3\u6790\u670d\u52a1\u5668\u5730\u5740"
+                + ((" (" + endpoint + ")") if endpoint else "")
+                + "\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u8fde\u63a5\u6216\u670d\u52a1\u5668\u57df\u540d\u3002"
+            )
+            return email_redact(msg, secret)
+        if "timeout" in low_type or "timed out" in low_val:
+            msg = (
+                svc_label
+                + "\u8fde\u63a5\u670d\u52a1\u5668\u8d85\u65f6"
+                + ((" (" + endpoint + ")") if endpoint else "")
+                + "\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u3001\u7aef\u53e3\u6216\u4ee3\u7406\u8bbe\u7f6e\u3002"
+            )
+            return email_redact(msg, secret)
+        if "certificate" in low_type or "ssl" in low_type or "tls" in low_type:
+            msg = (
+                svc_label
+                + "\u670d\u52a1\u5668 SSL/TLS \u63e1\u624b\u6216\u8bc1\u4e66\u6821\u9a8c\u5931\u8d25"
+                + ((" (" + endpoint + ")") if endpoint else "")
+                + "\u3002"
+            )
+            return email_redact(msg, secret)
+        if "connect" in low_type or "socket" in low_type or "refused" in low_type:
+            msg = (
+                svc_label
+                + "\u65e0\u6cd5\u8fde\u63a5\u670d\u52a1\u5668"
+                + ((" (" + endpoint + ")") if endpoint else "")
+                + "\uff0c\u8bf7\u68c0\u67e5\u7aef\u53e3\u4e0e\u52a0\u5bc6\u65b9\u5f0f\u8bbe\u7f6e\u3002"
+            )
+            return email_redact(msg, secret)
+        if "alreadyexists" in low_type or "duplicate" in low_type:
+            return "\u8be5\u90ae\u7bb1\u8d26\u6237\u5df2\u5b58\u5728\u4e8e\u7cfb\u7edf\u4e2d\u3002"
+        if exc_val:
+            detail = exc_val.replace("\r", " ").replace("\n", " ").strip()[:200]
+            if endpoint and endpoint not in detail:
+                detail = svc_label + detail + " (" + endpoint + ")"
+            elif svc_label:
+                detail = svc_label + detail
+            return email_redact(detail, secret)
+        if exc_type:
+            short_type = exc_type.rsplit(".", 1)[-1]
+            return email_redact(
+                svc_label + "\u7cfb\u7edf\u90ae\u7bb1\u670d\u52a1\u8fd4\u56de\u9519\u8bef (" + short_type + ")",
+                secret,
+            )
+    fallback = str(text or "").replace("\r", " ").replace("\n", " ").strip()[:240]
+    return email_redact(fallback or "\u6dfb\u52a0\u90ae\u7bb1\u5931\u8d25\uff0c\u8bf7\u91cd\u8bd5", secret)
 
 
 def email_status_action():
@@ -764,16 +1160,23 @@ def email_add_action():
             if value is None or value == "":
                 raise AgentError("missing_default_" + name)
             settings[name] = value
-        # Mainstream Chinese mailbox presets reject plain IMAP/POP/SMTP; enforce SSL ports when defaults are unencrypted
-        if cfg.get("preset_id"):
-            want_port = 993 if cfg["provider"] == "imapemail" else 995
-            if _ssl_is_disabled(settings.get("use_ssl")) or str(settings.get("port")) in ("110", "143"):
-                settings["use_ssl"] = _coerce_ssl_on(settings.get("use_ssl"))
-                settings["port"] = _coerce_port(settings.get("port"), want_port)
-            if _ssl_is_disabled(settings.get("smtp_use_ssl")) or str(settings.get("smtp_port")) in ("25",):
-                settings["smtp_use_ssl"] = _coerce_ssl_on(settings.get("smtp_use_ssl"))
-                settings["smtp_port"] = _coerce_port(settings.get("smtp_port"), 465)
-        if cfg["provider"] == "imapemail" and "gmail" in wanted:
+        if cfg.get("incoming_ssl"):
+            settings["use_ssl"] = _coerce_ssl_mode(
+                settings.get("use_ssl"),
+                cfg["incoming_ssl"],
+                choices=_schema_choices(schema, "use_ssl"),
+            )
+        if cfg.get("incoming_port"):
+            settings["port"] = _coerce_port(settings.get("port"), cfg["incoming_port"])
+        if cfg.get("smtp_ssl"):
+            settings["smtp_use_ssl"] = _coerce_ssl_mode(
+                settings.get("smtp_use_ssl"),
+                cfg["smtp_ssl"],
+                choices=_schema_choices(schema, "smtp_use_ssl"),
+            )
+        if cfg.get("smtp_port"):
+            settings["smtp_port"] = _coerce_port(settings.get("smtp_port"), cfg["smtp_port"])
+        if cfg["provider"] == "imapemail" and cfg.get("append_to_sent_folder") is False:
             settings["append_to_sent_folder"] = False
         payload = {
             "provider": cfg["provider"],
@@ -782,10 +1185,14 @@ def email_add_action():
         }
         code, body = pim_call(token, "POST", "/accounts", payload)
         created, text = pim_load_json(body)
-        if isinstance(created, dict) and created.get("exception"):
-            raise AgentError(str(email_redact(created.get("exception"), secret)))
-        if code < 200 or code >= 300 or not isinstance(created, dict):
-            raise AgentError(email_redact(text[:300], secret))
+        if (
+            code < 200
+            or code >= 300
+            or not isinstance(created, dict)
+            or created.get("exception")
+            or created.get("exc_type")
+        ):
+            raise AgentError(format_pim_error(created, text, secret))
         accounts = pim_list_mail_accounts(token)
         return emit({
             "ok": True,
@@ -802,11 +1209,14 @@ def email_add_action():
             except Exception:
                 pass
             client = None
+        err_msg = str(exc)
+        if not isinstance(exc, AgentError) and "timed out" in err_msg.lower():
+            err_msg = "\u8fde\u63a5\u7cfb\u7edf\u90ae\u7bb1\u670d\u52a1\u6216\u90ae\u4ef6\u670d\u52a1\u5668\u8d85\u65f6\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u540e\u91cd\u8bd5"
         return emit({
             "ok": False,
             "created": False,
             "already_exists": False,
-            "error": email_redact(str(exc), secret),
+            "error": email_redact(err_msg, secret),
             "accounts": email_list_safe() or [],
         })
     finally:

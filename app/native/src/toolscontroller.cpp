@@ -23,7 +23,9 @@ static const char *kSharedDir = "/accounts/1000/shared/misc/octobbtools";
 static const int kMaxStdout = 512 * 1024;
 static const int kMaxStderr = 4 * 1024;
 static const char *kEmailPresets[] = {
-    "auto", "qq", "163", "126", "yeah", "sina", "aliyun", "custom"
+    "auto", "qq", "163", "126", "yeah", "sina", "aliyun",
+    "139", "189", "sohu", "icloud", "gmail",
+    "exmail_qq", "qiye_aliyun", "qiye_163", "custom"
 };
 
 static QString zh(const char *utf8)
@@ -1049,7 +1051,8 @@ void ToolsController::addEmail(int presetIndex, int protocolIndex,
                                const QString &smtpServer)
 {
     if (m_busy) return;
-    const QString trimmedEmail = email.trimmed();
+    QString trimmedEmail = email.trimmed();
+    trimmedEmail.replace(QChar(0xFF20), QChar('@'));
     const QString trimmedPass = password.trimmed();
     if (trimmedEmail.isEmpty() || !trimmedEmail.contains("@")) {
         m_emailNotice = zh("请先填写正确的邮箱地址，例如 you@qq.com");
@@ -1061,8 +1064,9 @@ void ToolsController::addEmail(int presetIndex, int protocolIndex,
         emit emailChanged();
         return;
     }
+    const int presetCount = int(sizeof(kEmailPresets) / sizeof(kEmailPresets[0]));
     int pIdx = presetIndex;
-    if (pIdx < 0 || pIdx > 7) pIdx = 0;
+    if (pIdx < 0 || pIdx >= presetCount) pIdx = 0;
     const QString preset = QString::fromLatin1(kEmailPresets[pIdx]);
     const QString protocol = (protocolIndex == 1) ? QString("pop") : QString("imap");
 
@@ -1117,6 +1121,7 @@ void ToolsController::applyEmailAddResult(bool ok, const QByteArray &line, const
             emit emailAdded();
             emit toastMessage(zh("邮箱已添加到系统 Hub"));
         } else if (alreadyExists) {
+            emit emailAdded();
             emit toastMessage(zh("该邮箱已在系统账户中"));
         } else {
             emit emailAdded();

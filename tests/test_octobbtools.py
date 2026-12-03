@@ -3,6 +3,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -405,7 +406,8 @@ class OctoBBToolsTests(unittest.TestCase):
 
     def test_agent_email_ssl_and_install_all_isolation(self):
         agent = load_module("octobb_agent_misc", ROOT / "app" / "native" / "assets" / "agent.py")
-        # Email SSL coercion preserves schema types
+        # Email SSL coercion preserves schema types & BB10 uppercase choices
+        bb_choices = ["OFF", "TLS", "SSL", "TLSOPTIONAL"]
         self.assertTrue(agent._ssl_is_disabled(False))
         self.assertTrue(agent._ssl_is_disabled("off"))
         self.assertFalse(agent._ssl_is_disabled(True))
@@ -413,7 +415,12 @@ class OctoBBToolsTests(unittest.TestCase):
         self.assertIs(agent._coerce_ssl_on(False), True)
         self.assertEqual(agent._coerce_ssl_on(0), 1)
         self.assertEqual(agent._coerce_ssl_on("false"), "true")
-        self.assertEqual(agent._coerce_ssl_on("off"), "ssl")
+        self.assertEqual(agent._coerce_ssl_on("off"), "SSL")
+        self.assertEqual(agent._coerce_ssl_on("OFF", choices=bb_choices), "SSL")
+        self.assertEqual(agent._coerce_ssl_mode("SSL", "TLS", choices=bb_choices), "TLS")
+        self.assertEqual(agent._coerce_ssl_mode("OFF", "TLSOPTIONAL", choices=bb_choices), "TLSOPTIONAL")
+        self.assertIs(agent._coerce_ssl_mode(True, "OFF"), False)
+        self.assertIs(agent._coerce_ssl_mode(False, "TLS"), True)
         self.assertEqual(agent._coerce_port(110, 995), 995)
         self.assertEqual(agent._coerce_port("110", 995), "995")
 
@@ -476,8 +483,8 @@ class OctoBBToolsTests(unittest.TestCase):
         font_qml = (ROOT / "app" / "native" / "assets" / "FontPage.qml").read_text(encoding="utf-8")
         headers = (ROOT / "website" / "src" / "_headers").read_text(encoding="utf-8")
 
-        self.assertIn("<buildId>14</buildId>", xml)
-        self.assertIn('"1.0.0.14"', hdr)
+        self.assertIn("<buildId>15</buildId>", xml)
+        self.assertIn('"1.0.0.15"', hdr)
         self.assertIn("canInstallAll", hdr)
         self.assertIn("fontCanRestore", hdr)
         self.assertNotIn("size() != 8", cpp)
@@ -490,6 +497,272 @@ class OctoBBToolsTests(unittest.TestCase):
         self.assertIn("tools.fontCanRestore", font_qml)
         self.assertIn('filename="bb10-authenticator.bar"', headers)
         self.assertIn('filename="octobbtools.bar"', headers)
+
+    def test_agent_email_all_presets_overrides_and_edge_cases(self):
+        agent = load_module("octobb_agent_email_full", ROOT / "app" / "native" / "assets" / "agent.py")
+        # 1. Auto-detect all personal domains + overrides
+        cases = [
+            ("u@qq.com", "imap", "imap.qq.com", 993, "SSL", "smtp.qq.com", 465, "SSL", False, "QQ"),
+            ("u@vip.qq.com", "pop", "pop.qq.com", 995, "SSL", "smtp.qq.com", 465, "SSL", False, "QQ"),
+            ("u@foxmail.com", "imap", "imap.qq.com", 993, "SSL", "smtp.qq.com", 465, "SSL", False, "QQ"),
+            ("u@163.com", "imap", "imap.163.com", 993, "SSL", "smtp.163.com", 465, "SSL", False, "163"),
+            ("u@vip.163.com", "imap", "imap.vip.163.com", 993, "SSL", "smtp.vip.163.com", 465, "SSL", False, "VIP 163"),
+            ("u@188.com", "imap", "imap.188.com", 993, "SSL", "smtp.188.com", 465, "SSL", False, "188"),
+            ("u@126.com", "imap", "imap.126.com", 993, "SSL", "smtp.126.com", 465, "SSL", False, "126"),
+            ("u@vip.126.com", "pop", "pop.vip.126.com", 995, "SSL", "smtp.vip.126.com", 465, "SSL", False, "VIP 126"),
+            ("u@yeah.net", "imap", "imap.yeah.net", 993, "SSL", "smtp.yeah.net", 465, "SSL", False, "Yeah"),
+            ("u@sina.com", "imap", "imap.sina.com", 993, "SSL", "smtp.sina.com", 465, "SSL", False, "Sina"),
+            ("u@sina.com.cn", "imap", "imap.sina.com", 993, "SSL", "smtp.sina.com", 465, "SSL", False, "Sina"),
+            ("u@sina.cn", "imap", "imap.sina.cn", 993, "SSL", "smtp.sina.cn", 465, "SSL", False, "Sina"),
+            ("u@vip.sina.com", "imap", "imap.vip.sina.com", 993, "SSL", "smtp.vip.sina.com", 465, "SSL", False, "VIP Sina"),
+            ("u@vip.sina.com.cn", "imap", "imap.vip.sina.com", 993, "SSL", "smtp.vip.sina.com", 465, "SSL", False, "VIP Sina"),
+            ("u@aliyun.com", "pop", "pop3.aliyun.com", 995, "SSL", "smtp.aliyun.com", 465, "SSL", False, "Aliyun"),
+            ("u@139.com", "imap", "imap.139.com", 993, "SSL", "smtp.139.com", 465, "SSL", False, "139"),
+            ("u@189.cn", "imap", "imap.189.cn", 993, "SSL", "smtp.189.cn", 465, "SSL", False, "189"),
+            ("u@sohu.com", "pop", "pop3.sohu.com", 995, "SSL", "smtp.sohu.com", 465, "SSL", True, "Sohu"),
+            ("u@icloud.com", "imap", "imap.mail.me.com", 993, "SSL", "smtp.mail.me.com", 587, "TLS", True, "iCloud"),
+            ("u@me.com", "imap", "imap.mail.me.com", 993, "SSL", "smtp.mail.me.com", 587, "TLS", True, "iCloud"),
+            ("u@mac.com", "imap", "imap.mail.me.com", 993, "SSL", "smtp.mail.me.com", 587, "TLS", True, "iCloud"),
+            ("u@gmail.com", "imap", "imap.gmail.com", 993, "SSL", "smtp.gmail.com", 465, "SSL", False, "Gmail"),
+            ("u@googlemail.com", "imap", "imap.gmail.com", 993, "SSL", "smtp.gmail.com", 465, "SSL", False, "Gmail"),
+        ]
+        for email, proto, inc, inc_p, inc_ssl, smtp, smtp_p, smtp_ssl, append_sent, label in cases:
+            cfg = agent.resolve_email_config({
+                "preset": "auto", "protocol": proto, "email": email, "password": "secret-auth-code",
+            })
+            self.assertEqual(cfg["incoming_server"], inc, msg=email)
+            self.assertEqual(cfg["incoming_port"], inc_p, msg=email)
+            self.assertEqual(cfg["incoming_ssl"], inc_ssl, msg=email)
+            self.assertEqual(cfg["smtp_server"], smtp, msg=email)
+            self.assertEqual(cfg["smtp_port"], smtp_p, msg=email)
+            self.assertEqual(cfg["smtp_ssl"], smtp_ssl, msg=email)
+            self.assertIs(cfg["append_to_sent_folder"], append_sent, msg=email)
+            self.assertEqual(cfg["description"], label, msg=email)
+
+        # 2. Explicit preset still honors domain_overrides (e.g. sina -> sina.cn, 163 -> vip.163.com)
+        cfg_sina_cn = agent.resolve_email_config({
+            "preset": "sina", "protocol": "imap", "email": "alice@sina.cn", "password": "pw",
+        })
+        self.assertEqual(cfg_sina_cn["incoming_server"], "imap.sina.cn")
+        self.assertEqual(cfg_sina_cn["smtp_server"], "smtp.sina.cn")
+        cfg_vip163 = agent.resolve_email_config({
+            "preset": "163", "protocol": "imap", "email": "alice@vip.163.com", "password": "pw",
+        })
+        self.assertEqual(cfg_vip163["incoming_server"], "imap.vip.163.com")
+        self.assertEqual(cfg_vip163["description"], "VIP 163")
+
+        # 3. Enterprise presets for custom domains
+        for pid, inc, pop, smtp in (
+            ("exmail_qq", "imap.exmail.qq.com", "pop.exmail.qq.com", "smtp.exmail.qq.com"),
+            ("qiye_aliyun", "imap.qiye.aliyun.com", "pop.qiye.aliyun.com", "smtp.qiye.aliyun.com"),
+            ("qiye_163", "imap.qiye.163.com", "pop.qiye.163.com", "smtp.qiye.163.com"),
+        ):
+            cfg_i = agent.resolve_email_config({"preset": pid, "protocol": "imap", "email": "ceo@corp.cn", "password": "pw"})
+            self.assertEqual(cfg_i["incoming_server"], inc)
+            self.assertEqual(cfg_i["smtp_server"], smtp)
+            self.assertIs(cfg_i["append_to_sent_folder"], False)
+            cfg_p = agent.resolve_email_config({"preset": pid, "protocol": "pop", "email": "ceo@corp.cn", "password": "pw"})
+            self.assertEqual(cfg_p["incoming_server"], pop)
+
+        # 4. iCloud rejects POP clearly
+        with self.assertRaises(agent.AgentError) as cm_icloud_pop:
+            agent.resolve_email_config({"preset": "auto", "protocol": "pop", "email": "u@icloud.com", "password": "pw"})
+        self.assertIn("IMAP", str(cm_icloud_pop.exception))
+
+        # 5. Gmail strips 4x4 spaced App Password
+        cfg_gm = agent.resolve_email_config({
+            "preset": "auto", "protocol": "imap", "email": "u@gmail.com", "password": "abcd efgh ijkl mnop",
+        })
+        self.assertEqual(cfg_gm["password"], "abcdefghijklmnop")
+
+        # 6. Outlook/Hotmail/Live blocked in auto with clear OAuth2 explanation, allowed in custom
+        for ms_addr in ("u@outlook.com", "u@hotmail.com", "u@live.cn", "u@msn.com", "u@outlook.jp"):
+            with self.assertRaises(agent.AgentError) as cm_ms:
+                agent.resolve_email_config({"preset": "auto", "protocol": "imap", "email": ms_addr, "password": "pw"})
+            self.assertIn("OAuth2", str(cm_ms.exception))
+        cfg_ms_custom = agent.resolve_email_config({
+            "preset": "custom", "protocol": "imap", "email": "u@outlook.com", "password": "pw",
+            "incoming_server": "127.0.0.1:1143", "smtp_server": "127.0.0.1:1025",
+        })
+        self.assertEqual(cfg_ms_custom["incoming_server"], "127.0.0.1")
+        self.assertEqual(cfg_ms_custom["incoming_port"], 1143)
+
+        # 7. Fullwidth @ / :, scheme prefixes, host:port, and validation
+        cfg_fw = agent.resolve_email_config({
+            "preset": "custom", "protocol": "imap", "email": "Alice\uff20MyCorp.COM", "password": "pw",
+            "incoming_server": "imaps://IMAP.MYCORP.COM/",
+            "smtp_server": "smtp.mycorp.com\uff1a587",
+        })
+        self.assertEqual(cfg_fw["email"], "Alice@mycorp.com")
+        self.assertEqual(cfg_fw["incoming_server"], "imap.mycorp.com")
+        self.assertEqual(cfg_fw["incoming_port"], 993)
+        self.assertEqual(cfg_fw["incoming_ssl"], "SSL")
+        self.assertEqual(cfg_fw["smtp_server"], "smtp.mycorp.com")
+        self.assertEqual(cfg_fw["smtp_port"], 587)
+        self.assertEqual(cfg_fw["smtp_ssl"], "TLS")
+        self.assertIs(cfg_fw["append_to_sent_folder"], True)
+
+        for bad_email in ("no-at", "a@.com", "a@b.", "a@b..c", "a b@c.com"):
+            with self.assertRaises(agent.AgentError):
+                agent.normalize_email_address(bad_email)
+        for bad_srv in ("bad:0", "bad:70000", "bad:abc", "bad:1:2", "imap.中文.com", "imap.a.com/path"):
+            with self.assertRaises(agent.AgentError):
+                agent._parse_server_endpoint(bad_srv, "imap")
+
+        # 8. Real Q10 PIM error formatting + secret redaction + Python 3 bytes-repr cleanup
+        err_auth = agent.format_pim_error({
+            "exc_type": "pim.exception.network.ServerAuthenticationError",
+            "exc_value": "Auth failed with MYSECRET999",
+            "exc_kwds": {"server": "imap.163.com", "port": 993, "service": "imap", "errstr": "b'Login fail MYSECRET999'"},
+        }, "", "MYSECRET999")
+        self.assertIn("认证失败", err_auth)
+        self.assertIn("imap.163.com:993", err_auth)
+        self.assertNotIn("MYSECRET999", err_auth)
+        self.assertNotIn("b'Login", err_auth)
+        self.assertIn("[Login fail (secret)]", err_auth)
+
+        err_dns = agent.format_pim_error({
+            "exc_type": "pim.exception.network.NoAddressForHostError",
+            "exc_value": "DNS failed",
+            "exc_kwds": {"host": "imap.invalid", "port": 993, "service": "imap"},
+        }, "", "")
+        self.assertIn("无法解析服务器地址", err_dns)
+        self.assertIn("imap.invalid:993", err_dns)
+
+        err_eof = agent.format_pim_error({
+            "exc_type": "pim.exception.network.ServerCommunicationError",
+            "exc_value": "无法连接服务器",
+            "exc_kwds": {"server": "smtp.qq.com", "port": 465, "errstr": "Connection unexpectedly closed (EOF)"},
+        }, "", "")
+        self.assertIn("连接被服务器中断", err_eof)
+        self.assertIn("smtp.qq.com:465", err_eof)
+        self.assertIn("授权码错误", err_eof)
+
+        err_pop = agent.format_pim_error({
+            "exc_type": "pim.exception.network.ServerAuthenticationError",
+            "exc_value": "Auth failed",
+            "exc_kwds": {"server": "pop.163.com", "port": 995, "service": "pop", "errstr": "-ERR Unable to log on"},
+        }, "", "")
+        self.assertIn("收信(POP)", err_pop)
+        self.assertIn("POP/SMTP", err_pop)
+
+    def test_agent_email_add_action_payloads_and_preset_parity(self):
+        agent = load_module("octobb_agent_email_act", ROOT / "app" / "native" / "assets" / "agent.py")
+        imap_schema = {
+            "settings": {
+                "port": {"value": 993},
+                "smtp_port": {"value": 465},
+                "use_ssl": {"value": "SSL", "choices": ["OFF", "TLS", "SSL", "TLSOPTIONAL"]},
+                "smtp_use_ssl": {"value": "SSL", "choices": ["OFF", "TLS", "SSL", "TLSOPTIONAL"]},
+                "append_to_sent_folder": {"value": True},
+            }
+        }
+        pop_schema = {
+            "settings": {
+                "port": {"value": 110},
+                "smtp_port": {"value": 25},
+                "use_ssl": {"value": False},
+                "smtp_use_ssl": {"value": "OFF", "choices": ["OFF", "TLS", "SSL", "TLSOPTIONAL"]},
+            }
+        }
+
+        def run_add(req_obj, post_code=201, post_resp=None):
+            posted = []
+            emitted = {}
+
+            class DummyClient:
+                def close(self):
+                    pass
+
+            def fake_pim_call(_token, method, path, payload=None, timeout=60):
+                if method == "GET" and path == "/accounts/providers/imapemail":
+                    return 200, json.dumps(imap_schema).encode("utf-8")
+                if method == "GET" and path == "/accounts/providers/popemail":
+                    return 200, json.dumps(pop_schema).encode("utf-8")
+                if method == "GET" and path == "/accounts":
+                    return 200, b"[]"
+                if method == "POST" and path == "/accounts":
+                    posted.append(payload)
+                    body = json.dumps(post_resp if post_resp is not None else {"id": 42}).encode("utf-8")
+                    return post_code, body
+                raise AssertionError("unexpected call: %s %s" % (method, path))
+
+            with tempfile.TemporaryDirectory() as tmp:
+                req_file = os.path.join(tmp, "email.req")
+                with open(req_file, "wb") as handle:
+                    handle.write(json.dumps(req_obj).encode("utf-8"))
+                with mock.patch.object(agent, "EMAIL_REQ_PRIVATE", req_file), \
+                     mock.patch.object(agent, "EMAIL_REQ_SHARED", os.path.join(tmp, "shared.req")), \
+                     mock.patch.object(agent, "pim_open_session", return_value=(DummyClient(), "tok")), \
+                     mock.patch.object(agent, "pim_call", side_effect=fake_pim_call), \
+                     mock.patch.object(agent, "email_list_safe", return_value=[]), \
+                     mock.patch.object(agent, "emit", side_effect=lambda p: emitted.update(p) or 0):
+                    agent.email_add_action()
+                self.assertFalse(os.path.exists(req_file))
+            return emitted, posted
+
+        # 163 IMAP: SSL 993/465 + append_to_sent_folder=False
+        out_163, posted_163 = run_add({"preset": "auto", "protocol": "imap", "email": "a@163.com", "password": "secret163"})
+        self.assertTrue(out_163["ok"])
+        s163 = posted_163[0]["settings"]
+        self.assertEqual(s163["use_ssl"], "SSL")
+        self.assertEqual(s163["port"], 993)
+        self.assertEqual(s163["smtp_use_ssl"], "SSL")
+        self.assertEqual(s163["smtp_port"], 465)
+        self.assertIs(s163["append_to_sent_folder"], False)
+
+        # 163 POP: bool use_ssl=True + uppercase smtp_use_ssl="SSL" + ports 995/465
+        out_pop, posted_pop = run_add({"preset": "auto", "protocol": "pop", "email": "a@163.com", "password": "secret163"})
+        self.assertTrue(out_pop["ok"])
+        spop = posted_pop[0]["settings"]
+        self.assertIs(spop["use_ssl"], True)
+        self.assertEqual(spop["port"], 995)
+        self.assertEqual(spop["smtp_use_ssl"], "SSL")
+        self.assertEqual(spop["smtp_port"], 465)
+        self.assertNotIn("append_to_sent_folder", spop)
+
+        # iCloud IMAP: 993/SSL + 587/TLS + does NOT disable append_to_sent_folder
+        out_ic, posted_ic = run_add({"preset": "auto", "protocol": "imap", "email": "a@icloud.com", "password": "xxxx-xxxx-xxxx-xxxx"})
+        self.assertTrue(out_ic["ok"])
+        sic = posted_ic[0]["settings"]
+        self.assertEqual(sic["use_ssl"], "SSL")
+        self.assertEqual(sic["port"], 993)
+        self.assertEqual(sic["smtp_use_ssl"], "TLS")
+        self.assertEqual(sic["smtp_port"], 587)
+        self.assertNotIn("append_to_sent_folder", sic)
+
+        # HTTP 500 error from BB10 PIM produces friendly Chinese error & redacts password
+        out_err, _ = run_add(
+            {"preset": "auto", "protocol": "imap", "email": "a@163.com", "password": "SUPER_SECRET_PW"},
+            post_code=500,
+            post_resp={
+                "exc_type": "pim.exception.network.ServerAuthenticationError",
+                "exc_value": "bad SUPER_SECRET_PW",
+                "exc_kwds": {"server": "imap.163.com", "port": 993, "service": "imap", "errstr": "Login fail"},
+            },
+        )
+        self.assertFalse(out_err["ok"])
+        self.assertIn("认证失败", out_err["error"])
+        self.assertNotIn("SUPER_SECRET_PW", out_err["error"])
+
+        # Strict 1:1 parity across EmailPage.qml, toolscontroller.cpp, and agent.py
+        qml_text = (ROOT / "app" / "native" / "assets" / "EmailPage.qml").read_text(encoding="utf-8")
+        cpp_text = (ROOT / "app" / "native" / "src" / "toolscontroller.cpp").read_text(encoding="utf-8")
+        self.assertNotIn("selectedIndex === 7", qml_text)
+        self.assertNotIn("selectedIndex !== 7", qml_text)
+        self.assertNotIn("pIdx > 7", cpp_text)
+
+        m_box = re.search(r"DropDown\s*\{\s*id:\s*presetBox(.*?)\n\s*\}", qml_text, re.S)
+        self.assertIsNotNone(m_box)
+        qml_presets = re.findall(r'Option\s*\{[^}]*value:\s*"([^"]+)"', m_box.group(1))
+
+        m_cpp = re.search(r"kEmailPresets\[\]\s*=\s*\{(.*?)\};", cpp_text, re.S)
+        self.assertIsNotNone(m_cpp)
+        cpp_presets = re.findall(r'"([^"]+)"', m_cpp.group(1))
+
+        agent_presets = ["auto"] + [p["id"] for p in agent.EMAIL_PRESETS] + ["custom"]
+        self.assertEqual(qml_presets, agent_presets)
+        self.assertEqual(cpp_presets, agent_presets)
 
 
 if __name__ == "__main__":

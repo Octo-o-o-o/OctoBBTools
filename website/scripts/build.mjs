@@ -60,7 +60,7 @@ const byId = Object.fromEntries(catalog.items.map((item) => [item.id, item]));
 
 const barDesc = fs.readFileSync(path.join(repoRoot, 'app', 'native', 'bar-descriptor.xml'), 'utf-8');
 const verNum = (barDesc.match(/<versionNumber>([^<]+)<\/versionNumber>/) || [])[1] || '1.0.0';
-const buildId = (barDesc.match(/<buildId>([^<]+)<\/buildId>/) || [])[1] || '14';
+const buildId = (barDesc.match(/<buildId>([^<]+)<\/buildId>/) || [])[1] || '15';
 const appVersion = `${verNum}.${buildId}`;
 
 const authPkg = path.join(repoRoot, 'dist', 'packages', 'auth');

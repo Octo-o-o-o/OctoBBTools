@@ -3,12 +3,14 @@ import bb.cascades 1.4
 Page {
     id: emailRoot
 
+    property bool isCustomPreset: presetBox.selectedOption ? (presetBox.selectedOption.value === "custom") : false
+
     function clearSecret() {
         passField.text = ""
     }
 
     function submitEmail() {
-        var useAdvanced = (presetBox.selectedIndex === 7 || advancedServers.checked)
+        var useAdvanced = (emailRoot.isCustomPreset || advancedServers.checked)
         tools.addEmail(
             presetBox.selectedIndex,
             useAdvanced ? protocolBox.selectedIndex : 0,
@@ -164,11 +166,19 @@ Page {
                         enabled: !tools.busy
                         Option { text: "\u81ea\u52a8\u8bc6\u522b\uff08\u63a8\u8350\uff09"; value: "auto"; selected: true }
                         Option { text: "QQ / Foxmail"; value: "qq" }
-                        Option { text: "163 \u90ae\u7bb1"; value: "163" }
-                        Option { text: "126 \u90ae\u7bb1"; value: "126" }
+                        Option { text: "163 / VIP163 / 188 \u90ae\u7bb1"; value: "163" }
+                        Option { text: "126 / VIP126 \u90ae\u7bb1"; value: "126" }
                         Option { text: "Yeah \u90ae\u7bb1"; value: "yeah" }
-                        Option { text: "\u65b0\u6d6a\u90ae\u7bb1"; value: "sina" }
+                        Option { text: "\u65b0\u6d6a\u90ae\u7bb1 (sina.com / .cn)"; value: "sina" }
                         Option { text: "\u963f\u91cc\u4e91\u90ae\u7bb1"; value: "aliyun" }
+                        Option { text: "139 \u90ae\u7bb1\uff08\u4e2d\u56fd\u79fb\u52a8\uff09"; value: "139" }
+                        Option { text: "189 \u90ae\u7bb1\uff08\u4e2d\u56fd\u7535\u4fe1\uff09"; value: "189" }
+                        Option { text: "\u641c\u72d0\u90ae\u7bb1"; value: "sohu" }
+                        Option { text: "iCloud \u90ae\u7bb1\uff08\u5e94\u7528\u4e13\u7528\u5bc6\u7801\uff09"; value: "icloud" }
+                        Option { text: "Gmail\uff08\u9700\u4ee3\u7406 + \u5e94\u7528\u5bc6\u7801\uff09"; value: "gmail" }
+                        Option { text: "\u817e\u8baf\u4f01\u4e1a\u90ae\uff08\u81ea\u5b9a\u4e49\u57df\u540d\uff09"; value: "exmail_qq" }
+                        Option { text: "\u963f\u91cc\u4f01\u4e1a\u90ae\uff08\u81ea\u5b9a\u4e49\u57df\u540d\uff09"; value: "qiye_aliyun" }
+                        Option { text: "\u7f51\u6613\u4f01\u4e1a\u90ae\uff08\u81ea\u5b9a\u4e49\u57df\u540d\uff09"; value: "qiye_163" }
                         Option { text: "\u5176\u4ed6\u81ea\u5b9a\u4e49\u90ae\u7bb1"; value: "custom" }
                     }
 
@@ -182,7 +192,7 @@ Page {
 
                     TextField {
                         id: passField
-                        hintText: "IMAP \u6388\u6743\u7801\u6216\u5bc6\u7801\uff08\u7528\u5b8c\u5373\u6e05\uff0c\u4e0d\u5199\u65e5\u5fd7\uff09"
+                        hintText: "IMAP \u6388\u6743\u7801\u6216\u5e94\u7528\u5bc6\u7801\uff08\u7528\u5b8c\u5373\u6e05\uff0c\u4e0d\u5199\u65e5\u5fd7\uff09"
                         inputMode: TextFieldInputMode.Password
                         enabled: !tools.busy
                         topMargin: 10
@@ -197,14 +207,14 @@ Page {
 
                     CheckBox {
                         id: advancedServers
-                        visible: presetBox.selectedIndex !== 7
+                        visible: !emailRoot.isCustomPreset
                         text: "\u624b\u52a8\u8bbe\u7f6e\u6536\u53d1\u670d\u52a1\u5668\uff08\u9009\u586b\uff09"
                         enabled: !tools.busy
                         topMargin: 12
                     }
 
                     Container {
-                        visible: presetBox.selectedIndex === 7 || advancedServers.checked
+                        visible: emailRoot.isCustomPreset || advancedServers.checked
                         horizontalAlignment: HorizontalAlignment.Fill
                         topPadding: 8
                         layout: StackLayout { orientation: LayoutOrientation.TopToBottom }
@@ -219,7 +229,7 @@ Page {
 
                         TextField {
                             id: incomingField
-                            hintText: "\u6536\u4fe1\u670d\u52a1\u5668\uff0c\u4f8b\u5982 imap.example.com"
+                            hintText: "\u6536\u4fe1\u670d\u52a1\u5668\uff0c\u5982 imap.example.com \u6216 host:993"
                             inputMode: TextFieldInputMode.Url
                             enabled: !tools.busy
                             topMargin: 10
@@ -227,7 +237,7 @@ Page {
 
                         TextField {
                             id: smtpField
-                            hintText: "\u53d1\u4fe1 SMTP \u670d\u52a1\u5668\uff0c\u4f8b\u5982 smtp.example.com"
+                            hintText: "\u53d1\u4fe1 SMTP \u670d\u52a1\u5668\uff0c\u5982 smtp.example.com \u6216 host:587"
                             inputMode: TextFieldInputMode.Url
                             enabled: !tools.busy
                             topMargin: 10
@@ -271,7 +281,7 @@ Page {
                         bottomMargin: 4
                     }
                     Label {
-                        text: "QQ\u3001163\u3001126\u3001Yeah\u3001\u65b0\u6d6a\u3001\u963f\u91cc\u4e91\u7b49\u90ae\u7bb1\u8bf7\u5148\u5728\u7f51\u9875\u7aef\u5f00\u542f IMAP\uff0c\u5e76\u586b\u5199\u751f\u6210\u7684\u201c\u6388\u6743\u7801\u201d\uff08\u4e0d\u662f\u767b\u5f55\u5bc6\u7801\uff09\u3002\u8d26\u53f7\u76f4\u63a5\u5199\u5165\u7cfb\u7edf Hub\uff0c\u624b\u673a\u76f4\u8fde\u90ae\u4ef6\u670d\u52a1\u5668\uff0c\u4e0d\u7ecf\u8fc7\u4efb\u4f55\u4e2d\u8f6c\u3002"
+                        text: "\u4e3b\u6d41\u90ae\u7bb1\uff08QQ / 163 / 126 / Yeah / \u65b0\u6d6a / \u963f\u91cc\u4e91 / 139 / 189 / \u641c\u72d0 / iCloud / Gmail \u53ca\u817e\u8baf\u3001\u963f\u91cc\u3001\u7f51\u6613\u4f01\u4e1a\u90ae\uff09\u8bf7\u5148\u5728\u7f51\u9875\u7aef\u5f00\u542f IMAP\uff0c\u5e76\u586b\u5199\u201c\u6388\u6743\u7801/\u5e94\u7528\u4e13\u7528\u5bc6\u7801\u201d\uff08\u975e\u767b\u5f55\u5bc6\u7801\uff09\u3002\u81ea\u5b9a\u4e49\u90ae\u7bb1\u652f\u6301 host:\u7aef\u53e3\uff08\u5982 :587 \u81ea\u52a8 STARTTLS\uff09\u3002\u8d26\u53f7\u76f4\u63a5\u5199\u5165\u7cfb\u7edf Hub\uff0c\u624b\u673a\u76f4\u8fde\u90ae\u4ef6\u670d\u52a1\u5668\uff0c\u4e0d\u7ecf\u8fc7\u4efb\u4f55\u4e2d\u8f6c\u3002"
                         multiline: true
                         textFormat: TextFormat.Plain
                         textStyle.color: Color.create("#555B55")
