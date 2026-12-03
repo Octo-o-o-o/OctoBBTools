@@ -33,6 +33,7 @@ class ToolsController : public QObject {
     Q_PROPERTY(QString notice READ notice NOTIFY changed)
     Q_PROPERTY(QString readySummary READ readySummary NOTIFY changed)
     Q_PROPERTY(bool allReady READ allReady NOTIFY changed)
+    Q_PROPERTY(bool canInstallAll READ canInstallAll NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool refreshing READ refreshing NOTIFY changed)
     Q_PROPERTY(bool working READ working NOTIFY changed)
@@ -41,6 +42,7 @@ class ToolsController : public QObject {
     Q_PROPERTY(QString emailNotice READ emailNotice NOTIFY emailChanged)
     Q_PROPERTY(bool emailLoaded READ emailLoaded NOTIFY emailChanged)
     Q_PROPERTY(bool fontActive READ fontActive NOTIFY fontChanged)
+    Q_PROPERTY(bool fontCanRestore READ fontCanRestore NOTIFY fontChanged)
     Q_PROPERTY(bool fontBootEnabled READ fontBootEnabled NOTIFY fontChanged)
     Q_PROPERTY(bool fontLoaded READ fontLoaded NOTIFY fontChanged)
     Q_PROPERTY(QString fontStatusText READ fontStatusText NOTIFY fontChanged)
@@ -54,11 +56,12 @@ public:
     explicit ToolsController(QObject *parent = 0);
 
     bb::cascades::DataModel *items() const { return m_items; }
-    QString appVersion() const { return QString::fromLatin1("1.0.0.13"); }
+    QString appVersion() const { return QString::fromLatin1("1.0.0.14"); }
     QString statusText() const { return m_statusText; }
     QString notice() const { return m_notice; }
     QString readySummary() const { return m_readySummary; }
     bool allReady() const { return m_allReady; }
+    bool canInstallAll() const { return m_canInstallAll; }
     bool busy() const { return m_busy; }
     bool refreshing() const { return m_refreshing; }
     bool working() const { return m_busy || m_refreshing; }
@@ -67,6 +70,7 @@ public:
     QString emailNotice() const { return m_emailNotice; }
     bool emailLoaded() const { return m_emailLoaded; }
     bool fontActive() const { return m_fontActive; }
+    bool fontCanRestore() const { return m_fontCanRestore; }
     bool fontBootEnabled() const { return m_fontBootEnabled; }
     bool fontLoaded() const { return m_fontLoaded; }
     QString fontStatusText() const { return m_fontStatusText; }
@@ -121,6 +125,7 @@ private slots:
     void onProcessTimeout();
     void onFontFileSelected(const QStringList &selectedFiles);
     void onFontPickerCanceled();
+    void onInvokeFinished();
 
 private:
     QString assetPath(const QString &name) const;
@@ -130,9 +135,11 @@ private:
     void loadInitialRows();
     bool loadStatusCache();
     void saveStatusCache(const QByteArray &jsonLine);
+    void invokeAppTarget(const QString &id, const QString &title, const QString &target);
     void submitJob(const QString &action, const QString &itemId, int timeoutMs,
                    bool mutating, bool forceSyncAssets,
-                   const QByteArray &reqPayload = QByteArray());
+                   const QByteArray &reqPayload = QByteArray(),
+                   bool silent = false);
     void finishJob(bool ok, const QByteArray &jsonLine, const QString &errorText);
     void applyItemsResult(const QVariantMap &map, const QByteArray &rawLine, bool fromCache);
     void applyEmailStatusResult(bool ok, const QByteArray &line, const QString &err);
@@ -181,6 +188,7 @@ private:
     QString m_pendingItemId;
     int m_pendingTimeoutMs;
     bool m_pendingMutating;
+    bool m_pendingSilent;
     QByteArray m_pendingPayload;
 
     QString m_statusText;
@@ -191,6 +199,7 @@ private:
     QString m_emailNotice;
     bool m_emailLoaded;
     bool m_fontActive;
+    bool m_fontCanRestore;
     bool m_fontBootEnabled;
     bool m_fontLoaded;
     QString m_fontStatusText;
@@ -200,6 +209,7 @@ private:
     QString m_fontRegularPath;
     QString m_fontBoldPath;
     bool m_allReady;
+    bool m_canInstallAll;
     bool m_busy;
     bool m_refreshing;
     bool m_initialized;

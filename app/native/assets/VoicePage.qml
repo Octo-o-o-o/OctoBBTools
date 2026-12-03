@@ -16,7 +16,11 @@ Page {
     }
 
     function submitSave() {
-        voice.save(provider.selectedIndex, keyField.text, endpointField.text, languageField.text, modelField.text)
+        var idx = provider.selectedIndex
+        var key = (idx > 0) ? keyField.text : ""
+        var ep = (idx >= 2) ? endpointField.text : ""
+        var mdl = (idx === 3) ? modelField.text : "whisper-1"
+        voice.save(idx, key, ep, languageField.text, mdl)
     }
 
     function cleanup() {
@@ -96,6 +100,7 @@ Page {
                         layout: StackLayout { orientation: LayoutOrientation.TopToBottom }
 
                         Container {
+                            horizontalAlignment: HorizontalAlignment.Fill
                             layout: StackLayout { orientation: LayoutOrientation.LeftToRight }
                             Label {
                                 text: voice.statusText
@@ -255,7 +260,7 @@ Page {
                         bottomMargin: 4
                     }
                     Label {
-                        text: "\u5728\u4efb\u610f\u8f93\u5165\u6846\u957f\u6309\u5b9e\u4f53\u952e\u76d8 0 \u952e\u8bf4\u8bdd\uff0c\u8bf4\u5b8c\u677e\u5f00\u5373\u53ef\u81ea\u52a8\u8f6c\u5199\u3002\u9ed8\u8ba4 Edge \u514d\u8d39\u4e14\u65e0\u9700\u5bc6\u94a5\uff1b\u5982\u586b\u5199\u7b2c\u4e09\u65b9\u5bc6\u94a5\uff0c\u4ec5\u4fdd\u5b58\u5728\u672c\u673a\u3002"
+                        text: "\u5728\u4efb\u610f\u8f93\u5165\u6846\u957f\u6309\u5b9e\u4f53\u952e\u76d8 0 \u952e\uff08Passport \u53ef\u957f\u6309\u8bed\u97f3\u952e\u6216\u70b9\u5c4f\u5e55\u9ea6\u514b\u98ce\u56fe\u6807\uff09\u8bf4\u8bdd\uff0c\u8bf4\u5b8c\u677e\u5f00\u5373\u53ef\u81ea\u52a8\u8f6c\u5199\u3002\u9ed8\u8ba4 Edge \u514d\u8d39\u4e14\u65e0\u9700\u5bc6\u94a5\uff1b\u5982\u586b\u5199\u7b2c\u4e09\u65b9\u5bc6\u94a5\uff0c\u4ec5\u4fdd\u5b58\u5728\u672c\u673a\u3002"
                         multiline: true
                         textFormat: TextFormat.Plain
                         textStyle.color: Color.create("#555B55")

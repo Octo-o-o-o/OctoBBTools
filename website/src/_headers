@@ -9,9 +9,14 @@
 /index.html
   Cache-Control: no-cache
 
-/downloads/*.bar
+/downloads/octobbtools.bar
   Content-Type: application/octet-stream
   Content-Disposition: attachment; filename="octobbtools.bar"
+  Cache-Control: public, max-age=3600
+
+/downloads/bb10-authenticator.bar
+  Content-Type: application/octet-stream
+  Content-Disposition: attachment; filename="bb10-authenticator.bar"
   Cache-Control: public, max-age=3600
 
 /site-assets/fonts/*

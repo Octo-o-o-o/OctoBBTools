@@ -129,6 +129,7 @@ Page {
 
             // Official Links
             Container {
+                horizontalAlignment: HorizontalAlignment.Fill
                 topMargin: 18
                 layout: StackLayout { orientation: LayoutOrientation.LeftToRight }
                 Button {
@@ -246,13 +247,13 @@ Page {
                         topMargin: 22
                         bottomMargin: 14
                         imageSource: "asset:///support/" + aboutPage.provider + "-" + aboutPage.amount + ".png"
-                        scalingMethod: ScalingMethod.None
-                        preferredWidth: 264
-                        preferredHeight: 264
-                        minWidth: 264
-                        minHeight: 264
-                        maxWidth: 264
-                        maxHeight: 264
+                        scalingMethod: ScalingMethod.AspectFit
+                        preferredWidth: ui.du(34)
+                        preferredHeight: ui.du(34)
+                        minWidth: ui.du(34)
+                        minHeight: ui.du(34)
+                        maxWidth: ui.du(34)
+                        maxHeight: ui.du(34)
                         horizontalAlignment: HorizontalAlignment.Center
                         accessibility.name: "\u4f5c\u8005\u6536\u6b3e\u4e8c\u7ef4\u7801"
                     }

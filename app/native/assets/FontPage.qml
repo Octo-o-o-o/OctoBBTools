@@ -322,7 +322,7 @@ Page {
                         text: "\u4e00\u952e\u8fd8\u539f\u539f\u5382\u9ed1\u4f53"
                         horizontalAlignment: HorizontalAlignment.Fill
                         topMargin: 10
-                        enabled: !tools.busy && tools.fontActive
+                        enabled: !tools.busy && (tools.fontActive || tools.fontCanRestore)
                         onClicked: restoreConfirm.show()
                     }
                 }

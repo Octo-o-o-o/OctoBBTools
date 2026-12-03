@@ -8,13 +8,13 @@
 
 ## 目录与打包策略（Schema v2）
 
-构建时 `tools/package_lib.py` 从各上游仓库读取已验证产物并计算 SHA-256 写入 `catalog.json`，并将 6 项轻量包直接内置进 `OctoBBTools.bar`（总 BAR 约 **1.58 MB**）：
+构建时 `tools/package_lib.py` 从各上游仓库读取已验证产物并计算 SHA-256 写入 `catalog.json`，并将 6 项轻量包直接内置进 `OctoBBTools.bar`（总 BAR 约 **1.60 MB**）：
 
 | 编号 | 名称 | 分区 | 类型 | 体积 | 打包方式 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `weather` | 系统天气 | 内置功能 | `patch` | ~11 KB | **内置** | 修复自带天气库与本地守护，点行直接打开系统天气 |
-| `map` | 系统地图 | 内置功能 | `patch` | ~30 KB | **内置** | 修复自带地图瓦片/多路段路线规划、详情页 `libRenderEngine3d.so` 预览图、系统 `rimlocp` 室内定位与 `localsearchservice` 搜索/联想及 `placesservice` ACL，零改动 `/base` 且保留原版备份可还原 |
-| `voice` | 语音输入 | 内置功能 | `patch` | ~17 KB | **内置** | 部署本机听写网关与 Dragon 重定向 + **内置设置页**（默认 Edge 免费免配置） |
+| `weather` | 系统天气 | 内置功能 | `patch` | ~15 KB | **内置** | 修复自带天气库与本地守护，点行直接打开系统天气 |
+| `map` | 系统地图 | 内置功能 | `patch` | ~34 KB | **内置** | 修复自带地图瓦片/多路段路线规划、详情页 `libRenderEngine3d.so` 预览图、系统 `rimlocp` 室内定位与 `localsearchservice` 搜索/联想及 `placesservice` ACL，零改动 `/base` 且保留原版备份可还原 |
+| `voice` | 语音输入 | 内置功能 | `patch` | ~18 KB | **内置** | 部署本机听写网关与 Dragon 重定向 + **内置设置页**（默认 Edge 免费免配置） |
 | `email` | 系统邮箱 | 内置功能 | `tool` | 内置 | **内置** | **内置 Hub 邮箱向导**（QQ/163/126/Yeah/新浪/阿里云/自定义，直写系统 PIM） |
 | `font` | 系统字体 | 内置功能 | `tool` | 内置 | **内置** | **内置中文系统字体引擎**：校验 `.ttf` 结构、对齐 SFNT `name` 表（`Monotype Hei GB18030`）、落盘 `/var/octobbtools_fonts` 并通过 QNX `ln -sPf` 挂载至 `MHeiM/MHeiB`（零改 `/base`），支持常规+可选独立粗体、开机自启持久、精准重建 Cascades Zygote 与一键还原 |
 | `recorder` | 通话录音 | 扩展应用 | `app` | ~289 KB | **内置** | 离线一键安装/升级/打开 `com.octoooo.bb10recorder`（`0.1.0.3`） |
@@ -32,8 +32,8 @@
 
 ## Root 通信、性能与开机自启
 
-- **直连 `/bin/__root`（零常驻后台）**：`ToolsController` 使用完全异步的 `QProcess` 通过内存 stdin/stdout 管道按需调用 AutoRoot V4 提供的 `/bin/__root`（备选 `/base/bin/__root`），无需预装 `root_helper.py` 守护进程，也无需电脑脚本引导；安装重任务期间保持屏幕常亮，结束后恢复。
-- **前端性能与冷启秒开**：启动时先渲染本地 `cache.json` / 内置目录并在事件循环后静默刷新；使用 `replace()` 原地刷新不闪屏；列表颜色提升至 `ListView` 属性避免滚动分配；`agent.py` 缓存 `/apps` 与启动脚本，地图库按精确偏移读取约 30 字节校验，拉起应用免二次全量扫描。
+- **直连 `/bin/__root`（零常驻后台）**：`ToolsController` 使用完全异步的 `QProcess` 通过内存 stdin/stdout 管道按需调用 AutoRoot V4 提供的 `/base/bin/u_root` / `/bin/__root`，私有配置在 `umask 077` 下写入后切换 `umask 022` 执行 `agent.py` 并每次冷启重申 `pathtrust`，确保系统服务目录均为 `0755` 可遍历；无需预装 `root_helper.py` 守护进程，也无需电脑脚本引导；安装重任务期间保持屏幕常亮，结束后恢复。
+- **前端性能与冷启秒开**：启动时先按 `catalog.json` 动态核对本地 `cache.json` 秒开渲染并在事件循环后静默刷新；使用 `replace()` 原地刷新不闪屏；列表颜色提升至 `ListView` 属性避免滚动分配；`agent.py` 缓存 `/apps` 与启动脚本，安装扩展应用时递归 `pathtrust` 全部可执行文件与 ELF 动态库，一键安装逐项隔离异常不中断，拉起应用失败时自动回退系统 launcher 控制通道。
 - **隐私与自启边界**：
   - 邮箱授权码与字体请求均经内存管道直接写入 root 私有 `0700` 目录（`/var/octobbtools/email.req` / `font.req`）并在 `finally` 中立即销毁，绝不接触共享存储或日志。
   - `/var/rootdata/install.sh` 仅在启用对应能力时保留独立边界钩子（`bb10-weather-boot2`、`bb10-map-boot-start`、`bb10-voice-boot-start`、`bb10-font-boot-start`），工具箱本身零开机钩子。

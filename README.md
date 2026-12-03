@@ -1,7 +1,7 @@
 # OctoBBTools — 黑莓 10 一站式原生工具箱
 
 > **常用的直接用，大的按需装。**  
-> 面向已刷入 **AutoRoot V4** 的 BlackBerry 10（OS `10.3.3.3216`，Q10 / Classic Q20 实机验证）的一体化原生 Cascades 工具箱，由 **[OctoLab（千手实验室）](https://octoooo.com)** 制作与维护。
+> 面向已刷入 **AutoRoot V4** 的 BlackBerry 10（OS `10.3.3.3216`，适配 Q10 / Classic Q20 / Passport）的一体化原生 Cascades 工具箱，由 **[OctoLab（千手实验室）](https://octoooo.com)** 制作与维护。
 
 - **项目官网与直接下载**：[bbtools.octoooo.com](https://bbtools.octoooo.com)
 - **GitHub Releases**：[Octo-o-o-o/OctoBBTools/releases](https://github.com/Octo-o-o-o/OctoBBTools/releases)
@@ -10,17 +10,17 @@
 
 ---
 
-## 核心能力（v1.0.0.13 · 5 项内置功能 + 4 款独立应用）
+## 核心能力（v1.0.0.14 · 5 项内置功能 + 4 款独立应用）
 
-单个 **`octobbtools.bar`（约 1.58 MB）** 即装即用，无需预装后台常驻助手，也不增加工具箱自身的开机钩子。
+单个 **`octobbtools.bar`（约 1.60 MB）** 即装即用，无需预装后台常驻助手，也不增加工具箱自身的开机钩子。
 
 ### 01 · 五项内置系统功能（不给主屏幕添零散图标）
 
 | 功能 | 说明 | 关键特性 |
 | --- | --- | --- |
-| **系统天气** | 恢复 BB10 自带天气应用与锁屏卡片实时联网 | 免账号、本机独立联网更新、重启自动恢复 |
-| **系统地图** | 恢复 BB10 自带地图定位、搜索与多路段路线规划 | 国内高德 / 海外 Bing 瓦片、系统 `rimlocp` 室内定位、`localsearchservice` 实时联想与 `placesservice` ACL 修复、详情页 `libRenderEngine3d.so` 预览图、保留原版备份可还原 |
-| **语音输入** | 在任意输入框长按物理键盘 `0` 键说话转写 | 默认免费 Edge 引擎免填密钥开箱即用；内置设置页可随时切换 DeepSeek / Azure / 自定义接口 |
+| **系统天气** | 恢复 BB10 自带天气应用与锁屏卡片实时联网 | 免账号、国内/海外多源城市搜索与逆地理编码、无定位时智能 IP 兜底、重启自动恢复 |
+| **系统地图** | 恢复 BB10 自带地图定位、搜索与多路段路线规划 | 国内高德 / 海外 Bing 瓦片、ArcGIS/OSM 多源搜索与驾车/步行/骑行真实路线、系统 `rimlocp` 基站优先室内定位、`localsearchservice` 实时联想与 `placesservice` ACL 修复、详情页 `libRenderEngine3d.so` 预览图、保留原版备份可还原 |
+| **语音输入** | 在任意输入框长按物理键盘 `0` 键（Passport 长按语音键或点麦克风图标）说话转写 | 默认免费 Edge 引擎免填密钥开箱即用；内置设置页可随时切换 DeepSeek / Azure / 自定义接口 |
 | **系统邮箱** | 手机端免插电脑直连 BlackBerry Hub 邮箱 | 自动识别 QQ / 163 / 126 / 新浪 / 阿里云及自定义 IMAP/POP3；授权码经 root 私有内存管道直写后立刻销毁，不落共享存储 |
 | **系统字体** | 替换系统常规与粗体中文为任意 TrueType (`.ttf`) 字体 | 自动校验 SFNT 表并对齐 `Monotype Hei GB18030` 名称表、零改只读 `/base` 分区（QNX `ln -sPf`）、支持常规双覆盖或独立粗体、开机持久、精准重建 Cascades Zygote 与确认弹窗一键还原原厂黑体 |
 
@@ -43,7 +43,7 @@
 2. **安装到手机**：在手机上通过 `BARinstaller` 直接安装，或通过电脑端 `Sachesi` / `blackberry-deploy` 侧载安装。
 3. **打开并一键启用**：
    - 重启后请等待系统弹出「Root 成功」提示再打开 **OctoBBTools**；
-   - 首次打开允许 BB10 共享文件与网络权限提示，点击底部 **「一键安装」** 即可自动启用天气、地图、语音输入，并离线安装通话录音与 BB10 VoLTE；
+   - 首次打开允许 BB10 共享文件与网络权限提示，点击底部 **「一键安装」** 即可自动启用天气、地图、语音输入，并离线安装通话录音、BB10 VoLTE 与 BB10 验证器；
    - 点击 **「系统邮箱」** 或 **「系统字体」** 卡片即可按需配置 Hub 邮箱与自定义 `.ttf` 字体；
    - 如需安装 **BB-Chromium** 浏览器，从官网或 [BB-Chromium Releases](https://github.com/Octo-o-o-o/BB-Chromium/releases) 下载 `bb10-browser.bar` 放入手机 `downloads` 目录，回到工具箱点击 **BB-Chromium** 即可校验安装。
 
@@ -77,7 +77,7 @@ OctoBBTools/
 │       ├── src/                      # main.cpp / toolscontroller / voicecontroller / supportcontroller
 │       └── assets/                   # main.qml / VoicePage / EmailPage / FontPage / AboutPage / agent.py
 ├── tools/
-│   ├── package_lib.py                # 8 项能力目录生成、SHA-256 计算与 BAR/ZIP 封装
+│   ├── package_lib.py                # 9 项能力目录生成、SHA-256 计算与 BAR/ZIP 封装
 │   ├── accept_phones.py              # Q10 / Q20 USB 真机端到端验收脚本
 │   └── remote/                       # 设备侧状态探针与旧版清理辅助脚本
 ├── tests/
@@ -99,14 +99,14 @@ python -m unittest tests\test_octobbtools.py -v
 
 ### 2. 构建 `octobbtools.bar`（需 Docker）
 
-`tools/package_lib.py` 会从本地关联上游仓库读取天气、地图、语音修复脚本以及通话录音、BB10 VoLTE、BB-Chromium 的已验证 BAR 包（可按需修改 `tools/package_lib.py` 中的本地路径指向你克隆的上游仓库），随后通过容器化 [`xiazy/blackberry10-toolchain`](https://github.com/xiazy/blackberry10-toolchain) 交叉编译并打包：
+`tools/package_lib.py` 会从本地关联上游仓库读取天气、地图、语音修复脚本以及通话录音、BB10 VoLTE、BB10 验证器、BB-Chromium 的已验证 BAR 包（可按需修改 `tools/package_lib.py` 中的本地路径指向你克隆的上游仓库），随后通过容器化 [`xiazy/blackberry10-toolchain`](https://github.com/xiazy/blackberry10-toolchain) 交叉编译并打包：
 
 ```powershell
 python app\build_app.py
 ```
 
 输出产物位于：
-- `dist\octobbtools.bar`（主安装包，内置全部轻量修复、通话录音、VoLTE 及 5 页原生 Cascades UI）
+- `dist\octobbtools.bar`（主安装包，内置全部轻量修复、通话录音、VoLTE、验证器及 5 页原生 Cascades UI）
 - `dist\octobbtools-install.zip`（`/var/rootdata/installer` 自动注册格式）
 - `dist\packages\browser`（同步的 `BB-Chromium` 外部大包副本）
 

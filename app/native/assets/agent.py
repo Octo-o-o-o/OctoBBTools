@@ -126,12 +126,15 @@ def emit(payload):
     return 0 if payload.get("ok") else 1
 
 
-def result(ok, items, error="", email_accounts=None, font_summary=None):
+def result(ok, items, error="", email_accounts=None, font_summary=None, extra=None):
     payload = {"ok": True if ok else False, "error": error, "items": items}
     if email_accounts is not None:
         payload["email_accounts"] = email_accounts
     if font_summary is not None:
         payload["font_summary"] = font_summary
+    if isinstance(extra, dict):
+        for key, value in extra.items():
+            payload[key] = value
     return emit(payload)
 
 
@@ -166,6 +169,7 @@ def write_file(path, data, mode):
         os.fsync(descriptor)
     finally:
         os.close(descriptor)
+    os.chmod(temporary, mode)
     os.rename(temporary, path)
 
 
@@ -272,6 +276,7 @@ def package_candidates(item):
     if ext:
         paths.append(SHARED + "/" + ext)
         paths.append(DOWNLOADS + "/" + ext)
+        paths.append("/accounts/1000/removable/sdcard/downloads/" + ext)
     return paths
 
 
@@ -298,24 +303,49 @@ def find_verified_package(item, strict=False):
     return None
 
 
+def _dir_world_rx(path):
+    try:
+        return os.path.isdir(path) and ((os.stat(path).st_mode & 0o005) == 0o005)
+    except OSError:
+        return False
+
+
+def _file_world_r(path):
+    try:
+        return os.path.isfile(path) and ((os.stat(path).st_mode & 0o004) == 0o004)
+    except OSError:
+        return False
+
+
 def weather_current(data):
     folder = find_dir("sys.weather.")
     if not folder:
         return False
-    library = folder + "/native/lib/libweatherlib.so.1"
-    shim = "/var/bb10_weather/device/weather_shim.py"
+    lib_dir = folder + "/native/lib"
+    library = lib_dir + "/libweatherlib.so.1"
     addon = "/var/addons/bb10-weather/init/start.sh"
     if not os.path.isfile(addon):
+        return False
+    if not _dir_world_rx(lib_dir) or not _file_world_r(library):
+        return False
+    if not _dir_world_rx("/var/bb10_weather") or not _dir_world_rx("/var/bb10_weather/device"):
         return False
     hook_bytes = read_boot_hook()
     if b"bb10-weather-boot2" not in hook_bytes:
         return False
+    checks = (
+        ("device/weather_shim.py", "/var/bb10_weather/device/weather_shim.py"),
+        ("device/start.sh", "/var/bb10_weather/device/start.sh"),
+        ("device/patch_lib.py", "/var/bb10_weather/device/patch_lib.py"),
+        ("device/boot_hook.sh", "/var/bb10_weather/device/boot_hook.sh"),
+    )
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
-        expected = archive.read("device/weather_shim.py")
-        live_shim = read_file(shim, len(expected) + 1)
-        if live_shim != expected:
-            return False
+        for member, target in checks:
+            expected = archive.read(member)
+            live = read_file(target, len(expected) + 1)
+            if live != expected:
+                return False
         library_bytes = read_file(library, 4000000)
     except (OSError, IOError, KeyError, zipfile.BadZipfile, AgentError):
         return False
@@ -372,17 +402,20 @@ def map_current(data):
     addon = "/var/addons/bb10-map/init/start.sh"
     if not os.path.isfile(backup) or not os.path.isfile(addon):
         return False
+    if not _dir_world_rx("/var/bb10_map") or not _dir_world_rx("/var/bb10_map/device") or not _file_world_r(library):
+        return False
     if b"bb10-map-boot-start" not in read_boot_hook():
         return False
     if not map_binary_patched_file(library):
         return False
-    if os.path.isfile("/base/usr/lib/liblocalsearchservice.so") and not os.path.isfile("/var/bb10_map/liblocalsearchservice.so"):
-        return False
-    if (
-        os.path.isfile("/base/usr/lib/qt4/plugins/mapview-renderengine/libRenderEngine3d.so")
-        and not os.path.isfile(folder + "/native/lib/mapview-renderengine/libRenderEngine3d.so")
-    ):
-        return False
+    if os.path.isfile("/base/usr/lib/liblocalsearchservice.so"):
+        if not _file_world_r("/var/bb10_map/liblocalsearchservice.so"):
+            return False
+    if os.path.isfile("/base/usr/lib/qt4/plugins/mapview-renderengine/libRenderEngine3d.so"):
+        re_dir = folder + "/native/lib/mapview-renderengine"
+        re_lib = re_dir + "/libRenderEngine3d.so"
+        if not _dir_world_rx(folder + "/native/lib") or not _dir_world_rx(re_dir) or not _file_world_r(re_lib):
+            return False
     checks = (
         ("device/map_shim.py", "/var/bb10_map/device/map_shim.py"),
         ("device/patch_host.py", "/var/bb10_map/device/patch_host.py"),
@@ -417,6 +450,16 @@ def map_files_present():
 
 def voice_current(data):
     if b"bb10-voice-boot-start" not in read_boot_hook():
+        return False
+    asr_dir = "/accounts/1000/sysdata/asr"
+    if not _dir_world_rx(asr_dir):
+        return False
+    try:
+        for entry in os.listdir(asr_dir):
+            if entry.startswith("prompts-") and entry.endswith(".cfg"):
+                if not _file_world_r(asr_dir + "/" + entry):
+                    return False
+    except OSError:
         return False
     checks = (
         ("phone/local_gateway.py", "/accounts/1000/sysdata/asr/local_gateway.py"),
@@ -462,7 +505,7 @@ def email_redact(obj, secret=""):
     return obj
 
 
-def pim_call(token, method, path, payload=None):
+def pim_call(token, method, path, payload=None, timeout=60):
     data = None
     hdrs = {"Pim-Session": token, "API-Version": "1.0"}
     if payload is not None:
@@ -471,7 +514,7 @@ def pim_call(token, method, path, payload=None):
     req = urllib.request.Request("http://127.0.0.1:8888" + path, data=data, headers=hdrs)
     req.get_method = lambda: method
     try:
-        response = urllib.request.urlopen(req, timeout=60)
+        response = urllib.request.urlopen(req, timeout=timeout)
         body = response.read()
         code = getattr(response, "status", None)
         if code is None:
@@ -531,8 +574,8 @@ def pim_open_session():
     return client, token
 
 
-def pim_list_mail_accounts(token):
-    code, body = pim_call(token, "GET", "/accounts")
+def pim_list_mail_accounts(token, timeout=60):
+    code, body = pim_call(token, "GET", "/accounts", timeout=timeout)
     parsed, text = pim_load_json(body)
     if not isinstance(parsed, list):
         raise AgentError("pim_accounts_%s" % code)
@@ -547,7 +590,7 @@ def email_list_safe():
     client = None
     try:
         client, token = pim_open_session()
-        return pim_list_mail_accounts(token)
+        return pim_list_mail_accounts(token, timeout=8)
     except Exception:
         return None
     finally:
@@ -608,6 +651,7 @@ def resolve_email_config(req):
     your_name = str(req.get("your_name") or "").strip()
     return {
         "provider": "imapemail" if protocol == "imap" else "popemail",
+        "preset_id": preset["id"] if preset else "",
         "email": email,
         "user": user,
         "smtp_user": user,
@@ -617,6 +661,36 @@ def resolve_email_config(req):
         "incoming_server": incoming,
         "smtp_server": smtp,
     }
+
+
+def _ssl_is_disabled(value):
+    if isinstance(value, bool):
+        return not value
+    if isinstance(value, int):
+        return value == 0
+    low = str(value or "").strip().lower()
+    return low in ("", "0", "false", "off", "none", "no")
+
+
+def _coerce_ssl_on(cur_value):
+    if isinstance(cur_value, bool):
+        return True
+    if isinstance(cur_value, int):
+        return 1
+    low = str(cur_value or "").strip().lower()
+    if low in ("true", "false"):
+        return "true"
+    if low in ("0", "1"):
+        return "1"
+    if low in ("ssl", "tls"):
+        return cur_value
+    return "ssl"
+
+
+def _coerce_port(cur_value, target_port):
+    if isinstance(cur_value, str):
+        return str(target_port)
+    return int(target_port)
 
 
 def email_status_action():
@@ -690,6 +764,15 @@ def email_add_action():
             if value is None or value == "":
                 raise AgentError("missing_default_" + name)
             settings[name] = value
+        # Mainstream Chinese mailbox presets reject plain IMAP/POP/SMTP; enforce SSL ports when defaults are unencrypted
+        if cfg.get("preset_id"):
+            want_port = 993 if cfg["provider"] == "imapemail" else 995
+            if _ssl_is_disabled(settings.get("use_ssl")) or str(settings.get("port")) in ("110", "143"):
+                settings["use_ssl"] = _coerce_ssl_on(settings.get("use_ssl"))
+                settings["port"] = _coerce_port(settings.get("port"), want_port)
+            if _ssl_is_disabled(settings.get("smtp_use_ssl")) or str(settings.get("smtp_port")) in ("25",):
+                settings["smtp_use_ssl"] = _coerce_ssl_on(settings.get("smtp_use_ssl"))
+                settings["smtp_port"] = _coerce_port(settings.get("smtp_port"), 465)
         if cfg["provider"] == "imapemail" and "gmail" in wanted:
             settings["append_to_sent_folder"] = False
         payload = {
@@ -713,6 +796,12 @@ def email_add_action():
             "accounts": accounts,
         })
     except Exception as exc:
+        if client is not None:
+            try:
+                client.close()
+            except Exception:
+                pass
+            client = None
         return emit({
             "ok": False,
             "created": False,
@@ -1121,6 +1210,10 @@ def build_font_boot_hook_block():
         "/base/bin/__root << 'ENDHOOK'\n"
         "PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin\n"
         "export PATH\n"
+        "umask 022\n"
+        "if [ ! -f /tmp/root.done ]; then\n"
+        "    /base/bin/mount >/dev/null 2>&1\n"
+        "fi\n"
         "if [ -f " + FONT_BOOT_SCRIPT + " ] && [ -f " + FONT_REGULAR_FILE + " ]; then\n"
         "    /proc/boot/pathtrust \"!" + FONT_BOOT_SCRIPT + "\"\n"
         "    /bin/sh " + FONT_BOOT_SCRIPT + " >/dev/null 2>&1\n"
@@ -1205,13 +1298,30 @@ def font_live_summary():
     separate_bold = bool(bold_active and b_target == FONT_BOLD_FILE)
     reg_size = os.path.getsize(FONT_REGULAR_FILE) if os.path.isfile(FONT_REGULAR_FILE) else 0
     bold_size = os.path.getsize(FONT_BOLD_FILE) if os.path.isfile(FONT_BOLD_FILE) else 0
+    hook_has_font = FONT_BOOT_START.encode("ascii") in read_boot_hook()
+    script_exists = os.path.isfile(FONT_BOOT_SCRIPT)
+    has_hook = bool(hook_has_font and script_exists)
+    can_restore = bool(
+        reg_active
+        or bold_active
+        or m_is_link
+        or b_is_link
+        or os.path.islink(FONT_USR_MHEIM)
+        or os.path.islink(FONT_USR_MHEIB)
+        or hook_has_font
+        or script_exists
+        or os.path.isfile(FONT_REGULAR_FILE)
+        or os.path.isfile(FONT_BOLD_FILE)
+        or os.path.isfile(FONT_STATE_FILE)
+    )
     return {
         "active": bool(reg_active),
         "partial": bool(reg_active and not bold_active),
+        "can_restore": can_restore,
         "regular_active": reg_active,
         "bold_active": bold_active,
         "separate_bold": separate_bold,
-        "boot_enabled": bool(reg_active and font_boot_hook_active()),
+        "boot_enabled": bool(reg_active and has_hook),
         "regular_name": str(state.get("regular_name") or "") if reg_active else "",
         "regular_source": str(state.get("regular_source") or "") if reg_active else "",
         "regular_size": int(reg_size) if reg_active else 0,
@@ -1282,6 +1392,8 @@ def apply_font_symlinks(has_bold):
         raise AgentError("font_link_bold_failed")
     if not os.path.islink(FONT_TARGET_MHEIM) or not os.path.islink(FONT_TARGET_MHEIB):
         raise AgentError("font_link_verify_failed")
+    if not os.path.exists(FONT_TARGET_MHEIM) or not os.path.exists(FONT_TARGET_MHEIB):
+        raise AgentError("font_link_dangling")
 
 
 def remove_font_symlinks():
@@ -1442,28 +1554,39 @@ def font_apply_action():
             bold_path = ""
         reg_raw = read_file(reg_path, FONT_MAX_BYTES)
         reg_aligned, reg_info = align_ttf_bytes(reg_raw, "regular")
+        reg_raw = None
         reg_family = reg_info["family"] or os.path.basename(reg_path)
         bold_aligned = None
         bold_family = ""
         if bold_path:
             bold_raw = read_file(bold_path, FONT_MAX_BYTES)
             bold_aligned, bold_info = align_ttf_bytes(bold_raw, "bold")
+            bold_raw = None
             bold_family = bold_info["family"] or os.path.basename(bold_path)
         ensure_font_store()
         write_public_file(FONT_REGULAR_FILE, reg_aligned, 0o644)
-        if bold_aligned is not None:
+        reg_len = len(reg_aligned)
+        reg_aligned = None
+        bold_len = 0
+        has_bold = bold_aligned is not None
+        if has_bold:
             write_public_file(FONT_BOLD_FILE, bold_aligned, 0o644)
-        elif os.path.lexists(FONT_BOLD_FILE):
-            os.unlink(FONT_BOLD_FILE)
-        apply_font_symlinks(bold_aligned is not None)
+            bold_len = len(bold_aligned)
+            bold_aligned = None
+        apply_font_symlinks(has_bold)
+        if not has_bold and os.path.lexists(FONT_BOLD_FILE):
+            try:
+                os.unlink(FONT_BOLD_FILE)
+            except OSError:
+                pass
         state_obj = {
             "regular_name": reg_family,
             "regular_source": reg_path,
-            "regular_size": len(reg_aligned),
+            "regular_size": reg_len,
             "bold_name": bold_family,
             "bold_source": bold_path,
-            "bold_size": len(bold_aligned) if bold_aligned is not None else 0,
-            "separate_bold": bold_aligned is not None,
+            "bold_size": bold_len,
+            "separate_bold": has_bold,
             "applied_at": int(time.time()),
         }
         write_public_file(
@@ -1558,7 +1681,7 @@ def font_restart_apps_action():
         })
 
 
-def describe(item, data, email_accounts=None, font_summary=None):
+def describe(item, data, email_accounts=None, font_summary=None, map_ready=None):
     base = {
         "id": item["id"],
         "title": item["title"],
@@ -1597,7 +1720,10 @@ def describe(item, data, email_accounts=None, font_summary=None):
         if item_id == "weather":
             current = weather_current(data) if data is not None else weather_files_present()
             present = True if current else weather_files_present()
-            ok_detail = "\u5df2\u4fee\u590d\u81ea\u5e26\u5929\u6c14\uff0c\u70b9\u6b64\u76f4\u63a5\u6253\u5f00"
+            if map_ready is False:
+                ok_detail = "\u5df2\u4fee\u590d\u81ea\u5e26\u5929\u6c14\uff08\u542f\u7528\u7cfb\u7edf\u5730\u56fe\u53ef\u63d0\u5347\u5b9a\u4f4d\u7cbe\u5ea6\uff09\uff0c\u70b9\u6b64\u6253\u5f00"
+            else:
+                ok_detail = "\u5df2\u4fee\u590d\u81ea\u5e26\u5929\u6c14\uff0c\u70b9\u6b64\u76f4\u63a5\u6253\u5f00"
             up_detail = "\u53d1\u73b0\u65b0\u7248\u5929\u6c14\u4fee\u590d\uff0c\u70b9\u6b64\u66f4\u65b0"
             abs_detail = "\u4fee\u590d\u81ea\u5e26\u5929\u6c14\u5e94\u7528\uff0c\u70b9\u6b64\u4e00\u952e\u542f\u7528"
             done_label = "\u6253\u5f00"
@@ -1611,9 +1737,9 @@ def describe(item, data, email_accounts=None, font_summary=None):
         else:
             current = voice_current(data) if data is not None else voice_files_present()
             present = True if current else voice_files_present()
-            ok_detail = "\u957f\u6309 0 \u952e\u8bf4\u8bdd\u8f93\u5165\uff0c\u70b9\u6b64\u5207\u6362\u5f15\u64ce"
+            ok_detail = "\u957f\u6309 0 \u952e\u6216\u8bed\u97f3\u952e\u8bf4\u8bdd\u8f93\u5165\uff0c\u70b9\u6b64\u5207\u6362\u5f15\u64ce"
             up_detail = "\u53d1\u73b0\u65b0\u7248\u8bed\u97f3\u670d\u52a1\uff0c\u70b9\u6b64\u66f4\u65b0"
-            abs_detail = "\u6062\u590d\u952e\u76d8\u957f\u6309 0 \u952e\u8bed\u97f3\u8f93\u5165\uff0c\u70b9\u6b64\u542f\u7528"
+            abs_detail = "\u6062\u590d\u952e\u76d8\u8bed\u97f3\u8f93\u5165\uff0c\u70b9\u6b64\u542f\u7528"
             done_label = "\u8bbe\u7f6e"
         if current:
             base["state"] = "installed"
@@ -1656,8 +1782,13 @@ def describe(item, data, email_accounts=None, font_summary=None):
         base["action_label"] = "\u6253\u5f00"
         return base
     base["state"] = "upgrade"
-    base["detail"] = "\u53ef\u4ece v" + current + " \u5347\u7ea7\u5230 v" + item["version"]
-    base["action_label"] = "\u66f4\u65b0"
+    if not item.get("bundled") and data is None:
+        ext = item.get("external_filename") or item["id"]
+        base["detail"] = "\u53ef\u5347\u7ea7\u5230 v%s\uff0c\u8bf7\u5c06\u65b0\u7248 %s \u653e\u5165 downloads \u76ee\u5f55" % (item["version"], ext)
+        base["action_label"] = "\u8bf4\u660e"
+    else:
+        base["detail"] = "\u53ef\u4ece v" + current + " \u5347\u7ea7\u5230 v" + item["version"]
+        base["action_label"] = "\u66f4\u65b0"
     return base
 
 
@@ -1679,9 +1810,14 @@ def load_catalog():
     return catalog["items"]
 
 
-def snapshot_full(items):
-    email_accounts = email_list_safe()
+def snapshot_full(items, include_email=True):
+    email_accounts = email_list_safe() if include_email else None
     font_summary = font_live_summary()
+    map_ready = None
+    map_item = find_item(items, "map")
+    if map_item is not None:
+        map_data = find_verified_package(map_item, strict=False)
+        map_ready = map_current(map_data) if map_data is not None else map_files_present()
     rows = []
     for item in items:
         data = None
@@ -1693,12 +1829,12 @@ def snapshot_full(items):
                 if path and os.path.isfile(path) and os.path.getsize(path) == int(item["size"]):
                     data = True
                     break
-        rows.append(describe(item, data, email_accounts, font_summary))
+        rows.append(describe(item, data, email_accounts, font_summary, map_ready=map_ready))
     return rows, email_accounts, font_summary
 
 
 def snapshot(items):
-    rows, _accounts, _font = snapshot_full(items)
+    rows, _accounts, _font = snapshot_full(items, include_email=False)
     return rows
 
 
@@ -1729,9 +1865,17 @@ def write_zip(path, members):
 
 
 def run_checked(command, log_path, timeout_seconds):
-    previous = os.umask(0o007)
+    # Child install scripts create system-facing directories (/var/bb10_map,
+    # /apps/sys.weather.*/native/lib, /accounts/1000/sysdata/asr) that non-root
+    # services must traverse, so always run child processes under umask 022
+    # while keeping the log file itself 0600.
+    previous = os.umask(0o022)
     log = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
+        try:
+            os.chmod(log_path, 0o600)
+        except OSError:
+            pass
         process = subprocess.Popen(
             command, stdout=log, stderr=log, close_fds=True, env=STD_ENV)
     finally:
@@ -1740,11 +1884,39 @@ def run_checked(command, log_path, timeout_seconds):
     started = time.time()
     while process.poll() is None:
         if time.time() - started > timeout_seconds:
+            try:
+                process.kill()
+            except Exception:
+                pass
+            try:
+                process.wait()
+            except Exception:
+                pass
             raise AgentError("installer_timeout")
         time.sleep(0.5)
     if process.returncode != 0:
         raise AgentError("installer_exit_%s" % process.returncode)
     return process.returncode
+
+
+def _is_elf_or_exec(path):
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    if not os.path.isfile(path) or os.path.islink(path):
+        return False
+    if st.st_mode & 0o111:
+        return True
+    try:
+        fd = os.open(path, os.O_RDONLY)
+        try:
+            magic = os.read(fd, 4)
+        finally:
+            os.close(fd)
+        return magic == b"\x7fELF"
+    except OSError:
+        return False
 
 
 def trust_installed(package_name):
@@ -1754,11 +1926,21 @@ def trust_installed(package_name):
     native = folder + "/native"
     if not os.path.isdir(native):
         return
-    for name in os.listdir(native):
-        path = native + "/" + name
-        if os.path.isfile(path) and os.stat(path).st_mode & 0o111:
-            if subprocess.call(["/proc/boot/pathtrust", "!" + path]) != 0:
-                raise AgentError("pathtrust_failed")
+    devnull = os.open(os.devnull, os.O_WRONLY)
+    try:
+        for root_dir, _dirs, files in os.walk(native):
+            for name in files:
+                path = root_dir + "/" + name
+                if _is_elf_or_exec(path):
+                    if subprocess.call(
+                        ["/proc/boot/pathtrust", "!" + path],
+                        stdout=devnull,
+                        stderr=devnull,
+                        env=STD_ENV,
+                    ) != 0:
+                        raise AgentError("pathtrust_failed")
+    finally:
+        os.close(devnull)
 
 
 def _cleanup_tree(path):
@@ -1787,9 +1969,14 @@ def install_app(item, data):
         if os.path.islink(INSTALLER) or not os.path.isfile(INSTALLER):
             raise AgentError("missing_installer")
         run_checked(["/proc/boot/pathtrust", "!" + INSTALLER], folder + "/pathtrust.log", 20)
-        previous = os.umask(0o007)
-        log = os.open(folder + "/installer.log", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        previous = os.umask(0o022)
+        log_file = folder + "/installer.log"
+        log = os.open(log_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         try:
+            try:
+                os.chmod(log_file, 0o600)
+            except OSError:
+                pass
             try:
                 process = subprocess.Popen(
                     [INSTALLER, package], stdout=log, stderr=log, close_fds=True, env=STD_ENV)
@@ -1813,6 +2000,12 @@ def install_app(item, data):
             if code not in (None, 0) and time.time() - started > 5:
                 break
             time.sleep(1)
+        if process.poll() is None:
+            try:
+                process.kill()
+                process.wait()
+            except Exception:
+                pass
         if values.get("result") != "success":
             raise AgentError("sud_%s" % (values.get("result") or "pending"))
         if values.get("actual_name") and values.get("actual_name") != item["package_name"]:
@@ -1966,6 +2159,8 @@ def main():
         return result(True, rows, "", accounts, font_summary)
     if action == "install-all":
         rows = snapshot(items)
+        installed_count = 0
+        failed_items = []
         for row in rows:
             if row["kind"] == "tool":
                 continue
@@ -1973,9 +2168,25 @@ def main():
                 # Skip optional external large app when not staged yet so bundled items install smoothly
                 if not row.get("bundled") and not row.get("external_ready"):
                     continue
-                install_one(items, row["id"], force=False, do_snapshot=False)
+                try:
+                    install_one(items, row["id"], force=False, do_snapshot=False)
+                    installed_count += 1
+                except Exception as exc:
+                    failed_items.append({
+                        "id": row["id"],
+                        "title": row.get("title") or row["id"],
+                        "error": str(exc),
+                    })
+                    invalidate_caches()
         rows, accounts, font_summary = snapshot_full(items)
-        return result(True, rows, "", accounts, font_summary)
+        extra = {
+            "installed_count": installed_count,
+            "failed_items": failed_items,
+        }
+        if failed_items:
+            err_parts = ["%s(%s)" % (f["title"], f["error"]) for f in failed_items]
+            return result(False, rows, "\u90e8\u5206\u9879\u76ee\u672a\u5b8c\u6210\uff1a" + "\u3001".join(err_parts), accounts, font_summary, extra=extra)
+        return result(True, rows, "", accounts, font_summary, extra=extra)
     if action == "open" and len(sys.argv) == 3:
         return open_item(items, sys.argv[2])
     return result(False, [], "bad_action")
@@ -1986,10 +2197,12 @@ if __name__ == "__main__":
         sys.exit(main())
     except AgentError as error:
         rows = []
+        accounts = None
+        font_summary = None
         try:
-            rows = snapshot(load_catalog())
+            rows, accounts, font_summary = snapshot_full(load_catalog())
         except Exception:
             rows = []
-        sys.exit(result(False, rows, str(error)))
+        sys.exit(result(False, rows, str(error), accounts, font_summary))
     except Exception as error:
         sys.exit(result(False, [], "agent_failed:%s" % error))

@@ -68,7 +68,7 @@ NavigationPane {
                 title: "\u4e00\u952e\u5b89\u88c5"
                 imageSource: "asset:///icons/ic_install.png"
                 ActionBar.placement: ActionBarPlacement.OnBar
-                enabled: !tools.busy && !tools.allReady
+                enabled: !tools.busy && tools.canInstallAll
                 shortcuts: [ Shortcut { key: "I" } ]
                 onTriggered: tools.installAll()
             },
@@ -331,7 +331,7 @@ NavigationPane {
                                     ActionItem {
                                         title: "\u91cd\u65b0\u4fee\u590d / \u91cd\u88c5"
                                         imageSource: "asset:///icons/ic_restart.png"
-                                        enabled: cardRoot.ListItem.view.canMutate && ListItemData.id !== "email" && ListItemData.id !== "font"
+                                        enabled: cardRoot.ListItem.view.canMutate && ListItemData.state !== "checking" && ListItemData.id !== "email" && ListItemData.id !== "font"
                                         onTriggered: cardRoot.ListItem.view.triggerReinstall(cardRoot.ListItem.indexPath)
                                     }
                                 }

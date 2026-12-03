@@ -1,4 +1,4 @@
-"""Install OctoBBTools on connected Q10/Q20, migrate legacy OctoInstaller/Voice apps, and verify all 7 capabilities."""
+"""Install OctoBBTools on connected Q10/Q20, migrate legacy OctoInstaller/Voice apps, and verify all 9 capabilities."""
 import hashlib
 import importlib.util
 import json
@@ -204,7 +204,7 @@ def launch(interface, folder):
 
 def stage_external_if_needed(interface, catalog, versions):
     """Only stage non-bundled external packages (browser) if not already at catalog version.
-    All 5 bundled items (weather, map, voice, recorder, volte) install directly from OctoBBTools.bar!
+    All 6 bundled items (weather, map, voice, recorder, volte, auth) install directly from OctoBBTools.bar!
     """
     by_id = dict((item["id"], item) for item in catalog["items"])
     needed = []
@@ -454,7 +454,7 @@ def one_phone(info, password, catalog, proxy=None, connect_process=None):
         needed = stage_external_if_needed(interface, catalog, versions)
         print("STAGED_EXTERNAL", info["kind"], needed)
 
-        # Run inspect & install-all through agent.py (all 5 bundled items come straight from OctoBBTools.bar!)
+        # Run inspect & install-all through agent.py (all 6 bundled items come straight from OctoBBTools.bar!)
         inspect_data = parse_agent_json(run_agent(interface, "inspect"))
         if not inspect_data.get("ok"):
             raise SystemExit("%s inspect failed: %s" % (info["kind"], inspect_data))

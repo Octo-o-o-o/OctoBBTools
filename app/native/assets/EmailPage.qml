@@ -8,14 +8,15 @@ Page {
     }
 
     function submitEmail() {
+        var useAdvanced = (presetBox.selectedIndex === 7 || advancedServers.checked)
         tools.addEmail(
             presetBox.selectedIndex,
-            protocolBox.selectedIndex,
+            useAdvanced ? protocolBox.selectedIndex : 0,
             emailField.text,
             passField.text,
             nameField.text,
-            incomingField.text,
-            smtpField.text
+            useAdvanced ? incomingField.text : "",
+            useAdvanced ? smtpField.text : ""
         )
     }
 

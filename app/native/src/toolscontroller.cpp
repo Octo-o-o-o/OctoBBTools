@@ -6,7 +6,9 @@
 #include <bb/cascades/pickers/FilePickerMode>
 #include <bb/cascades/pickers/FileType>
 #include <bb/data/JsonDataAccess>
+#include <bb/system/InvokeReplyError>
 #include <bb/system/InvokeRequest>
+#include <bb/system/InvokeTargetReply>
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -88,11 +90,14 @@ ToolsController::ToolsController(QObject *parent)
       m_hasPendingJob(false),
       m_pendingTimeoutMs(30000),
       m_pendingMutating(false),
+      m_pendingSilent(false),
       m_emailLoaded(false),
       m_fontActive(false),
+      m_fontCanRestore(false),
       m_fontBootEnabled(false),
       m_fontLoaded(false),
       m_allReady(false),
+      m_canInstallAll(false),
       m_busy(false),
       m_refreshing(false),
       m_initialized(false)
@@ -186,8 +191,7 @@ void ToolsController::initialize()
     if (!loadStatusCache()) {
         loadInitialRows();
     }
-    m_activeSilent = true;
-    submitJob("inspect", QString(), 40000, false, false);
+    submitJob("inspect", QString(), 40000, false, false, QByteArray(), true);
 }
 
 bool ToolsController::loadStatusCache()
@@ -198,10 +202,28 @@ bool ToolsController::loadStatusCache()
     const QByteArray raw = file.readAll();
     file.close();
     if (raw.isEmpty() || raw.size() > 131072) return false;
+
+    QString catErr;
+    const QByteArray catRaw = readAsset("catalog.json", &catErr);
+    if (catRaw.isEmpty()) return false;
+    bb::data::JsonDataAccess catJson;
+    const QVariantList catItems = catJson.loadFromBuffer(catRaw).toMap().value("items").toList();
+    if (catJson.hasError() || catItems.isEmpty()) return false;
+    QStringList expectedIds;
+    for (int i = 0; i < catItems.size(); ++i) {
+        expectedIds << catItems.at(i).toMap().value("id").toString();
+    }
+
     bb::data::JsonDataAccess json;
     const QVariantMap map = json.loadFromBuffer(raw).toMap();
     if (json.hasError() || !map.value("ok").toBool()) return false;
-    if (map.value("items").toList().size() != 8) return false;
+    const QVariantList cachedItems = map.value("items").toList();
+    if (cachedItems.size() != expectedIds.size()) return false;
+    for (int i = 0; i < cachedItems.size(); ++i) {
+        if (cachedItems.at(i).toMap().value("id").toString() != expectedIds.at(i)) {
+            return false;
+        }
+    }
     applyItemsResult(map, raw, true);
     return true;
 }
@@ -269,15 +291,13 @@ void ToolsController::loadInitialRows()
 
 void ToolsController::refresh()
 {
-    m_activeSilent = false;
-    submitJob("inspect", QString(), 40000, false, false);
+    submitJob("inspect", QString(), 40000, false, false, QByteArray(), false);
 }
 
 void ToolsController::installAll()
 {
-    if (m_busy) return;
-    m_activeSilent = false;
-    submitJob("install-all", QString(), 900000, true, false);
+    if (m_busy || !m_canInstallAll) return;
+    submitJob("install-all", QString(), 900000, true, false, QByteArray(), false);
 }
 
 void ToolsController::openVoice()
@@ -298,13 +318,44 @@ void ToolsController::openFont()
 void ToolsController::installVoice()
 {
     if (m_busy) return;
-    m_activeSilent = false;
-    submitJob("reinstall", "voice", 120000, true, false);
+    submitJob("reinstall", "voice", 120000, true, false, QByteArray(), false);
+}
+
+void ToolsController::invokeAppTarget(const QString &id, const QString &title, const QString &target)
+{
+    bb::system::InvokeRequest request;
+    request.setTarget(target);
+    request.setAction("bb.action.OPEN");
+    bb::system::InvokeTargetReply *reply = m_invoke.invoke(request);
+    if (!reply) {
+        trace("invoke-null-fallback " + id);
+        emit toastMessage(zh("正在打开 ") + title);
+        submitJob("open", id, 20000, false, false, QByteArray(), false);
+        return;
+    }
+    reply->setProperty("octo_item_id", id);
+    reply->setProperty("octo_item_title", title);
+    connect(reply, SIGNAL(finished()), this, SLOT(onInvokeFinished()));
+    trace("invoke-sent " + target);
+    emit toastMessage(zh("正在打开 ") + title);
+}
+
+void ToolsController::onInvokeFinished()
+{
+    bb::system::InvokeTargetReply *reply = qobject_cast<bb::system::InvokeTargetReply *>(sender());
+    if (!reply) return;
+    const bb::system::InvokeReplyError::Type err = reply->error();
+    const QString id = reply->property("octo_item_id").toString();
+    reply->deleteLater();
+    if (err != bb::system::InvokeReplyError::None && !id.isEmpty()) {
+        trace("invoke-err-fallback " + id + " code=" + QString::number(int(err)));
+        submitJob("open", id, 20000, false, false, QByteArray(), false);
+    }
 }
 
 void ToolsController::activate(const QVariantList &indexPath)
 {
-    if (indexPath.isEmpty()) return;
+    if (m_busy || indexPath.isEmpty()) return;
     const QVariantMap item = m_items->data(indexPath).toMap();
     if (item.value("row_type").toString() != "item") return;
 
@@ -329,28 +380,20 @@ void ToolsController::activate(const QVariantList &indexPath)
     if (state == "installed" || state == "newer_on_phone") {
         const QString target = item.value("invoke").toString();
         if (!target.isEmpty()) {
-            bb::system::InvokeRequest request;
-            request.setTarget(target);
-            request.setAction("bb.action.OPEN");
-            m_invoke.invoke(request);
-            trace("invoke-sent " + target);
-            emit toastMessage(zh("正在打开 ") + title);
+            invokeAppTarget(id, title, target);
             return;
         }
-        m_activeSilent = false;
         emit toastMessage(zh("正在打开 ") + title);
-        submitJob("open", id, 20000, false, false);
+        submitJob("open", id, 20000, false, false, QByteArray(), false);
         return;
     }
 
-    if (id == "browser" && state == "absent" && !item.value("external_ready").toBool()) {
+    if (id == "browser" && (state == "absent" || state == "upgrade") && !item.value("external_ready").toBool()) {
         emit browserGuideNeeded();
         return;
     }
 
-    if (m_busy) return;
-    m_activeSilent = false;
-    submitJob("install", id, 240000, true, false);
+    submitJob("install", id, 240000, true, false, QByteArray(), false);
 }
 
 void ToolsController::reinstallItem(const QVariantList &indexPath)
@@ -359,18 +402,18 @@ void ToolsController::reinstallItem(const QVariantList &indexPath)
     const QVariantMap item = m_items->data(indexPath).toMap();
     if (item.value("row_type").toString() != "item") return;
     const QString id = item.value("id").toString();
-    if (id.isEmpty() || id == "email" || id == "font") return;
+    const QString state = item.value("state").toString();
+    if (id.isEmpty() || state == "checking" || id == "email" || id == "font") return;
     if (id == "browser" && !item.value("external_ready").toBool()) {
         emit browserGuideNeeded();
         return;
     }
-    m_activeSilent = false;
-    submitJob("reinstall", id, 240000, true, false);
+    submitJob("reinstall", id, 240000, true, false, QByteArray(), false);
 }
 
 void ToolsController::submitJob(const QString &action, const QString &itemId, int timeoutMs,
                                 bool mutating, bool forceSyncAssets,
-                                const QByteArray &reqPayload)
+                                const QByteArray &reqPayload, bool silent)
 {
     if (action != "inspect" && action != "install" && action != "reinstall"
             && action != "install-all" && action != "open"
@@ -385,13 +428,18 @@ void ToolsController::submitJob(const QString &action, const QString &itemId, in
     }
 
     if (m_jobRunning) {
-        if (!m_activeMutating && action != "inspect") {
+        if (!m_activeMutating && !m_pendingMutating && action != "inspect") {
             m_hasPendingJob = true;
             m_pendingAction = action;
             m_pendingItemId = itemId;
             m_pendingTimeoutMs = timeoutMs;
             m_pendingMutating = mutating;
+            m_pendingSilent = silent;
             m_pendingPayload = reqPayload;
+            if (mutating && !m_busy) {
+                m_busy = true;
+                emit changed();
+            }
         }
         return;
     }
@@ -462,8 +510,8 @@ void ToolsController::submitJob(const QString &action, const QString &itemId, in
         command.append(m_cachedCatalog);
         if (!command.endsWith('\n')) command.append('\n');
         command.append(bnd);
-        command.append("\n/proc/boot/pathtrust !/var/octobbtools/agent.py || exit 75\n"
-                       "echo \"$STAMP\" > /var/octobbtools/agent.stamp\nfi\n");
+        command.append("\necho \"$STAMP\" > /var/octobbtools/agent.stamp\nfi\n"
+                       "/proc/boot/pathtrust !/var/octobbtools/agent.py || exit 75\n");
     } else {
         command.append("[ -f /var/octobbtools/agent.py ] && [ -f /var/octobbtools/catalog.json ] || { echo OCTO_AGENT_MISSING; exit 74; }\n");
     }
@@ -483,7 +531,7 @@ void ToolsController::submitJob(const QString &action, const QString &itemId, in
         command.append("\n");
     }
 
-    command.append("/usr/bin/python3.2 -B /var/octobbtools/agent.py ");
+    command.append("umask 022\n/usr/bin/python3.2 -B /var/octobbtools/agent.py ");
     command.append(action.toAscii());
     if (!itemId.isEmpty()) {
         command.append(' ');
@@ -500,6 +548,7 @@ void ToolsController::submitJob(const QString &action, const QString &itemId, in
     m_activeItemId = itemId;
     m_activeTimeoutMs = timeoutMs;
     m_activeMutating = mutating;
+    m_activeSilent = silent;
     m_activePayload = reqPayload;
     m_busy = mutating;
     m_refreshing = !mutating;
@@ -638,9 +687,10 @@ void ToolsController::onProcessFinished(int exitCode, QProcess::ExitStatus exitS
         const QString itemId = m_activeItemId;
         const int timeoutMs = m_activeTimeoutMs;
         const bool mutating = m_activeMutating;
+        const bool silent = m_activeSilent;
         const QByteArray payload = m_activePayload;
         m_jobRunning = false;
-        submitJob(action, itemId, timeoutMs, mutating, true, payload);
+        submitJob(action, itemId, timeoutMs, mutating, true, payload, silent);
         return;
     }
 
@@ -726,6 +776,12 @@ void ToolsController::finishJob(bool ok, const QByteArray &jsonLine, const QStri
 
     if (!ok) {
         show(zh("操作未完成"), errorText);
+        if (action == "install-all" || ((action == "install" || action == "reinstall") && itemId == "voice")) {
+            emit voiceServiceUpdated();
+            if (itemId == "voice" && !errorText.isEmpty()) {
+                emit toastMessage(errorText);
+            }
+        }
         dispatchPendingJob();
         return;
     }
@@ -734,6 +790,9 @@ void ToolsController::finishJob(bool ok, const QByteArray &jsonLine, const QStri
     const QVariantMap map = parser.loadFromBuffer(jsonLine).toMap();
     if (parser.hasError() || map.isEmpty()) {
         show(zh("工具箱未返回有效结果"), QString::fromUtf8(jsonLine.left(180)));
+        if (action == "install-all" || ((action == "install" || action == "reinstall") && itemId == "voice")) {
+            emit voiceServiceUpdated();
+        }
         dispatchPendingJob();
         return;
     }
@@ -742,8 +801,12 @@ void ToolsController::finishJob(bool ok, const QByteArray &jsonLine, const QStri
     if (map.value("ok").toBool()) {
         saveStatusCache(jsonLine);
     }
-    if ((action == "install" || action == "reinstall") && itemId == "voice") {
+    if (action == "install-all" || ((action == "install" || action == "reinstall") && itemId == "voice")) {
         emit voiceServiceUpdated();
+        if (!map.value("ok").toBool() && itemId == "voice") {
+            const QString err = map.value("error").toString();
+            emit toastMessage(err.isEmpty() ? zh("语音服务重启失败") : err);
+        }
     }
     dispatchPendingJob();
 }
@@ -755,12 +818,15 @@ void ToolsController::dispatchPendingJob()
     const QString itemId = m_pendingItemId;
     const int timeoutMs = m_pendingTimeoutMs;
     const bool mutating = m_pendingMutating;
+    const bool silent = m_pendingSilent;
     const QByteArray payload = m_pendingPayload;
     m_hasPendingJob = false;
     m_pendingAction.clear();
     m_pendingItemId.clear();
+    m_pendingMutating = false;
+    m_pendingSilent = false;
     m_pendingPayload.clear();
-    submitJob(action, itemId, timeoutMs, mutating, false, payload);
+    submitJob(action, itemId, timeoutMs, mutating, false, payload, silent);
 }
 
 void ToolsController::updateRowsInPlace(const QVariantList &newRows)
@@ -785,15 +851,21 @@ void ToolsController::applyItemsResult(const QVariantMap &map, const QByteArray 
     const QVariantList items = map.value("items").toList();
     QVariantList newRows;
     int readyCount = 0;
+    bool canInstall = false;
     bool seenSystem = false;
     bool seenApp = false;
 
     for (int i = 0; i < items.size(); ++i) {
         QVariantMap row = items.at(i).toMap();
         const QString section = row.value("section").toString();
+        const QString kind = row.value("kind").toString();
         const QString state = row.value("state").toString();
         const bool isReady = (state == "installed" || state == "newer_on_phone" || state == "ready");
         if (isReady) readyCount++;
+        if (kind != "tool" && (state == "absent" || state == "upgrade")
+                && (row.value("bundled").toBool() || row.value("external_ready").toBool())) {
+            canInstall = true;
+        }
 
         if (section == "system" && !seenSystem) {
             QVariantMap h;
@@ -843,6 +915,7 @@ void ToolsController::applyItemsResult(const QVariantMap &map, const QByteArray 
     }
 
     m_allReady = (items.size() > 0 && readyCount == items.size());
+    m_canInstallAll = canInstall;
     m_readySummary = QString("%1/%2 ").arg(readyCount).arg(items.size()) + zh("就绪");
 
     if (fromCache) {
@@ -859,10 +932,18 @@ void ToolsController::applyItemsResult(const QVariantMap &map, const QByteArray 
         if (m_activeAction == "inspect") {
             show(m_allReady
                  ? zh("全部功能已就绪，点击任意项打开或设置")
-                 : zh("还有 ") + QString::number(items.size() - readyCount) + zh(" 项待启用或安装，点击对应卡片即可处理"),
+                 : (m_canInstallAll
+                    ? zh("还有 ") + QString::number(items.size() - readyCount) + zh(" 项待启用或安装，点击对应卡片或点底部一键安装")
+                    : zh("所有内置功能已就绪，外部扩展包按需安装")),
                  "");
             consumeOpenRequest();
             consumePageRequest();
+        } else if (m_activeAction == "install-all" && map.contains("installed_count") && map.value("installed_count").toInt() == 0) {
+            show(m_allReady
+                 ? zh("全部功能已就绪，点击任意项即可使用")
+                 : zh("当前所有可用项均已就绪"),
+                 "");
+            emit toastMessage(zh("当前可用项均已就绪"));
         } else {
             show(m_allReady
                  ? zh("安装完成，全部功能已就绪")
@@ -870,6 +951,10 @@ void ToolsController::applyItemsResult(const QVariantMap &map, const QByteArray 
                  "");
             emit toastMessage(zh("已完成安装并更新状态"));
         }
+    } else if (m_activeAction == "install-all" && map.value("installed_count").toInt() > 0) {
+        const int done = map.value("installed_count").toInt();
+        show(zh("已完成 ") + QString::number(done) + zh(" 项，部分项未完成"), error);
+        emit toastMessage(zh("部分项目安装未完成，请查看顶部提示"));
     } else if (error == "package_not_staged") {
         show(zh("未找到 BB-Chromium 安装包"), zh("请将 bb10-browser.bar 放入手机 downloads 目录后再试"));
     } else if (error == "package_hash_mismatch") {
@@ -1026,8 +1111,16 @@ void ToolsController::applyEmailAddResult(bool ok, const QByteArray &line, const
     }
     if (map.value("ok").toBool()) {
         m_emailNotice = map.value("message").toString();
-        emit emailAdded();
-        emit toastMessage(zh("邮箱已添加到系统 Hub"));
+        const bool created = map.value("created").toBool();
+        const bool alreadyExists = map.value("already_exists").toBool();
+        if (created) {
+            emit emailAdded();
+            emit toastMessage(zh("邮箱已添加到系统 Hub"));
+        } else if (alreadyExists) {
+            emit toastMessage(zh("该邮箱已在系统账户中"));
+        } else {
+            emit emailAdded();
+        }
     } else {
         m_emailNotice = map.value("error").toString();
     }
@@ -1039,9 +1132,12 @@ void ToolsController::applyFontSummary(const QVariantMap &summary)
 {
     m_fontActive = summary.value("active").toBool();
     m_fontBootEnabled = summary.value("boot_enabled").toBool();
+    m_fontCanRestore = summary.value("can_restore").toBool() || m_fontActive;
     if (!m_fontActive) {
         m_fontStatusText = zh("当前使用系统原厂黑体");
-        m_fontDetailText = zh("原厂中文黑体 (Monotype Hei GB18030)，无自定义字体挂载");
+        m_fontDetailText = m_fontCanRestore
+            ? zh("检测到残留自定义字体文件或开机挂载，可点下方“一键还原”彻底清理")
+            : zh("原厂中文黑体 (Monotype Hei GB18030)，无自定义字体挂载");
         return;
     }
     const QString regName = summary.value("regular_name").toString();
@@ -1100,7 +1196,14 @@ void ToolsController::pickFontFile(bool isBold)
     QStringList dirs;
     if (QDir("/accounts/1000/shared/downloads").exists()) {
         dirs << "/accounts/1000/shared/downloads";
-    } else {
+    }
+    if (QDir("/accounts/1000/shared").exists()) {
+        dirs << "/accounts/1000/shared";
+    }
+    if (QDir("/accounts/1000/removable/sdcard").exists()) {
+        dirs << "/accounts/1000/removable/sdcard";
+    }
+    if (dirs.isEmpty()) {
         dirs << "/accounts/1000/shared";
     }
     m_fontPicker->setDirectories(dirs);
@@ -1266,12 +1369,7 @@ void ToolsController::consumeOpenRequest()
         const QString state = item.value("state").toString();
         const QString target = item.value("invoke").toString();
         if ((state == "installed" || state == "newer_on_phone") && !target.isEmpty()) {
-            bb::system::InvokeRequest request;
-            request.setTarget(target);
-            request.setAction("bb.action.OPEN");
-            m_invoke.invoke(request);
-            trace("invoke-sent " + target);
-            emit toastMessage(zh("正在打开 ") + item.value("title").toString());
+            invokeAppTarget(id, item.value("title").toString(), target);
         }
         return;
     }

@@ -1,10 +1,14 @@
+import ast
 import importlib.util
 import io
 import json
+import os
 import sys
+import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,10 +73,16 @@ class OctoBBToolsTests(unittest.TestCase):
             self.assertEqual(manifest.count(key), 1)
             self.assertIn(("Package-Name: " + by_id[app_id]["package_name"]).encode("utf-8"), manifest)
             self.assertIn(b"Entry-Point-Key: e1", manifest)
-        # Ensure bb10-browser.bar is byte-identical to catalog hash so website download matches!
+        # Ensure bb10-browser.bar stays pinned to released 2.0.0.6 matching live R2 download!
+        self.assertEqual(by_id["browser"]["version"], "2.0.0.6")
+        pinned_copy = ROOT / "dist" / "packages" / "browser"
+        if pinned_copy.is_file():
+            self.assertEqual(by_id["browser"]["sha256"], package_lib.sha256(pinned_copy.read_bytes()))
         browser_src = Path(r"C:\LifeSpace\bb10-browser-repair\dist\bb10-browser.bar")
         if browser_src.is_file():
-            self.assertEqual(by_id["browser"]["sha256"], package_lib.sha256(browser_src.read_bytes()))
+            src_bytes = browser_src.read_bytes()
+            if package_lib.bar_identity(src_bytes)["version"] == by_id["browser"]["version"]:
+                self.assertEqual(by_id["browser"]["sha256"], package_lib.sha256(src_bytes))
 
         for item in catalog["items"]:
             if item["kind"] == "tool":
@@ -96,6 +106,17 @@ class OctoBBToolsTests(unittest.TestCase):
                 self.assertEqual(info.create_system, 3)
                 self.assertEqual(info.external_attr >> 16, 0o100600)
 
+    def _assert_py32_compatible(self, source_text, filename):
+        tree = ast.parse(source_text, filename=filename)
+        for node in ast.walk(tree):
+            if hasattr(ast, "JoinedStr") and isinstance(node, ast.JoinedStr):
+                self.fail("f-string (Python 3.6+) forbidden on BB10 Python 3.2 in %s:%s" % (filename, node.lineno))
+            if hasattr(ast, "YieldFrom") and isinstance(node, ast.YieldFrom):
+                self.fail("yield from (Python 3.3+) forbidden on BB10 Python 3.2 in %s:%s" % (filename, node.lineno))
+            if isinstance(node, ast.Attribute) and node.attr == "replace":
+                if isinstance(node.value, ast.Name) and node.value.id == "os":
+                    self.fail("os.replace (Python 3.3+) forbidden on BB10 Python 3.2 in %s:%s" % (filename, node.lineno))
+
     def test_weather_map_voice_patch_zips(self):
         _catalog, blobs = package_lib.catalog_items()
         with zipfile.ZipFile(io.BytesIO(blobs["weather"])) as archive:
@@ -103,23 +124,61 @@ class OctoBBToolsTests(unittest.TestCase):
             script = archive.read("install.sh")
             self.assertEqual(script.count(b"bb10-weather-boot2"), 2)
             self.assertIn(b'grep -q "bb10-weather-boot2"', script)
+            self.assertIn(b"umask 022", script)
+            self.assertIn(b"chmod 755", script)
+            self.assertIn(b'pathtrust "!$APP/native/lib/libweatherlib.so.1"', script)
+            self.assertNotIn(b"\r\n", script)
             self.assertNotIn(b"/radio/", script)
+            for member in package_lib.WEATHER_FILES:
+                raw = archive.read(member)
+                self.assertNotIn(b"\r\n", raw, msg="CRLF found in weather/" + member)
+                if member.endswith(".py"):
+                    self._assert_py32_compatible(raw.decode("utf-8"), "weather/" + member)
+            self.assertIn(b'u.params', archive.read("device/weather_shim.py"))
+            w_start = archive.read("device/start.sh")
+            self.assertNotIn(b'pidin -p "$holder" >/dev/null', w_start)
+            self.assertIn(b'grep -q "[b]b10_weather/device/start.sh"', w_start)
 
         with zipfile.ZipFile(io.BytesIO(blobs["map"])) as archive:
             self.assertEqual(archive.namelist(), list(package_lib.MAP_FILES))
             script = archive.read("install.sh")
             self.assertIn(b"# bb10-map-boot-start", script)
             self.assertIn(b"# bb10-map-boot-end", script)
+            self.assertIn(b"umask 022", script)
+            self.assertIn(b"chmod 755", script)
             self.assertNotIn(b"\r\n", script)
             self.assertNotIn(b"/radio/", script)
+            for member in package_lib.MAP_FILES:
+                raw = archive.read(member)
+                self.assertNotIn(b"\r\n", raw, msg="CRLF found in map/" + member)
+                if member.endswith(".py"):
+                    self._assert_py32_compatible(raw.decode("utf-8"), "map/" + member)
+            self.assertIn(b'u.params', archive.read("device/map_shim.py"))
+            m_start = archive.read("device/start.sh")
+            self.assertNotIn(b'pidin -p "$holder" >/dev/null', m_start)
+            self.assertIn(b'grep -q "[b]b10_map/device/start.sh"', m_start)
+            m_uninst = archive.read("uninstall.sh")
+            self.assertIn(b"umask 022", m_uninst)
+            self.assertIn(b'[ -s "$tmp_hook" ]', m_uninst)
 
         with zipfile.ZipFile(io.BytesIO(blobs["voice"])) as archive:
             self.assertEqual(archive.namelist(), list(package_lib.VOICE_FILES))
             script = archive.read("install.sh")
             self.assertIn(b"# bb10-voice-boot-start", script)
             self.assertIn(b"# bb10-voice-boot-end", script)
+            self.assertIn(b"umask 022", script)
+            self.assertIn(b"chmod 755", script)
+            self.assertIn(b"/base/bin/mount", script)
+            self.assertIn(b"on -d ", script)
             self.assertNotIn(b"\r\n", script)
             self.assertNotIn(b"/radio/", script)
+            for member in package_lib.VOICE_FILES:
+                raw = archive.read(member)
+                self.assertNotIn(b"\r\n", raw, msg="CRLF found in voice/" + member)
+                if member.endswith(".py"):
+                    self._assert_py32_compatible(raw.decode("utf-8"), "voice/" + member)
+            v_start = archive.read("phone/start_local.sh")
+            self.assertIn(b'grep -q "[s]tart_local.sh"', v_start)
 
     def test_bar_descriptor_uses_octoooo_domain_prefix(self):
         xml = (ROOT / "app" / "native" / "bar-descriptor.xml").read_text(encoding="utf-8")
@@ -145,10 +204,12 @@ class OctoBBToolsTests(unittest.TestCase):
         self.assertIn("com.octoooo.octobbtools.", source)
         self.assertNotIn("com.octolab.octobbtools.", source)
         self.assertLess(len(source.encode("utf-8")), 180000)
+        self._assert_py32_compatible(source, str(agent_path))
         compile(source, str(agent_path), "exec")
 
         for script in sorted((ROOT / "tools" / "remote").glob("*.py")):
             code = script.read_text(encoding="utf-8")
+            self._assert_py32_compatible(code, str(script))
             compile(code, str(script), "exec")
 
     def test_agent_email_preset_and_redaction(self):
@@ -269,6 +330,166 @@ class OctoBBToolsTests(unittest.TestCase):
             self.assertNotIn("closed_source", lower, msg=f"closed_source still in {rel}")
             self.assertNotIn("closed-source", lower, msg=f"closed-source still in {rel}")
             self.assertNotIn("source closed", lower, msg=f"source closed still in {rel}")
+
+    def test_agent_permissions_upgrade_detection_and_trust_recursive(self):
+        agent = load_module("octobb_agent_perm", ROOT / "app" / "native" / "assets" / "agent.py")
+        _catalog, blobs = package_lib.catalog_items()
+
+        # 1. Verify weather_current returns False when native/lib lacks o+rx, while weather_files_present is True -> upgrade
+        with mock.patch.object(agent, "find_dir", return_value="/apps/sys.weather.test"), \
+             mock.patch.object(agent, "read_boot_hook", return_value=b"bb10-weather-boot2"), \
+             mock.patch.object(agent.os.path, "isfile", return_value=True), \
+             mock.patch.object(agent, "_dir_world_rx", return_value=False), \
+             mock.patch.object(agent, "_file_world_r", return_value=True), \
+             mock.patch.object(agent, "read_file", return_value=agent.WEATHER_URL * 3):
+            self.assertFalse(agent.weather_current(blobs["weather"]))
+            self.assertTrue(agent.weather_files_present())
+            row = agent.describe(
+                {"id": "weather", "title": "系统天气", "section": "system", "kind": "patch", "bundled": True},
+                blobs["weather"],
+            )
+            self.assertEqual(row["state"], "upgrade")
+
+        # 2. Verify map_current returns False when /var/bb10_map lacks o+rx, while map_files_present is True -> upgrade
+        with mock.patch.object(agent, "find_dir", return_value="/apps/com.tcs.maps.test"), \
+             mock.patch.object(agent, "read_boot_hook", return_value=b"bb10-map-boot-start"), \
+             mock.patch.object(agent.os.path, "isfile", return_value=True), \
+             mock.patch.object(agent, "_dir_world_rx", return_value=False), \
+             mock.patch.object(agent, "_file_world_r", return_value=True), \
+             mock.patch.object(agent, "map_binary_patched_file", return_value=True):
+            self.assertFalse(agent.map_current(blobs["map"]))
+            self.assertTrue(agent.map_files_present())
+            row = agent.describe(
+                {"id": "map", "title": "系统地图", "section": "system", "kind": "patch", "bundled": True},
+                blobs["map"],
+            )
+            self.assertEqual(row["state"], "upgrade")
+
+        # 3. Verify voice_current returns False when prompts-*.cfg lacks o+r, while voice_files_present is True -> upgrade
+        with mock.patch.object(agent, "read_boot_hook", return_value=b"bb10-voice-boot-start"), \
+             mock.patch.object(agent.os.path, "isfile", return_value=True), \
+             mock.patch.object(agent, "_dir_world_rx", return_value=True), \
+             mock.patch.object(agent.os, "listdir", return_value=["prompts-zh-CN.cfg"]), \
+             mock.patch.object(agent, "_file_world_r", return_value=False):
+            self.assertFalse(agent.voice_current(blobs["voice"]))
+            self.assertTrue(agent.voice_files_present())
+            row = agent.describe(
+                {"id": "voice", "title": "语音输入", "section": "system", "kind": "patch", "bundled": True},
+                blobs["voice"],
+            )
+            self.assertEqual(row["state"], "upgrade")
+
+        # 4. Verify trust_installed walks nested ELF files (like BB-Chromium engine/lib*.so)
+        with tempfile.TemporaryDirectory() as tmp:
+            native = Path(tmp) / "native"
+            nested = native / "engine"
+            nested.mkdir(parents=True)
+            exe = native / "bb10browser"
+            so = nested / "libblink.so"
+            txt = native / "readme.txt"
+            exe.write_bytes(b"\x7fELF\x01\x01\x01\x00")
+            so.write_bytes(b"\x7fELF\x01\x01\x01\x00")
+            txt.write_text("hello", encoding="utf-8")
+            trusted = []
+
+            def fake_call(cmd, **_kwargs):
+                trusted.append(cmd[1].replace("\\", "/"))
+                return 0
+
+            with mock.patch.object(agent, "find_dir", return_value=tmp), \
+                 mock.patch.object(agent.subprocess, "call", side_effect=fake_call):
+                agent.trust_installed("com.octoooo.bb10browser")
+            self.assertEqual(len(trusted), 2)
+            self.assertTrue(any(p.endswith("/native/bb10browser") for p in trusted))
+            self.assertTrue(any(p.endswith("/native/engine/libblink.so") for p in trusted))
+
+    def test_agent_email_ssl_and_install_all_isolation(self):
+        agent = load_module("octobb_agent_misc", ROOT / "app" / "native" / "assets" / "agent.py")
+        # Email SSL coercion preserves schema types
+        self.assertTrue(agent._ssl_is_disabled(False))
+        self.assertTrue(agent._ssl_is_disabled("off"))
+        self.assertFalse(agent._ssl_is_disabled(True))
+        self.assertFalse(agent._ssl_is_disabled("ssl"))
+        self.assertIs(agent._coerce_ssl_on(False), True)
+        self.assertEqual(agent._coerce_ssl_on(0), 1)
+        self.assertEqual(agent._coerce_ssl_on("false"), "true")
+        self.assertEqual(agent._coerce_ssl_on("off"), "ssl")
+        self.assertEqual(agent._coerce_port(110, 995), 995)
+        self.assertEqual(agent._coerce_port("110", 995), "995")
+
+        # Browser upgrade without external_ready shows guide label instead of blind install
+        browser_item = {
+            "id": "browser", "title": "BB-Chromium", "section": "app", "kind": "app",
+            "bundled": False, "external_filename": "bb10-browser.bar",
+            "package_name": "com.octoooo.bb10browser", "version": "2.0.0.6", "invoke_target": "com.octoooo.bb10browser.open",
+        }
+        with mock.patch.object(agent, "installed_version", return_value="2.0.0.5"), \
+             mock.patch.object(agent, "find_dir", return_value="/apps/com.octoooo.bb10browser.123"):
+            row = agent.describe(browser_item, None)
+            self.assertEqual(row["state"], "upgrade")
+            self.assertFalse(row["external_ready"])
+            self.assertEqual(row["action_label"], "说明")
+
+        # install-all error isolation: one failing item does not abort remaining items, skips unstaged browser
+        fake_rows = [
+            {"id": "weather", "title": "系统天气", "kind": "patch", "state": "absent", "bundled": True, "external_ready": True},
+            {"id": "map", "title": "系统地图", "kind": "patch", "state": "absent", "bundled": True, "external_ready": True},
+            {"id": "browser", "title": "BB-Chromium", "kind": "app", "state": "absent", "bundled": False, "external_ready": False},
+        ]
+        attempted = []
+
+        def fake_install_one(_items, item_id, force=False, do_snapshot=True):
+            attempted.append(item_id)
+            if item_id == "weather":
+                raise agent.AgentError("weather_boom")
+            return (None, None, None)
+
+        captured = {}
+
+        def fake_emit(payload):
+            captured.update(payload)
+            return 0 if payload.get("ok") else 1
+
+        with mock.patch.object(agent.os, "geteuid", return_value=0, create=True), \
+             mock.patch.object(agent, "mkdir"), \
+             mock.patch.object(agent, "load_catalog", return_value=[]), \
+             mock.patch.object(agent, "snapshot", return_value=fake_rows), \
+             mock.patch.object(agent, "install_one", side_effect=fake_install_one), \
+             mock.patch.object(agent, "snapshot_full", return_value=(fake_rows, [], {"active": False})), \
+             mock.patch.object(agent, "emit", side_effect=fake_emit), \
+             mock.patch.object(agent.sys, "argv", ["agent.py", "install-all"]):
+            rc = agent.main()
+        self.assertEqual(rc, 1)
+        self.assertEqual(attempted, ["weather", "map"])
+        self.assertEqual(captured["installed_count"], 1)
+        self.assertEqual(len(captured["failed_items"]), 1)
+        self.assertEqual(captured["failed_items"][0]["id"], "weather")
+        self.assertIn("email_accounts", captured)
+        self.assertIn("font_summary", captured)
+
+    def test_native_controller_qml_and_headers_guards(self):
+        xml = (ROOT / "app" / "native" / "bar-descriptor.xml").read_text(encoding="utf-8")
+        hdr = (ROOT / "app" / "native" / "src" / "toolscontroller.h").read_text(encoding="utf-8")
+        cpp = (ROOT / "app" / "native" / "src" / "toolscontroller.cpp").read_text(encoding="utf-8")
+        main_qml = (ROOT / "app" / "native" / "assets" / "main.qml").read_text(encoding="utf-8")
+        about_qml = (ROOT / "app" / "native" / "assets" / "AboutPage.qml").read_text(encoding="utf-8")
+        font_qml = (ROOT / "app" / "native" / "assets" / "FontPage.qml").read_text(encoding="utf-8")
+        headers = (ROOT / "website" / "src" / "_headers").read_text(encoding="utf-8")
+
+        self.assertIn("<buildId>14</buildId>", xml)
+        self.assertIn('"1.0.0.14"', hdr)
+        self.assertIn("canInstallAll", hdr)
+        self.assertIn("fontCanRestore", hdr)
+        self.assertNotIn("size() != 8", cpp)
+        self.assertIn("umask 022\\n/usr/bin/python3.2", cpp)
+        self.assertIn("fi\\n\"\n                       \"/proc/boot/pathtrust !/var/octobbtools/agent.py", cpp)
+        self.assertIn("InvokeTargetReply", cpp)
+        self.assertIn("tools.canInstallAll", main_qml)
+        self.assertIn("ui.du(", about_qml)
+        self.assertIn("ScalingMethod.AspectFit", about_qml)
+        self.assertIn("tools.fontCanRestore", font_qml)
+        self.assertIn('filename="bb10-authenticator.bar"', headers)
+        self.assertIn('filename="octobbtools.bar"', headers)
 
 
 if __name__ == "__main__":

@@ -154,7 +154,7 @@ void VoiceController::onFinished(QNetworkReply *reply) {
     }
     applyMap(parsed.toMap());
     if (action == "save") {
-        finish(QString::fromUtf8("设置已保存。在任意输入框长按 0 键说话即可转写。"));
+        finish(QString::fromUtf8("设置已保存。在任意输入框长按 0 键（Passport 长按语音键或点麦克风图标）说话即可转写。"));
     } else {
         finish("");
     }

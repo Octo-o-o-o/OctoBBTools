@@ -85,6 +85,7 @@ if len(self_matches) == 1:
         "native/assets/main.qml",
         "native/assets/VoicePage.qml",
         "native/assets/EmailPage.qml",
+        "native/assets/FontPage.qml",
         "native/assets/AboutPage.qml",
         "native/assets/icon.png",
         "native/assets/brand-mark.png",

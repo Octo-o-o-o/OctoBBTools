@@ -93,6 +93,8 @@ SOURCES = (
         "bundled": False,
         "external_filename": "bb10-browser.bar",
         "invoke_target": "com.octoooo.bb10browser.open",
+        "pinned_version": "2.0.0.6",
+        "fallback_path": ROOT / "dist" / "packages" / "browser",
         "path": Path(r"C:\LifeSpace\bb10-browser-repair\dist\bb10-browser.bar"),
     },
 )
@@ -130,6 +132,7 @@ VOICE_INSTALL_SH = """#!/bin/sh
 
 PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin:$PATH
 export PATH
+umask 022
 export PYTHONHOME=/usr
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONPATH=/usr/lib/python32.zip:/usr/lib/python3.2/lib-dynload
@@ -147,6 +150,8 @@ if [ ! -x /proc/boot/pathtrust ]; then
 fi
 
 mkdir -p "$BASE" /var/addons/bb10-voice-input/init
+chmod 755 "$BASE" /var/addons /var/addons/bb10-voice-input /var/addons/bb10-voice-input/init
+chmod 644 "$BASE"/prompts-*.cfg 2>/dev/null || true
 
 cp "$HERE/phone/local_gateway.py" "$BASE/local_gateway.py"
 cp "$HERE/phone/edge_client.py" "$BASE/edge_client.py"
@@ -169,9 +174,10 @@ for pattern in "[a]sr/start_local.sh" "[l]ocal_gateway.py"; do
         [ -n "$old_pid" ] && kill -9 "$old_pid"
     done
 done
+rm -rf "$BASE/service.lock"
 sleep 1
 
-# Register bounded Autoroot V4 boot hook without disturbing weather/map/octobbtools hooks
+# Register bounded Autoroot V4 boot hook without disturbing weather/map/font hooks
 if [ -f /var/rootdata/install.sh ]; then
     tmp_hook="$BASE/install.sh.new"
     awk 'BEGIN{skip=0} /^# bb10-voice-boot-start/{skip=1;next} /^# bb10-voice-boot-end/{skip=0;next} !skip{print}' \\
@@ -182,30 +188,42 @@ if [ -f /var/rootdata/install.sh ]; then
 /base/bin/__root << 'ENDHOOK'
 PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin
 export PATH
+umask 022
 export PYTHONHOME=/usr
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONPATH=/usr/lib/python32.zip:/usr/lib/python3.2/lib-dynload
+if [ ! -f /tmp/root.done ]; then
+    /base/bin/mount >> /accounts/1000/sysdata/asr/btool.log 2>&1
+fi
+chmod 755 /accounts/1000/sysdata/asr 2>/dev/null
 if [ -f /var/addons/bb10-voice-input/init/start.sh ]; then
     if ! pidin ar | grep -q "[l]ocal_gateway.py"; then
         /proc/boot/pathtrust "!/var/addons/bb10-voice-input/init/start.sh"
-        /bin/sh /var/addons/bb10-voice-input/init/start.sh >> /accounts/1000/sysdata/asr/boot.log 2>&1 &
+        on -d /bin/sh /var/addons/bb10-voice-input/init/start.sh </dev/null >> /accounts/1000/sysdata/asr/boot.log 2>&1
     fi
 fi
 exit
 ENDHOOK
 # bb10-voice-boot-end
 EOF
-    cat "$tmp_hook" > /var/rootdata/install.sh
+    if [ -s "$tmp_hook" ]; then
+        cat "$tmp_hook" > /var/rootdata/install.sh
+        /proc/boot/pathtrust "!/var/rootdata/install.sh" 2>/dev/null || true
+    fi
     rm -f "$tmp_hook"
 fi
 
 /bin/sh "$BASE/start_local.sh" </dev/null >> "$BASE/boot.log" 2>&1
-sleep 1
 
-if pidin ar | grep -q "[l]ocal_gateway.py"; then
-    echo "VOICE_INSTALLED"
-    exit 0
-fi
+wait_i=0
+while [ "$wait_i" -lt 15 ]; do
+    if pidin ar | grep -q "[l]ocal_gateway.py"; then
+        echo "VOICE_INSTALLED"
+        exit 0
+    fi
+    sleep 1
+    wait_i=$((wait_i + 1))
+done
 echo "voice gateway did not start"
 exit 1
 """
@@ -326,7 +344,7 @@ def zip_entry(name, data):
 def weather_payload():
     files = {}
     for name in WEATHER_FILES:
-        files[name] = read_bytes(WEATHER / name.replace("/", os.sep))
+        files[name] = read_bytes(WEATHER / name.replace("/", os.sep)).replace(b"\r\n", b"\n")
     script = files["install.sh"]
     if script.count(b"bb10-weather-boot2") != 2:
         raise ValueError("weather install.sh boot marker changed")
@@ -420,10 +438,30 @@ def catalog_items():
                 raise ValueError("unknown patch source: %s" % source["id"])
             identity = {}
         else:
-            data = read_bytes(source["path"])
-            if source["id"] in INVOKE_PATCH:
-                data = ensure_invoke_target(data, *INVOKE_PATCH[source["id"]])
-            identity = bar_identity(data)
+            pinned = source.get("pinned_version")
+            fallback = source.get("fallback_path")
+            data = None
+            identity = None
+            if source["path"] is not None and Path(source["path"]).is_file():
+                cand = read_bytes(source["path"])
+                if source["id"] in INVOKE_PATCH:
+                    cand = ensure_invoke_target(cand, *INVOKE_PATCH[source["id"]])
+                cand_id = bar_identity(cand)
+                if not pinned or cand_id["version"] == pinned:
+                    data = cand
+                    identity = cand_id
+            if data is None and fallback is not None and Path(fallback).is_file():
+                cand = read_bytes(fallback)
+                if source["id"] in INVOKE_PATCH:
+                    cand = ensure_invoke_target(cand, *INVOKE_PATCH[source["id"]])
+                cand_id = bar_identity(cand)
+                if not pinned or cand_id["version"] == pinned:
+                    data = cand
+                    identity = cand_id
+            if data is None:
+                raise ValueError(
+                    "missing matching BAR for %s (pinned=%s)" % (source["id"], pinned or "any")
+                )
         item["sha256"] = sha256(data)
         item["size"] = len(data)
         item.update(identity)

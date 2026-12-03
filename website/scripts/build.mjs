@@ -60,9 +60,10 @@ const byId = Object.fromEntries(catalog.items.map((item) => [item.id, item]));
 
 const barDesc = fs.readFileSync(path.join(repoRoot, 'app', 'native', 'bar-descriptor.xml'), 'utf-8');
 const verNum = (barDesc.match(/<versionNumber>([^<]+)<\/versionNumber>/) || [])[1] || '1.0.0';
-const buildId = (barDesc.match(/<buildId>([^<]+)<\/buildId>/) || [])[1] || '13';
+const buildId = (barDesc.match(/<buildId>([^<]+)<\/buildId>/) || [])[1] || '14';
 const appVersion = `${verNum}.${buildId}`;
 
+const authPkg = path.join(repoRoot, 'dist', 'packages', 'auth');
 const authLocal = 'C:\\LifeSpace\\bb10-authenticator\\dist\\bb10-authenticator.bar';
 const authSize = byId.auth?.size || 236242;
 const authSha = byId.auth?.sha256 || '';
@@ -87,8 +88,14 @@ const sachesiUrl = 'https://bb10-downloads.octoooo.com/bbtools/tools/Sachesi2.0.
 const downloadsDir = path.join(distDir, 'downloads');
 fs.mkdirSync(downloadsDir, { recursive: true });
 fs.copyFileSync(barSrc, path.join(downloadsDir, 'octobbtools.bar'));
-if (fs.existsSync(authLocal)) {
-  fs.copyFileSync(authLocal, path.join(downloadsDir, 'bb10-authenticator.bar'));
+const authSrc = fs.existsSync(authPkg) ? authPkg : authLocal;
+if (fs.existsSync(authSrc)) {
+  const authBytes = fs.readFileSync(authSrc);
+  const actualAuthSha = crypto.createHash('sha256').update(authBytes).digest('hex');
+  if (authSha && actualAuthSha !== authSha) {
+    throw new Error(`bb10-authenticator.bar SHA-256 mismatch: ${actualAuthSha} != ${authSha}`);
+  }
+  fs.writeFileSync(path.join(downloadsDir, 'bb10-authenticator.bar'), authBytes);
 }
 
 const checksums = [
