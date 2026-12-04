@@ -14,7 +14,8 @@ Listens on 127.0.0.1:8768 and handles:
   2. POST /glquery/*            -> BB10 system rimlocp Network Location Provider proxy
                                    (Cell + Wi-Fi + IP WGS-84 indoor positioning)
   3. GET /mat/<mode>            -> zlib-compressed stock COMMON_MATERIAL NBM
-  4. GET /tile/<z>/<x>/<y>.png  -> AMap (China) + Bing Maps (world fallback) PNG
+  4. GET /tile/<z>/<x>/<y>.png  -> AMap resampled onto the WGS-84 tile grid
+                                   (China, HK, Macau) + Bing Maps (world fallback) PNG
 """
 from __future__ import print_function
 
@@ -71,6 +72,7 @@ GPS_PACK_SCALE = 186413.5111036453
 
 LOG_LOCK = threading.Lock()
 CACHE_LOCK = threading.Lock()
+AMAP_RGB_LOCK = threading.Lock()
 MAT_LOCK = threading.Lock()
 GLQ_CACHE_LOCK = threading.Lock()
 SEARCH_CACHE_LOCK = threading.Lock()
@@ -80,6 +82,14 @@ TPSLIBS = {}
 MAT_COMPRESSED = None
 CACHE_WRITES = 0
 SEARCH_CACHE = {}
+AMAP_RGB_CACHE = {}
+AMAP_RGB_ORDER = []
+AMAP_RGB_MAX = 24
+_LEGACY_TILE_CACHE_SWEPT = False
+# Below this pixel shift the GCJ/WGS datum error is sub-pixel, so the raw
+# AMap tile already lands on the Web Mercator cell BB10 requested.
+_WARP_SHIFT_PX = 0.75
+_WARP_BLOCK = 16
 
 RIMLOCP_PPS_PATH = "/pps/services/carrier_config/geolocation/rimnetworklocation/location_provider"
 WIFI_STATUS_PPS_PATH = "/pps/services/wifi/status"
@@ -248,8 +258,10 @@ _PI = math.pi
 _A = 6378245.0
 _EE = 0.00669342162296594323
 
-# Simplified clockwise polygon covering Mainland China, Hainan, Hong Kong & Macau,
-# while excluding Taiwan, Korea, Japan, Mongolia, Vietnam, Laos, Myanmar, India, Russia.
+# Simplified clockwise polygon covering Mainland China, Hainan, Hong Kong and Macau.
+# Taiwan sits east of this coast and is included separately: AMap's geocoder
+# resolves the GCJ-02 point of Taipei 101, not its WGS-84 point.
+# Korea, Japan, Mongolia, Vietnam, Laos, Myanmar, India and Russia stay outside.
 _CHINA_GCJ_POLY = (
     (53.55, 121.40), (53.20, 125.80), (49.40, 129.60), (48.40, 134.80),
     (45.20, 133.20), (42.50, 130.60), (41.40, 128.10), (39.80, 124.20),
@@ -283,19 +295,15 @@ def _point_in_poly(lat, lon, poly):
 def in_gcj02_region(lat, lon):
     if not (18.0 <= lat <= 53.6 and 73.4 <= lon <= 135.1):
         return False
-    # Exclude Taiwan explicitly
+    # Taiwan, Penghu and the nearby islands. Same AMap GCJ-02 tile grid.
     if 21.8 <= lat <= 25.4 and 119.3 <= lon <= 122.3:
-        return False
+        return True
     return _point_in_poly(lat, lon, _CHINA_GCJ_POLY)
 
 
 def should_try_amap(lat, lon):
-    # Try AMap for Mainland China, HK, Macau, and Taiwan (AMap covers all of them)
-    if in_gcj02_region(lat, lon):
-        return True
-    if 21.8 <= lat <= 25.4 and 119.3 <= lon <= 122.3:
-        return True
-    return False
+    # Mainland, Hong Kong, Macau and Taiwan. AMap serves all of them in GCJ-02.
+    return in_gcj02_region(lat, lon)
 
 
 def _transform_lat(x, y):
@@ -314,9 +322,7 @@ def _transform_lon(x, y):
     return r
 
 
-def wgs84_to_gcj02(lat, lon):
-    if not in_gcj02_region(lat, lon):
-        return lat, lon
+def _wgs84_to_gcj02_raw(lat, lon):
     dlat = _transform_lat(lon - 105.0, lat - 35.0)
     dlon = _transform_lon(lon - 105.0, lat - 35.0)
     radlat = lat / 180.0 * _PI
@@ -328,11 +334,24 @@ def wgs84_to_gcj02(lat, lon):
     return lat + dlat, lon + dlon
 
 
+def wgs84_to_gcj02(lat, lon):
+    if not in_gcj02_region(lat, lon):
+        return lat, lon
+    return _wgs84_to_gcj02_raw(lat, lon)
+
+
 def gcj02_to_wgs84(lat, lon):
     if not in_gcj02_region(lat, lon):
         return lat, lon
-    glat, glon = wgs84_to_gcj02(lat, lon)
-    return lat * 2.0 - glat, lon * 2.0 - glon
+    # One step of the usual approximation still leaves up to ~2 m.
+    # Three iterations converge to well under a centimetre.
+    wlat = lat
+    wlon = lon
+    for _ in range(3):
+        glat, glon = _wgs84_to_gcj02_raw(wlat, wlon)
+        wlat += lat - glat
+        wlon += lon - glon
+    return wlat, wlon
 
 
 def haversine_m(lat1, lon1, lat2, lon2):
@@ -690,10 +709,11 @@ def _attr_str(nd, key):
 
 
 def _extract_point_with_source(tree):
-    """Extract (lat, lon, is_wgs84) from either <point> or 19-byte <gps packed=...>.
+    """Extract (lat, lon, from_gps) from <point> or 19-byte <gps packed>.
 
-    <point> carries map-frame coordinates (GCJ-02 inside China).
-    <gps packed=19B> carries hardware GPS coordinates (WGS-84).
+    Both are WGS-84. BB10 draws the GPS dot and every pin in Web Mercator,
+    and China raster tiles are resampled from GCJ-02 AMap into that grid.
+    from_gps is true only for the hardware packed fix.
     """
     for nd in _walk_nodes(tree):
         if nd["name"] == "point":
@@ -946,7 +966,7 @@ def _format_arcgis_candidate(cand):
     wgs_lon, wgs_lat = float(loc["x"]), float(loc["y"])
     if not _valid_wgs84(wgs_lat, wgs_lon):
         return None
-    lat, lon = wgs84_to_gcj02(wgs_lat, wgs_lon)
+    lat, lon = wgs_lat, wgs_lon
     attrs = cand.get("attributes") or {}
     name = attrs.get("PlaceName") or cand.get("address") or attrs.get("Match_addr") or ""
     street = attrs.get("StAddr") or ""
@@ -1012,12 +1032,12 @@ def _search_bing_cn(query_text, glat, glon, limit=10, mkt="zh-CN"):
             continue
         addr = val.get("address") or {}
         iso_raw = (addr.get("countryIso") or "").upper()
-        # Bing China returns GCJ-02 for mainland CN (already matches AMap tile frame);
-        # convert only if non-CN happens to fall inside GCJ box.
-        if iso_raw == "CN":
-            lat, lon = rlat, rlon
+        # cn.bing.com returns GCJ-02 inside the Mars-coordinate region and
+        # WGS-84 elsewhere. Publish WGS-84 so pins match the reprojected tiles.
+        if in_gcj02_region(rlat, rlon):
+            lat, lon = gcj02_to_wgs84(rlat, rlon)
         else:
-            lat, lon = wgs84_to_gcj02(rlat, rlon)
+            lat, lon = rlat, rlon
         name = (val.get("name") or "").strip()
         street = (addr.get("streetAddress") or "").strip()
         locality = (addr.get("addressLocality") or "").strip()
@@ -1037,8 +1057,8 @@ def _search_bing_cn(query_text, glat, glon, limit=10, mkt="zh-CN"):
         dedup_key = (
             name.lower(),
             freeform.lower(),
-            round(lat, 2),
-            round(lon, 2),
+            round(lat, 4),
+            round(lon, 4),
         )
         if dedup_key in seen:
             continue
@@ -1087,8 +1107,8 @@ def _search_arcgis(query_text, wlat, wlon, limit=10, arcgis_cat=None):
         dedup_key = (
             (item["name"] or "").strip().lower(),
             (item["freeform"] or "").strip().lower(),
-            round(item["lat"], 2),
-            round(item["lon"], 2),
+            round(item["lat"], 4),
+            round(item["lon"], 4),
         )
         if dedup_key in seen:
             continue
@@ -1116,8 +1136,8 @@ def _search_photon(query_text, wlat, wlon, limit=10):
         dedup_key = (
             (item["name"] or "").strip().lower(),
             (item["freeform"] or "").strip().lower(),
-            round(item["lat"], 2),
-            round(item["lon"], 2),
+            round(item["lat"], 4),
+            round(item["lon"], 4),
         )
         if dedup_key in seen:
             continue
@@ -1151,7 +1171,7 @@ def _search_openmeteo(query_text, limit=10):
         for r in rows:
             rwlat = float(r.get("latitude", 0.0))
             rwlon = float(r.get("longitude", 0.0))
-            lat, lon = wgs84_to_gcj02(rwlat, rwlon)
+            lat, lon = rwlat, rwlon
             name = r.get("name") or variant
             state = r.get("admin1") or ""
             city = r.get("admin2") or name
@@ -1183,7 +1203,7 @@ def _format_photon_item(feat):
     if len(coords) < 2:
         return None
     wgs_lon, wgs_lat = float(coords[0]), float(coords[1])
-    lat, lon = wgs84_to_gcj02(wgs_lat, wgs_lon)
+    lat, lon = wgs_lat, wgs_lon
     name = props.get("name") or props.get("street") or props.get("city") or ""
     street = props.get("street") or ""
     housenum = props.get("housenumber") or ""
@@ -1222,12 +1242,10 @@ def search_places_upstream(query_text, ref_lat=None, ref_lon=None, ref_is_wgs84=
     wlat, wlon = None, None
     glat, glon = None, None
     if ref_lat is not None and ref_lon is not None:
-        if ref_is_wgs84:
-            wlat, wlon = ref_lat, ref_lon
-            glat, glon = wgs84_to_gcj02(ref_lat, ref_lon)
-        else:
-            glat, glon = ref_lat, ref_lon
-            wlat, wlon = gcj02_to_wgs84(ref_lat, ref_lon)
+        # Map taps and GPS fixes are both WGS-84. Bing China's bias box still
+        # wants GCJ-02; ref_is_wgs84 only records which field the client used.
+        wlat, wlon = ref_lat, ref_lon
+        glat, glon = wgs84_to_gcj02(ref_lat, ref_lon)
 
     cache_key = (
         (query_text or "").strip().lower(),
@@ -1242,8 +1260,8 @@ def search_places_upstream(query_text, ref_lat=None, ref_lon=None, ref_is_wgs84=
         if cached and cached[0] > now:
             items = [dict(x) for x in cached[1]]
             for item in items:
-                if glat is not None and glon is not None:
-                    item["dist"] = haversine_m(glat, glon, item["lat"], item["lon"])
+                if wlat is not None and wlon is not None:
+                    item["dist"] = haversine_m(wlat, wlon, item["lat"], item["lon"])
                 else:
                     item["dist"] = 0.0
             return items
@@ -1251,7 +1269,7 @@ def search_places_upstream(query_text, ref_lat=None, ref_lon=None, ref_is_wgs84=
     results = []
     effective_query = (query_text or "").strip() or (arcgis_cat or "")
     has_cjk = _has_cjk(effective_query)
-    # 1. China-direct Bing Places (domestic IP 202.89.233.x, TLS 1.2, exact GCJ-02 in China & WGS-84 abroad)
+    # 1. China-direct Bing Places (domestic IP, TLS 1.2). Results are converted to WGS-84.
     if effective_query:
         mkts = ("zh-CN",) if has_cjk else ("zh-CN", "en-US")
         for mkt in mkts:
@@ -1288,8 +1306,8 @@ def search_places_upstream(query_text, ref_lat=None, ref_lon=None, ref_is_wgs84=
             SEARCH_CACHE[cache_key] = (now + 120.0, [dict(x) for x in results])
 
     for item in results:
-        if glat is not None and glon is not None:
-            item["dist"] = haversine_m(glat, glon, item["lat"], item["lon"])
+        if wlat is not None and wlon is not None:
+            item["dist"] = haversine_m(wlat, wlon, item["lat"], item["lon"])
         else:
             item["dist"] = 0.0
     return results
@@ -1372,12 +1390,9 @@ def _rgc_arcgis(wlat, wlon, glat, glon):
 
 
 def reverse_geocode_upstream(lat, lon, is_wgs84=False):
-    if is_wgs84:
-        wlat, wlon = lat, lon
-        glat, glon = wgs84_to_gcj02(lat, lon)
-    else:
-        glat, glon = lat, lon
-        wlat, wlon = gcj02_to_wgs84(lat, lon)
+    # is_wgs84 is retained for callers; the map frame itself is WGS-84.
+    wlat, wlon = lat, lon
+    glat, glon = wgs84_to_gcj02(lat, lon)
 
     in_cn = should_try_amap(wlat, wlon)
     if in_cn:
@@ -1385,6 +1400,8 @@ def reverse_geocode_upstream(lat, lon, is_wgs84=False):
         try:
             item = _rgc_amap(glat, glon)
             if item:
+                item["lat"] = wlat
+                item["lon"] = wlon
                 return item
         except Exception as exc:
             log("RGC amap err: %s" % exc, to_stderr=True)
@@ -1405,7 +1422,7 @@ def reverse_geocode_upstream(lat, lon, is_wgs84=False):
         for p in (country_name, state, city, county):
             if p and p not in parts:
                 parts.append(p)
-        freeform = " ".join(parts) or ("%.5f, %.5f" % (glat, glon))
+        freeform = " ".join(parts) or ("%.5f, %.5f" % (wlat, wlon))
         if city or county or state:
             return {
                 "name": county or city or state or freeform,
@@ -1418,8 +1435,8 @@ def reverse_geocode_upstream(lat, lon, is_wgs84=False):
                 "country": country,
                 "country_name": country_name,
                 "freeform": freeform,
-                "lat": glat,
-                "lon": glon,
+                "lat": wlat,
+                "lon": wlon,
             }
     except Exception as exc:
         log("RGC bdc err: %s" % exc, to_stderr=True)
@@ -1428,11 +1445,13 @@ def reverse_geocode_upstream(lat, lon, is_wgs84=False):
     try:
         item = _rgc_arcgis(wlat, wlon, glat, glon)
         if item:
+            item["lat"] = wlat
+            item["lon"] = wlon
             return item
     except Exception as exc:
         log("RGC arcgis err: %s" % exc, to_stderr=True)
 
-    label = "%.5f, %.5f" % (glat, glon)
+    label = "%.5f, %.5f" % (wlat, wlon)
     return {
         "name": label,
         "street": "",
@@ -1444,8 +1463,8 @@ def reverse_geocode_upstream(lat, lon, is_wgs84=False):
         "country": "",
         "country_name": "",
         "freeform": label,
-        "lat": glat,
-        "lon": glon,
+        "lat": wlat,
+        "lon": wlon,
     }
 
 
@@ -1747,8 +1766,7 @@ def handle_search_query(inner, is_proxpoi=False, include_formatted=False):
             slon = float(pairs["octo_lon"])
             dist = 0.0
             if ref_lat is not None and ref_lon is not None:
-                glat, glon = wgs84_to_gcj02(ref_lat, ref_lon) if ref_is_wgs84 else (ref_lat, ref_lon)
-                dist = haversine_m(glat, glon, slat, slon)
+                dist = haversine_m(ref_lat, ref_lon, slat, slon)
             items = [{
                 "name": pairs.get("name") or q or "位置",
                 "street": pairs.get("octo_street") or "",
@@ -1839,7 +1857,9 @@ def handle_geocode_query(inner):
 def handle_reverse_geocode_query(inner):
     lat, lon, is_wgs84 = _extract_point_with_source(inner)
     if lat is None or lon is None:
-        lat, lon, is_wgs84 = 39.9087, 116.3975, False
+        # Historical Tiananmen sample was a GCJ-02 pair. Publish its WGS-84 point.
+        lat, lon = gcj02_to_wgs84(39.9087, 116.3975)
+        is_wgs84 = False
     log("RGC lat=%.6f lon=%.6f wgs=%s" % (lat, lon, is_wgs84))
     item = reverse_geocode_upstream(lat, lon, is_wgs84=is_wgs84)
     log("RGC TX name=%r freeform=%r" % (item["name"], item["freeform"]))
@@ -1894,10 +1914,10 @@ def handle_nav_query(inner):
     if olat is None or dlat is None:
         raise RuntimeError("missing origin or destination coordinates")
 
-    orig_wgs = (olat, olon) if owgs else gcj02_to_wgs84(olat, olon)
-    dest_wgs = (dlat, dlon) if dwgs else gcj02_to_wgs84(dlat, dlon)
-    orig_map = wgs84_to_gcj02(orig_wgs[0], orig_wgs[1])
-    dest_map = wgs84_to_gcj02(dest_wgs[0], dest_wgs[1])
+    # Tiles, GPS, map taps and geocoder hits are all WGS-84. OSRM uses the
+    # same frame, so the polyline is drawn without a GCJ-02 shift.
+    orig_wgs = (olat, olon)
+    dest_wgs = (dlat, dlon)
 
     profile = "driving"
     if "pedestrian" in vehicle or "walk" in vehicle:
@@ -1920,12 +1940,12 @@ def handle_nav_query(inner):
         man = step.get("maneuver") or {}
         loc = man.get("location") or []
         if len(loc) >= 2:
-            mlat, mlon = wgs84_to_gcj02(float(loc[1]), float(loc[0]))
+            mlat, mlon = float(loc[1]), float(loc[0])
         else:
-            mlat, mlon = orig_map if s_idx == 0 else dest_map
+            mlat, mlon = orig_wgs if s_idx == 0 else dest_wgs
 
         raw_pts = decode_google_polyline(step.get("geometry") or "")
-        step_pts = [wgs84_to_gcj02(p[0], p[1]) for p in raw_pts]
+        step_pts = list(raw_pts)
         if not step_pts:
             step_pts = [(mlat, mlon)]
         if len(step_pts) == 1:
@@ -1965,7 +1985,7 @@ def handle_nav_query(inner):
         ))
 
     if not all_pts:
-        all_pts = [orig_map, dest_map]
+        all_pts = [orig_wgs, dest_wgs]
     min_lat = min(p[0] for p in all_pts)
     max_lat = max(p[0] for p in all_pts)
     min_lon = min(p[1] for p in all_pts)
@@ -1976,13 +1996,13 @@ def handle_nav_query(inner):
         "name": (_attr_str(orig_nd, "str") if orig_nd else "") or "起点",
         "street": "", "sa": "", "city": "", "county": "", "state": "",
         "postal": "", "country": "", "country_name": "", "freeform": "",
-        "lat": orig_map[0], "lon": orig_map[1],
+        "lat": orig_wgs[0], "lon": orig_wgs[1],
     }
     dest_item = {
         "name": (_attr_str(dest_nd, "str") if dest_nd else "") or "终点",
         "street": "", "sa": "", "city": "", "county": "", "state": "",
         "postal": "", "country": "", "country_name": "", "freeform": "",
-        "lat": dest_map[0], "lon": dest_map[1],
+        "lat": dest_wgs[0], "lon": dest_wgs[1],
     }
 
     route_extents = (
@@ -2163,7 +2183,11 @@ def handle_tps_request(body):
 
 
 # ---------------------------------------------------------------------------
-# Map tile fetcher (AMap China + Bing Maps world fallback + atomic cache)
+# Map tile fetcher.
+# BB10 requests standard Web Mercator (WGS-84) tiles and draws the GPS dot in
+# that same grid. AMap's raster is GCJ-02, which is 300-600 m away in China,
+# so those tiles are resampled onto the requested WGS-84 cell. Bing is already
+# WGS-84 and is used outside the GCJ region, or when AMap has no coverage.
 # ---------------------------------------------------------------------------
 
 def _prune_cache():
@@ -2175,12 +2199,14 @@ def _prune_cache():
         for fn in names:
             fp = CACHE_DIR + "/" + fn
             try:
-                entries.append((os.path.getmtime(fp), fp))
+                # Legacy "<z>_<x>_<y>.png" files are unaligned GCJ tiles. Drop them first.
+                rank = 0 if (fn[:1].isdigit() and fn.count("_") == 2) else 1
+                entries.append((rank, os.path.getmtime(fp), fp))
             except Exception:
                 pass
         entries.sort()
         drop = len(entries) - (MAX_CACHE_FILES * 3 // 4)
-        for _, fp in entries[:drop]:
+        for _rank, _mtime, fp in entries[:drop]:
             try:
                 os.remove(fp)
             except Exception:
@@ -2202,8 +2228,497 @@ def _fetch_url_bytes(url, timeout=10):
         resp.close()
 
 
-def fetch_map_tile(z, x, y):
+def _png_chunk(tag, payload):
+    crc = zlib.crc32(tag)
+    crc = zlib.crc32(payload, crc) & 0xFFFFFFFF
+    return struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", crc)
+
+
+def _paeth(a, b, c):
+    p = a + b - c
+    pa = abs(p - a)
+    pb = abs(p - b)
+    pc = abs(p - c)
+    if pa <= pb and pa <= pc:
+        return a
+    if pb <= pc:
+        return b
+    return c
+
+
+def _png_unfilter(raw, height, stride, bpp):
+    if len(raw) < height * (stride + 1):
+        return None
+    out = bytearray(height * stride)
+    prev = bytearray(stride)
+    i = 0
+    for y in range(height):
+        filt = raw[i]
+        i += 1
+        row = bytearray(raw[i:i + stride])
+        i += stride
+        if filt == 1:
+            for x in range(stride):
+                left = row[x - bpp] if x >= bpp else 0
+                row[x] = (row[x] + left) & 255
+        elif filt == 2:
+            for x in range(stride):
+                row[x] = (row[x] + prev[x]) & 255
+        elif filt == 3:
+            for x in range(stride):
+                left = row[x - bpp] if x >= bpp else 0
+                row[x] = (row[x] + ((left + prev[x]) // 2)) & 255
+        elif filt == 4:
+            for x in range(stride):
+                left = row[x - bpp] if x >= bpp else 0
+                up = prev[x]
+                ul = prev[x - bpp] if x >= bpp else 0
+                row[x] = (row[x] + _paeth(left, up, ul)) & 255
+        elif filt != 0:
+            return None
+        out[y * stride:(y + 1) * stride] = row
+        prev = row
+    return out
+
+
+def _unpack_png_bits(packed, width, height, bit_depth, stride):
+    """Expand MSB-first packed samples into one byte per pixel."""
+    out = bytearray(width * height)
+    mask = (1 << bit_depth) - 1
+    for y in range(height):
+        row = packed[y * stride:(y + 1) * stride]
+        x = 0
+        base = y * width
+        for byte in row:
+            shift = 8 - bit_depth
+            while shift >= 0 and x < width:
+                out[base + x] = (byte >> shift) & mask
+                x += 1
+                shift -= bit_depth
+            if x >= width:
+                break
+    return out
+
+
+def _png_to_rgb(data):
+    """Decode a 256x256 PNG into tightly packed RGB. Returns None if unsupported."""
+    if not data or data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    pos = 8
+    n = len(data)
+    width = height = bit_depth = color_type = interlace = None
+    idat = bytearray()
+    plte = None
+    trns = None
+    while pos + 12 <= n:
+        ln = struct.unpack(">I", data[pos:pos + 4])[0]
+        tag = data[pos + 4:pos + 8]
+        if pos + 12 + ln > n:
+            return None
+        chunk = data[pos + 8:pos + 8 + ln]
+        pos += 12 + ln
+        if tag == b"IHDR":
+            if len(chunk) < 13:
+                return None
+            ihdr = struct.unpack(">IIBBBBB", chunk)
+            width, height, bit_depth, color_type, interlace = ihdr[0], ihdr[1], ihdr[2], ihdr[3], ihdr[6]
+        elif tag == b"IDAT":
+            idat.extend(chunk)
+        elif tag == b"PLTE":
+            plte = chunk
+        elif tag == b"tRNS":
+            trns = chunk
+        elif tag == b"IEND":
+            break
+    if width != 256 or height != 256 or interlace:
+        return None
+    if color_type not in (0, 2, 3, 4, 6) or bit_depth not in (1, 2, 4, 8):
+        return None
+    if bit_depth != 8 and color_type not in (0, 3):
+        return None
+    if color_type == 3 and not plte:
+        return None
+    samples = 1
+    if color_type == 2:
+        samples = 3
+    elif color_type == 4:
+        samples = 2
+    elif color_type == 6:
+        samples = 4
+    # PNG filters see one byte per pixel at 8 bits, and one byte at a time below that.
+    bpp = 1 if bit_depth < 8 else samples
+    stride = (256 * samples * bit_depth + 7) // 8
+    try:
+        raw = zlib.decompress(bytes(idat))
+    except Exception:
+        return None
+    rows = _png_unfilter(raw, 256, stride, bpp)
+    if rows is None:
+        return None
+    if bit_depth < 8:
+        rows = _unpack_png_bits(rows, 256, 256, bit_depth, stride)
+    if color_type == 2:
+        return rows
+    rgb = bytearray(256 * 256 * 3)
+    if color_type == 6:
+        i = 0
+        o = 0
+        while i < len(rows):
+            a = rows[i + 3]
+            inv = 255 - a
+            rgb[o] = (rows[i] * a + 255 * inv) // 255
+            rgb[o + 1] = (rows[i + 1] * a + 255 * inv) // 255
+            rgb[o + 2] = (rows[i + 2] * a + 255 * inv) // 255
+            i += 4
+            o += 3
+        return rgb
+    if color_type == 0:
+        full = (1 << bit_depth) - 1
+        for i, v in enumerate(rows):
+            if bit_depth < 8 and full:
+                v = v * 255 // full
+            o = i * 3
+            rgb[o] = v
+            rgb[o + 1] = v
+            rgb[o + 2] = v
+        return rgb
+    if color_type == 4:
+        i = 0
+        o = 0
+        while i < len(rows):
+            a = rows[i + 1]
+            inv = 255 - a
+            c = (rows[i] * a + 255 * inv) // 255
+            rgb[o] = c
+            rgb[o + 1] = c
+            rgb[o + 2] = c
+            i += 2
+            o += 3
+        return rgb
+    plen = len(plte) // 3
+    for i, idx in enumerate(rows):
+        if idx >= plen:
+            idx = 0
+        p = idx * 3
+        r = plte[p]
+        g = plte[p + 1]
+        b = plte[p + 2]
+        if trns is not None and idx < len(trns):
+            a = trns[idx]
+            inv = 255 - a
+            r = (r * a + 255 * inv) // 255
+            g = (g * a + 255 * inv) // 255
+            b = (b * a + 255 * inv) // 255
+        o = i * 3
+        rgb[o] = r
+        rgb[o + 1] = g
+        rgb[o + 2] = b
+    return rgb
+
+
+def _rgb_to_png(rgb, width, height):
+    stride = width * 3
+    parts = []
+    for y in range(height):
+        parts.append(b"\x00")
+        parts.append(bytes(rgb[y * stride:(y + 1) * stride]))
+    comp = zlib.compress(b"".join(parts), 6)
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _png_chunk(b"IHDR", ihdr)
+        + _png_chunk(b"IDAT", comp)
+        + _png_chunk(b"IEND", b"")
+    )
+
+
+def _latlon_to_global_pixel(lat, lon, z):
+    n = float(256 << z)
+    x = (lon + 180.0) / 360.0 * n
+    s = math.sin(lat * _PI / 180.0)
+    if s > 0.9999:
+        s = 0.9999
+    elif s < -0.9999:
+        s = -0.9999
+    y = (0.5 - math.log((1.0 + s) / (1.0 - s)) / (4.0 * _PI)) * n
+    return x, y
+
+
+def _global_pixel_to_latlon(px, py, z):
+    n = float(256 << z)
+    lon = px / n * 360.0 - 180.0
+    lat_rad = math.atan(math.sinh(_PI * (1.0 - 2.0 * py / n)))
+    return math.degrees(lat_rad), lon
+
+
+def _gcj_pixel_delta(z, px, py):
+    """Pixels to add to a WGS-84 global pixel to reach the same place on a GCJ-02 tile."""
+    lat, lon = _global_pixel_to_latlon(px, py, z)
+    glat, glon = wgs84_to_gcj02(lat, lon)
+    gx, gy = _latlon_to_global_pixel(glat, glon, z)
+    return gx - px, gy - py
+
+
+def _tile_max_gcj_shift(z, x, y):
+    origin_x = x * 256
+    origin_y = y * 256
+    worst = 0.0
+    for px, py in ((0.5, 0.5), (255.5, 0.5), (0.5, 255.5), (255.5, 255.5), (128.0, 128.0)):
+        dx, dy = _gcj_pixel_delta(z, origin_x + px, origin_y + py)
+        adx = abs(dx)
+        ady = abs(dy)
+        if adx > worst:
+            worst = adx
+        if ady > worst:
+            worst = ady
+    return worst
+
+
+def _coverage_source_tile(z, x, y):
+    dx, dy = _gcj_pixel_delta(z, x * 256 + 128.0, y * 256 + 128.0)
+    sx = int(math.floor(x * 256 + 128.0 + dx))
+    sy = int(math.floor(y * 256 + 128.0 + dy))
+    n = 1 << z
+    ty = sy // 256
+    if ty < 0 or ty >= n:
+        return None
+    return (sx // 256) % n, ty
+
+
+def _drop_legacy_tile_cache():
+    """Remove pre-reprojection tiles. Their bytes are GCJ imagery in a WGS slot."""
+    global _LEGACY_TILE_CACHE_SWEPT
+    if _LEGACY_TILE_CACHE_SWEPT:
+        return
+    _LEGACY_TILE_CACHE_SWEPT = True
+    try:
+        names = os.listdir(CACHE_DIR)
+    except Exception:
+        return
+    for fn in names:
+        if fn.endswith(".png") and fn[:1].isdigit() and fn.count("_") == 2:
+            try:
+                os.remove(CACHE_DIR + "/" + fn)
+            except Exception:
+                pass
+
+
+def _cache_png_read(path):
+    if not os.path.isfile(path):
+        return None
+    try:
+        f = open(path, "rb")
+        try:
+            data = f.read()
+        finally:
+            f.close()
+    except Exception:
+        return None
+    if len(data) >= 8 and data[:4] == b"\x89PNG":
+        return data
+    return None
+
+
+def _cache_png_write(path, data):
     global CACHE_WRITES
+    with CACHE_LOCK:
+        try:
+            if not os.path.isdir(CACHE_DIR):
+                os.makedirs(CACHE_DIR)
+            tmp_path = "%s.tmp.%d" % (path, threading.current_thread().ident or 0)
+            f = open(tmp_path, "wb")
+            try:
+                f.write(data)
+            finally:
+                f.close()
+            os.rename(tmp_path, path)
+            CACHE_WRITES += 1
+            if CACHE_WRITES % 100 == 0:
+                _prune_cache()
+        except Exception:
+            pass
+
+
+def _amap_tile_url(z, x, y):
+    shard = ((x + y) % 4) + 1
+    return (
+        "http://webrd0%d.is.autonavi.com/appmaptile"
+        "?lang=zh_cn&size=1&scale=1&style=8&x=%d&y=%d&z=%d"
+    ) % (shard, x, y, z)
+
+
+def _fetch_amap_png(z, x, y):
+    n = 1 << z
+    x = x % n
+    if y < 0 or y >= n:
+        return None
+    path = "%s/src_%d_%d_%d.png" % (CACHE_DIR, z, x, y)
+    cached = _cache_png_read(path)
+    if cached:
+        return cached
+    data = _fetch_url_bytes(_amap_tile_url(z, x, y), timeout=10)
+    if not data or data[:4] != b"\x89PNG":
+        return None
+    _cache_png_write(path, data)
+    return data
+
+
+def _amap_rgb(z, x, y):
+    n = 1 << z
+    x = x % n
+    if y < 0 or y >= n:
+        return None
+    key = (z, x, y)
+    with AMAP_RGB_LOCK:
+        rgb = AMAP_RGB_CACHE.get(key)
+        if rgb is not None:
+            return rgb
+    png = _fetch_amap_png(z, x, y)
+    if not png:
+        return None
+    rgb = _png_to_rgb(png)
+    if rgb is None:
+        return None
+    with AMAP_RGB_LOCK:
+        AMAP_RGB_CACHE[key] = rgb
+        AMAP_RGB_ORDER.append(key)
+        while len(AMAP_RGB_ORDER) > AMAP_RGB_MAX:
+            old = AMAP_RGB_ORDER.pop(0)
+            try:
+                del AMAP_RGB_CACHE[old]
+            except KeyError:
+                pass
+    return rgb
+
+
+def _amap_rgb_many(keys):
+    pending = []
+    seen = {}
+    for key in keys:
+        if key not in seen:
+            seen[key] = True
+            pending.append(key)
+    out = {}
+    if not pending:
+        return out
+    lock = threading.Lock()
+
+    def work():
+        while True:
+            with lock:
+                if not pending:
+                    return
+                key = pending.pop()
+            rgb = None
+            try:
+                rgb = _amap_rgb(key[0], key[1], key[2])
+            except Exception:
+                rgb = None
+            with lock:
+                out[key] = rgb
+
+    workers = []
+    count = len(pending) if len(pending) < 4 else 4
+    for _i in range(count):
+        t = threading.Thread(target=work)
+        t.daemon = True
+        t.start()
+        workers.append(t)
+    for t in workers:
+        t.join()
+    return out
+
+
+def _blit_span(out, di, images, z, ix, iy, count):
+    ntiles = 1 << z
+    limit = ntiles * 256
+    while count > 0:
+        if iy < 0 or iy >= limit:
+            return
+        tx = (ix // 256) % ntiles
+        ty = iy // 256
+        px = ix % 256
+        py = iy - ty * 256
+        src = images.get((tx, ty))
+        room = 256 - px
+        ncopy = count if count < room else room
+        if src is not None and 0 <= py < 256:
+            si = (py * 256 + px) * 3
+            out[di:di + ncopy * 3] = src[si:si + ncopy * 3]
+        di += ncopy * 3
+        ix += ncopy
+        count -= ncopy
+
+
+def _resample_amap_to_wgs(z, x, y):
+    """Build the WGS-84 tile by sampling GCJ-02 AMap pixels on a 16px grid."""
+    origin_x = x * 256
+    origin_y = y * 256
+    shifts = {}
+    needed = {}
+    n = 1 << z
+    for by in range(0, 256, _WARP_BLOCK):
+        for bx in range(0, 256, _WARP_BLOCK):
+            dx, dy = _gcj_pixel_delta(
+                z,
+                origin_x + bx + (_WARP_BLOCK * 0.5),
+                origin_y + by + (_WARP_BLOCK * 0.5),
+            )
+            shifts[(bx, by)] = (dx, dy)
+            bw = _WARP_BLOCK if bx + _WARP_BLOCK <= 256 else 256 - bx
+            bh = _WARP_BLOCK if by + _WARP_BLOCK <= 256 else 256 - by
+            ix0 = int(math.floor(origin_x + bx + 0.5 + dx))
+            ix1 = int(math.floor(origin_x + bx + bw - 1 + 0.5 + dx))
+            iy0 = int(math.floor(origin_y + by + 0.5 + dy))
+            iy1 = int(math.floor(origin_y + by + bh - 1 + 0.5 + dy))
+            for ty in range(iy0 // 256, iy1 // 256 + 1):
+                if ty < 0 or ty >= n:
+                    continue
+                for tx in range(ix0 // 256, ix1 // 256 + 1):
+                    needed[(tx % n, ty)] = True
+    if not needed or len(needed) > 48:
+        return None
+    keys = [(z, tx, ty) for tx, ty in needed]
+    loaded = _amap_rgb_many(keys)
+    images = {}
+    for tx, ty in needed:
+        rgb = loaded.get((z, tx, ty))
+        if rgb is None:
+            return None
+        images[(tx, ty)] = rgb
+    out = bytearray(256 * 256 * 3)
+    for by in range(0, 256, _WARP_BLOCK):
+        for bx in range(0, 256, _WARP_BLOCK):
+            dx, dy = shifts[(bx, by)]
+            bw = _WARP_BLOCK if bx + _WARP_BLOCK <= 256 else 256 - bx
+            bh = _WARP_BLOCK if by + _WARP_BLOCK <= 256 else 256 - by
+            for row in range(bh):
+                py = by + row
+                ix = int(math.floor(origin_x + bx + 0.5 + dx))
+                iy = int(math.floor(origin_y + py + 0.5 + dy))
+                _blit_span(out, (py * 256 + bx) * 3, images, z, ix, iy, bw)
+    return _rgb_to_png(out, 256, 256)
+
+
+def _aligned_amap_tile(z, x, y):
+    if _tile_max_gcj_shift(z, x, y) < _WARP_SHIFT_PX:
+        raw = _fetch_amap_png(z, x, y)
+        if raw and len(raw) > 250:
+            return raw, "amap"
+        return None, None
+    probe = _coverage_source_tile(z, x, y)
+    if probe is None:
+        return None, None
+    probe_png = _fetch_amap_png(z, probe[0], probe[1])
+    if not probe_png or len(probe_png) <= 250:
+        return None, None
+    png = _resample_amap_to_wgs(z, x, y)
+    if not png:
+        return None, None
+    return png, "amap-wgs"
+
+
+def fetch_map_tile(z, x, y):
     if z < 0 or z > 18:
         raise ValueError("zoom out of range: %d" % z)
     n = 1 << z
@@ -2211,18 +2726,11 @@ def fetch_map_tile(z, x, y):
     if y < 0 or y >= n:
         raise ValueError("y out of range: %d for z=%d" % (y, z))
 
-    cache_path = "%s/%d_%d_%d.png" % (CACHE_DIR, z, x, y)
-    if os.path.isfile(cache_path):
-        try:
-            f = open(cache_path, "rb")
-            try:
-                data = f.read()
-            finally:
-                f.close()
-            if data[:4] == b"\x89PNG":
-                return data, "cache"
-        except Exception:
-            pass
+    _drop_legacy_tile_cache()
+    cache_path = "%s/w_%d_%d_%d.png" % (CACHE_DIR, z, x, y)
+    cached = _cache_png_read(cache_path)
+    if cached:
+        return cached, "cache"
 
     lat, lon = tile_center_latlon(z, x, y)
     use_amap = (z >= 3 and should_try_amap(lat, lon))
@@ -2230,17 +2738,11 @@ def fetch_map_tile(z, x, y):
     src = "none"
 
     if use_amap:
-        shard = ((x + y) % 4) + 1
-        amap_url = (
-            "http://webrd0%d.is.autonavi.com/appmaptile"
-            "?lang=zh_cn&size=1&scale=1&style=8&x=%d&y=%d&z=%d"
-        ) % (shard, x, y, z)
         try:
-            d = _fetch_url_bytes(amap_url, timeout=10)
-            # AMap returns a 179-byte empty tile outside its coverage area
-            if d[:4] == b"\x89PNG" and len(d) > 250:
-                data = d
-                src = "amap"
+            aligned, asrc = _aligned_amap_tile(z, x, y)
+            if aligned:
+                data = aligned
+                src = asrc
         except Exception as exc:
             log("AMAP ERR z=%d x=%d y=%d: %s" % (z, x, y, exc))
 
@@ -2258,33 +2760,18 @@ def fetch_map_tile(z, x, y):
         except Exception as exc:
             log("BING ERR z=%d x=%d y=%d: %s" % (z, x, y, exc))
             if use_amap:
-                shard = ((x + y) % 4) + 1
-                amap_url = (
-                    "http://webrd0%d.is.autonavi.com/appmaptile"
-                    "?lang=zh_cn&size=1&scale=1&style=8&x=%d&y=%d&z=%d"
-                ) % (shard, x, y, z)
-                d = _fetch_url_bytes(amap_url, timeout=10)
-                if d[:4] == b"\x89PNG" and len(d) > 250:
-                    data = d
-                    src = "amap-fb"
-
-    if data and data[:4] == b"\x89PNG":
-        with CACHE_LOCK:
-            try:
-                if not os.path.isdir(CACHE_DIR):
-                    os.makedirs(CACHE_DIR)
-                tmp_path = "%s.tmp.%d" % (cache_path, threading.current_thread().ident or 0)
-                f = open(tmp_path, "wb")
                 try:
-                    f.write(data)
-                finally:
-                    f.close()
-                os.rename(tmp_path, cache_path)
-                CACHE_WRITES += 1
-                if CACHE_WRITES % 100 == 0:
-                    _prune_cache()
-            except Exception:
-                pass
+                    raw = _fetch_amap_png(z, x, y)
+                    if raw and len(raw) > 250:
+                        data = raw
+                        src = "amap-raw"
+                except Exception as exc2:
+                    log("AMAP RAW ERR z=%d x=%d y=%d: %s" % (z, x, y, exc2))
+
+    # amap-raw is the unshifted GCJ tile used only when Bing is down. Caching it
+    # under the aligned key would keep the 300-600 m offset until eviction.
+    if data and data[:4] == b"\x89PNG" and src != "amap-raw":
+        _cache_png_write(cache_path, data)
     return data, src
 
 
@@ -2816,7 +3303,7 @@ def _lookup_ip_fallback():
                 if qname:
                     items = _search_bing_cn(qname, None, None, limit=1, mkt="zh-CN")
                     if items:
-                        wlat, wlon = gcj02_to_wgs84(items[0]["lat"], items[0]["lon"])
+                        wlat, wlon = items[0]["lat"], items[0]["lon"]
                         if _valid_wgs84(wlat, wlon):
                             res = (wlat, wlon, 1500, 3500, "ip-qq")
         except Exception:

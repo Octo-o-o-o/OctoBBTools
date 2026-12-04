@@ -13,7 +13,7 @@
 | 编号 | 名称 | 分区 | 类型 | 体积 | 打包方式 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `weather` | 系统天气 | 内置功能 | `patch` | ~21 KB | **内置** | 修复自带天气库与本地守护（含国内直连、代理绕过、室内定位兜底），点行直接打开系统天气 |
-| `map` | 系统地图 | 内置功能 | `patch` | ~37 KB | **内置** | 修复自带地图瓦片/多路段路线规划、详情页 `libRenderEngine3d.so` 预览图、系统 `rimlocp` 室内定位与 `localsearchservice` 搜索/联想及 `placesservice` ACL（国内直连必应中国+高德反地理），零改动 `/base` 且保留原版备份可还原 |
+| `map` | 系统地图 | 内置功能 | `patch` | ~37 KB | **内置** | 高德瓦片重采样到 WGS-84，使国内（含台湾）路网与 GPS、搜索和路线对齐；并修复多路段路线、详情页预览图、`rimlocp` 室内定位、`localsearchservice` 搜索联想与 `placesservice` ACL。零改动 `/base`，保留原版备份可还原 |
 | `voice` | 语音输入 | 内置功能 | `patch` | ~19 KB | **内置** | 部署本机听写网关与 Dragon 重定向 + **内置设置页**（默认 Edge 免费免配置） |
 | `email` | 系统邮箱 | 内置功能 | `tool` | 内置 | **内置** | **内置 Hub 邮箱向导**（QQ/Foxmail/163/VIP163/188/126/Yeah/新浪/阿里云/139/189/搜狐/iCloud/Gmail/腾讯·阿里·网易企业邮/自定义 `host:端口`，自动防已发送重复，直写系统 PIM） |
 | `font` | 系统字体 | 内置功能 | `tool` | 内置 | **内置** | **内置中文系统字体引擎**：校验 `.ttf` 结构、对齐 SFNT `name` 表（`Monotype Hei GB18030`）、落盘 `/var/octobbtools_fonts` 并通过 QNX `ln -sPf` 挂载至 `MHeiM/MHeiB`（零改 `/base`），支持常规+可选独立粗体、开机只挂字体链接；已在运行时只重启 `/bin/cascades /dev/cascades` 并等待启动器拉起新进程，再重启设置与 Hub |
