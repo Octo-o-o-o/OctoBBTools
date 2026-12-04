@@ -244,13 +244,6 @@ Page {
                         }
                     }
 
-                    Button {
-                        text: "\u6dfb\u52a0\u5230\u7cfb\u7edf Hub"
-                        horizontalAlignment: HorizontalAlignment.Fill
-                        topMargin: 16
-                        enabled: !tools.busy
-                        onClicked: emailRoot.submitEmail()
-                    }
                 }
             }
 

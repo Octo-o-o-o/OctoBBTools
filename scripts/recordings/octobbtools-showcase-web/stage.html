@@ -1,0 +1,1479 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, initial-scale=1">
+<title>OctoBBTools 16:9 Desktop Website Showcase Stage</title>
+<style>
+  @font-face {
+    font-family: 'Plus Jakarta Sans';
+    src: url('/assets/plus-jakarta-sans-latin.woff2') format('woff2');
+    font-weight: 400 800;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'JetBrains Mono';
+    src: url('/assets/jetbrains-mono-latin.woff2') format('woff2');
+    font-weight: 400 700;
+    font-style: normal;
+  }
+
+  :root {
+    --paper: #F6F3EC;
+    --paper-soft: #EFEBE1;
+    --surface: #FFFDFA;
+    --ink: #1C201D;
+    --ink-2: #363C37;
+    --muted: #525852;
+    --faint: #6D746C;
+    --line: #DCDAD0;
+    --line-strong: #C9C4B7;
+    --copper: #9E4B2E;
+    --copper-rail: #B76546;
+    --copper-wash: #F7EAE4;
+    --copper-border: #D8A692;
+    --ok: #236542;
+    --ok-wash: #E6F2EB;
+    --ok-border: #A4CCB4;
+    --font-sans: 'Plus Jakarta Sans', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+    --font-mono: 'JetBrains Mono', 'Consolas', monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .canvas {
+    position: relative;
+    width: 1920px;
+    height: 1080px;
+    background:
+      radial-gradient(880px 560px at 12% 8%, rgba(183, 101, 70, 0.09), transparent 72%),
+      radial-gradient(760px 540px at 90% 92%, rgba(35, 101, 66, 0.06), transparent 74%),
+      var(--paper);
+  }
+
+  /* ── Left Editorial Column (x: 68..908, y: 90..990 -> 840x900, pixel-aligned with Q20 right stage!) ── */
+  .left-col {
+    position: absolute;
+    left: 68px;
+    top: 90px;
+    width: 840px;
+    height: 900px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .brand-row {
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .brand-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    transition: transform 0.25s ease;
+  }
+  .brand-left.pulse { transform: scale(1.04); }
+  .brand-left svg { width: 34px; height: 34px; color: var(--ink); }
+  .brand-title {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .brand-title .bb { color: var(--copper); }
+  .brand-sep { width: 1.5px; height: 22px; background: var(--line-strong); }
+  .brand-sub { font-size: 21px; font-weight: 700; color: var(--muted); }
+
+  .top-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 16px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1.5px solid var(--copper-border);
+    color: var(--copper);
+    font-family: var(--font-mono);
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .top-pill .dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--ok);
+  }
+
+  .chapter-kicker {
+    margin-top: 26px;
+    font-family: var(--font-mono);
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: var(--copper);
+    flex-shrink: 0;
+  }
+  .main-headline {
+    margin-top: 6px;
+    font-size: 42px;
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-shrink: 0;
+  }
+  .header-rail {
+    margin-top: 16px;
+    height: 3px;
+    width: 100%;
+    background: var(--line);
+    position: relative;
+    flex-shrink: 0;
+  }
+  .header-rail::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0;
+    width: 116px; height: 3px;
+    background: var(--copper-rail);
+  }
+
+  /* ── Desktop Editorial Explanation & Capability Card (height 252px) ── */
+  .explain-card {
+    margin-top: 24px;
+    height: 252px;
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    border-radius: 14px;
+    display: flex;
+    overflow: hidden;
+    box-shadow: 0 10px 26px rgba(28, 32, 29, 0.05);
+    flex-shrink: 0;
+  }
+  .explain-rail {
+    width: 7px;
+    background: var(--copper-rail);
+    flex-shrink: 0;
+  }
+  .explain-inner {
+    flex: 1;
+    padding: 20px 26px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-width: 0;
+  }
+  .explain-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .explain-badge {
+    display: inline-block;
+    padding: 4px 13px;
+    border-radius: 999px;
+    background: var(--copper-wash);
+    border: 1.5px solid var(--copper-border);
+    color: var(--copper);
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .explain-source {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--faint);
+  }
+  .takeaway-title {
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--ink);
+    line-height: 1.24;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .explain-body {
+    font-size: 20px;
+    font-weight: 500;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+  .takeaway-pills {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+  .tk-pill {
+    padding: 5px 14px;
+    border-radius: 999px;
+    background: var(--copper-wash);
+    border: 1.5px solid var(--copper-border);
+    color: var(--copper);
+    font-size: 17px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  .tk-pill.ok {
+    background: var(--ok-wash);
+    border-color: var(--ok-border);
+    color: var(--ok);
+  }
+
+  /* ── Desktop 6-Step Progress Rail (height 138px) ── */
+  .progress-card {
+    margin-top: 20px;
+    height: 138px;
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    border-radius: 14px;
+    padding: 16px 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .prog-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .prog-label { font-size: 18px; font-weight: 800; color: var(--muted); }
+  .prog-count { font-family: var(--font-mono); font-size: 19px; font-weight: 800; color: var(--copper); }
+  .prog-track-wrap {
+    height: 7px;
+    background: var(--paper-soft);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .prog-track-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--ok), var(--copper-rail));
+    border-radius: 99px;
+    width: 16.6%;
+  }
+  .prog-steps {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+  }
+  .prog-step {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 4px;
+    border-radius: 999px;
+    font-size: 18px;
+    font-weight: 700;
+    color: #555B55;
+    white-space: nowrap;
+  }
+  .prog-step .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--line-strong); flex-shrink: 0;
+  }
+  .prog-step.done { color: var(--ok); font-weight: 800; }
+  .prog-step.done .dot { background: var(--ok); }
+  .prog-step.active {
+    background: var(--copper);
+    color: #FFFDFA;
+    font-weight: 800;
+  }
+  .prog-step.active .dot { background: #FFFDFA; }
+
+  /* ── Dedicated Desktop Subtitle Stage (y: 721..867, center=(488, 794), 213px above bottom controls!) ── */
+  .subtitle-stage {
+    margin-top: 20px;
+    height: 146px;
+    border-radius: 14px;
+    background: rgba(239, 235, 225, 0.90);
+    border: 1.5px solid #DFD8C8;
+    position: relative;
+    flex-shrink: 0;
+  }
+  .subtitle-stage-label {
+    position: absolute;
+    left: 20px;
+    top: 12px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #8E897E;
+  }
+
+  /* ── Website Meta Strip (flush with y=990 bottom edge of Q20 square!) ── */
+  .meta-footer {
+    margin-top: auto;
+    height: 88px;
+    border-radius: 12px;
+    background: #FAF7F0;
+    border: 1.5px solid #E2DCD0;
+    padding: 14px 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .meta-strong { font-size: 18px; font-weight: 800; color: var(--ink); }
+  .meta-free {
+    padding: 3px 12px;
+    border-radius: 999px;
+    background: var(--ok-wash);
+    border: 1.5px solid var(--ok-border);
+    color: var(--ok);
+    font-size: 15px;
+    font-weight: 800;
+  }
+  .meta-sub { font-size: 16px; font-weight: 600; color: var(--faint); }
+  .meta-url { font-family: var(--font-mono); font-size: 16px; font-weight: 800; color: var(--copper); }
+
+  /* ── Right Q20 Original 1:1 Square Stage (900x900 at x=952, y=90, exact 68px right & 90px top/bottom!) ── */
+  .q20-frame-outer {
+    position: absolute;
+    left: 950px;
+    top: 88px;
+    width: 904px;
+    height: 904px;
+    border-radius: 16px;
+    border: 2px solid #CCC6B8;
+    box-shadow: 0 24px 58px rgba(28, 32, 29, 0.13), 0 4px 14px rgba(28, 32, 29, 0.05);
+    background: #1C201D;
+    overflow: hidden;
+  }
+  .q20-screen {
+    position: relative;
+    width: 900px;
+    height: 900px;
+    overflow: hidden;
+    background: var(--paper);
+  }
+  .scene {
+    position: absolute;
+    inset: 0;
+    width: 900px;
+    height: 900px;
+    display: none;
+    flex-direction: column;
+  }
+  .scene.active { display: flex; }
+  .real-shot-img {
+    width: 900px; height: 900px; object-fit: contain; background: #141816;
+  }
+
+  /* Opening 4-beat Hook Flash Banner */
+  .hook-pill {
+    position: absolute;
+    left: 50%;
+    top: 58px;
+    transform: translateX(-50%);
+    padding: 11px 26px;
+    border-radius: 999px;
+    background: rgba(28, 32, 29, 0.92);
+    border: 2px solid #D48A6C;
+    color: #FFFDFA;
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+    z-index: 80;
+    display: none;
+  }
+  .hook-pill.show { display: block; }
+
+  .tap-ring {
+    position: absolute;
+    width: 68px; height: 68px;
+    margin-left: -34px; margin-top: -34px;
+    border-radius: 50%;
+    border: 4px solid rgba(158, 75, 46, 0.92);
+    background: rgba(183, 101, 70, 0.24);
+    pointer-events: none;
+    z-index: 90;
+    display: none;
+  }
+  .tap-ring.show { display: block; }
+
+  /* ── Q20 Scene Styles (identical pixel-verified 900x900 1:1 Cascades fidelity!) ── */
+  .bb-desktop {
+    background: radial-gradient(720px 640px at 30% 20%, #2B3940 0%, #192227 52%, #11171B 100%);
+    color: #F7F5F0;
+    justify-content: space-between;
+  }
+  .bb-os-bar {
+    height: 46px; padding: 0 24px;
+    display: flex; align-items: center; justify-content: space-between;
+    font-family: var(--font-mono); font-size: 21px; font-weight: 600;
+    color: rgba(247, 245, 240, 0.94); background: rgba(0, 0, 0, 0.30); flex-shrink: 0;
+  }
+  .bb-os-right { display: flex; align-items: center; gap: 16px; }
+  .bb-os-lte { color: #9EE2B9; font-weight: 700; }
+  .desktop-grid-wrap {
+    flex: 1; padding: 36px 42px 20px;
+    display: flex; flex-direction: column; justify-content: center; gap: 38px;
+  }
+  .desktop-row-label {
+    font-size: 20px; font-weight: 700; color: rgba(247, 245, 240, 0.72);
+    letter-spacing: 0.04em; margin-bottom: -18px;
+  }
+  .desktop-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 30px 22px; }
+  .app-icon-tile { display: flex; flex-direction: column; align-items: center; gap: 10px; position: relative; }
+  .app-icon-tile img {
+    width: 136px; height: 136px; display: block;
+    filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.38));
+    transition: transform 0.2s ease, filter 0.2s ease;
+  }
+  .app-icon-tile.focus-glow img {
+    transform: scale(1.07);
+    filter: drop-shadow(0 0 22px rgba(215, 125, 90, 0.95)) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.4));
+  }
+  .stock-icon {
+    width: 136px; height: 136px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 54px; font-weight: 700;
+    background: rgba(255, 255, 255, 0.11); border: 2px solid rgba(255, 255, 255, 0.18);
+    color: #F7F5F0; box-shadow: 0 10px 18px rgba(0, 0, 0, 0.3);
+  }
+  .app-icon-label { font-size: 22px; font-weight: 700; color: #F7F5F0; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65); text-align: center; }
+  .app-icon-sub { font-size: 18px; font-weight: 600; color: #E3AA93; margin-top: -6px; }
+  .bb-dock {
+    height: 98px; padding: 0 84px;
+    background: rgba(0, 0, 0, 0.38); border-top: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .dock-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; color: rgba(247, 245, 240, 0.9); font-size: 20px; font-weight: 700; }
+  .dock-dots { display: flex; gap: 10px; }
+  .dock-dots span { width: 10px; height: 10px; border-radius: 50%; background: rgba(255, 255, 255, 0.28); }
+  .dock-dots span.on { background: #CD7655; }
+
+  .bb-titlebar {
+    height: 66px; background: #EFECE4; border-bottom: 2px solid #D6D2C6; padding: 0 22px;
+    display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+  }
+  .bb-tb-title { font-size: 28px; font-weight: 800; color: var(--ink); }
+  .bb-tb-accept {
+    padding: 8px 20px; border-radius: 6px; background: #E2DDD0;
+    border: 1.5px solid #C5BFB0; color: var(--copper); font-size: 21px; font-weight: 800;
+  }
+  .bb-actionbar {
+    height: 88px; background: #232724; border-top: 2px solid #161917;
+    display: flex; align-items: stretch; flex-shrink: 0;
+  }
+  .bb-ab-back {
+    width: 106px; display: flex; align-items: center; justify-content: center;
+    border-right: 1px solid rgba(255, 255, 255, 0.1); color: #F6F3EC; font-size: 28px; font-weight: 700;
+  }
+  .bb-ab-item {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4px; color: rgba(246, 243, 236, 0.92); font-size: 20px; font-weight: 700;
+  }
+  .bb-ab-item.primary { background: rgba(183, 101, 70, 0.26); color: #FCE0D4; }
+  .bb-ab-item.disabled { opacity: 0.44; }
+  .bb-ab-item img { width: 32px; height: 32px; }
+  .bb-ab-more {
+    width: 82px; display: flex; align-items: center; justify-content: center;
+    color: rgba(246, 243, 236, 0.76); font-size: 28px; font-weight: 800; letter-spacing: 3px;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .octo-masthead {
+    height: 84px; background: #F1EDE4; padding: 0 22px;
+    display: flex; align-items: center; gap: 14px; flex-shrink: 0;
+  }
+  .octo-masthead img { width: 48px; height: 48px; }
+  .octo-mast-copy { flex: 1; min-width: 0; }
+  .octo-mast-name { font-size: 26px; font-weight: 800; color: var(--ink); }
+  .octo-mast-name .bb { color: var(--copper); }
+  .octo-mast-status { margin-top: 2px; font-size: 20px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ready-badge {
+    padding: 8px 18px; border-radius: 6px; border: 2px solid var(--ok-border);
+    background: var(--ok-wash); color: var(--ok); font-size: 21px; font-weight: 800; flex-shrink: 0;
+  }
+  .ready-badge.pending { border-color: var(--copper-border); background: var(--copper-wash); color: var(--copper); }
+  .octo-rail { height: 3px; background: var(--line); position: relative; flex-shrink: 0; }
+  .octo-rail::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 140px; background: var(--copper-rail); }
+  .octo-list { flex: 1; overflow: hidden; padding: 10px 20px 10px; background: var(--paper); position: relative; }
+  .octo-list-inner { display: flex; flex-direction: column; gap: 9px; transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+  .sec-header {
+    height: 38px; padding: 4px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1.5px solid var(--line); flex-shrink: 0;
+  }
+  .sec-header.sec-apps { margin-top: 2px; }
+  .sec-header .t { font-size: 21px; font-weight: 800; color: var(--copper); }
+  .sec-header .s { font-size: 19px; font-weight: 600; color: var(--faint); }
+  .tool-card {
+    height: 103px; flex-shrink: 0; display: flex; align-items: stretch;
+    background: var(--surface); border: 2px solid var(--line); border-radius: 6px; overflow: hidden;
+    transition: border-color 0.2s ease, background 0.2s ease;
+  }
+  .tool-card.cta { border-color: #C98569; }
+  .tool-card.selected { border-color: var(--copper); background: #FFF6F0; box-shadow: 0 4px 14px rgba(158, 75, 46, 0.14); }
+  .card-rail { width: 8px; background: var(--ok); flex-shrink: 0; }
+  .tool-card.cta .card-rail { background: var(--copper-rail); }
+  .card-body { flex: 1; padding: 10px 14px 10px 16px; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  .card-top { display: flex; align-items: baseline; gap: 12px; }
+  .card-title { font-size: 26px; font-weight: 800; color: var(--ink); }
+  .card-state { font-size: 20px; font-weight: 800; color: var(--ok); }
+  .tool-card.cta .card-state { color: var(--copper); }
+  .card-detail { margin-top: 4px; font-size: 20px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-pill-wrap { display: flex; align-items: center; padding-right: 16px; }
+  .card-pill {
+    min-width: 96px; padding: 9px 16px; border-radius: 6px; text-align: center;
+    font-size: 21px; font-weight: 800; background: var(--paper-soft); border: 2px solid #CFCBC0; color: var(--ink);
+  }
+  .tool-card.cta .card-pill { background: var(--copper); border-color: var(--copper); color: var(--surface); }
+
+  .bb-toast {
+    position: absolute; left: 50%; bottom: 104px; transform: translateX(-50%);
+    padding: 14px 28px; border-radius: 10px; background: rgba(28, 32, 29, 0.94); color: #F7F5F0;
+    font-size: 23px; font-weight: 700; white-space: nowrap; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.25);
+    display: none; z-index: 50;
+  }
+  .bb-toast.show { display: block; }
+
+  .weather-scene { background: linear-gradient(180deg, #1A4E7A 0%, #24689B 45%, #163A5C 100%); color: #FFFFFF; }
+  .weather-top { padding: 26px 32px 14px; display: flex; justify-content: space-between; align-items: center; }
+  .weather-city { font-size: 38px; font-weight: 800; }
+  .weather-live { padding: 8px 18px; border-radius: 999px; background: rgba(255, 255, 255, 0.18); font-size: 21px; font-weight: 700; }
+  .weather-hero { padding: 18px 34px 22px; display: flex; align-items: center; justify-content: space-between; }
+  .weather-temp { font-size: 126px; font-weight: 300; line-height: 1; letter-spacing: -0.04em; }
+  .weather-cond { text-align: right; }
+  .weather-sun { width: 112px; height: 112px; margin-left: auto; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #FFF4B8, #F7B733 65%, #E58C24); box-shadow: 0 0 42px rgba(247, 183, 51, 0.55); }
+  .weather-desc { margin-top: 12px; font-size: 32px; font-weight: 800; }
+  .weather-hl { margin-top: 4px; font-size: 23px; opacity: 0.9; font-weight: 600; }
+  .weather-metrics { margin: 10px 32px 22px; padding: 20px 24px; border-radius: 14px; background: rgba(255, 255, 255, 0.14); display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .wm-cell .l { font-size: 20px; opacity: 0.82; font-weight: 600; }
+  .wm-cell .v { margin-top: 4px; font-size: 28px; font-weight: 800; }
+  .weather-days { margin: 0 32px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .wday { padding: 18px 8px; border-radius: 12px; background: rgba(255, 255, 255, 0.12); text-align: center; }
+  .wday .d { font-size: 22px; font-weight: 800; }
+  .wday .c { margin: 12px 0; font-size: 21px; font-weight: 600; }
+  .wday .t { font-family: var(--font-mono); font-size: 21px; font-weight: 700; }
+  .weather-foot { margin-top: auto; padding: 18px 32px; background: rgba(0, 0, 0, 0.24); display: flex; justify-content: space-between; font-size: 21px; font-weight: 600; color: rgba(255, 255, 255, 0.92); }
+
+  .map-scene { background: #EBE6DA; position: relative; }
+  .map-svg { position: absolute; inset: 0; width: 900px; height: 900px; }
+  .map-search {
+    position: absolute; left: 24px; right: 24px; top: 22px; height: 70px; border-radius: 12px;
+    background: rgba(255, 253, 250, 0.97); border: 2.5px solid #CFC9BA; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+    padding: 0 20px; display: flex; align-items: center; justify-content: space-between;
+    transition: border-color 0.22s ease, box-shadow 0.22s ease;
+  }
+  .map-search.hl { border-color: var(--copper); box-shadow: 0 0 0 4px rgba(158, 75, 46, 0.22), 0 10px 24px rgba(0, 0, 0, 0.14); }
+  .map-search-text { font-size: 25px; font-weight: 800; color: var(--ink); }
+  .map-provider-tag {
+    padding: 7px 16px; border-radius: 999px; background: var(--ok-wash); border: 2px solid var(--ok-border);
+    color: var(--ok); font-size: 20px; font-weight: 800; transition: transform 0.22s ease, background 0.22s ease, color 0.22s ease;
+  }
+  .map-provider-tag.hl { background: var(--ok); color: #FFFDFA; border-color: var(--ok); transform: scale(1.05); }
+  .map-backup-pill {
+    position: absolute; left: 50%; top: 108px; transform: translateX(-50%);
+    padding: 10px 24px; border-radius: 999px; background: rgba(35, 101, 66, 0.95); color: #FFFDFA;
+    font-size: 22px; font-weight: 800; white-space: nowrap; box-shadow: 0 8px 22px rgba(20, 60, 38, 0.28);
+    display: none; z-index: 20;
+  }
+  .map-backup-pill.show { display: block; }
+  .map-route-card {
+    position: absolute; left: 24px; right: 24px; bottom: 24px; padding: 20px 24px; border-radius: 14px;
+    background: rgba(255, 253, 250, 0.97); border: 2.5px solid #CFC9BA; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16);
+    display: flex; align-items: center; justify-content: space-between;
+    transition: border-color 0.22s ease, box-shadow 0.22s ease;
+  }
+  .map-route-card.hl { border-color: var(--copper); box-shadow: 0 0 0 4px rgba(158, 75, 46, 0.24), 0 12px 28px rgba(0, 0, 0, 0.16); }
+  .map-route-title { font-size: 27px; font-weight: 800; color: var(--ink); }
+  .map-route-meta { margin-top: 6px; font-size: 21px; font-weight: 600; color: var(--muted); }
+  .map-route-btn { padding: 13px 24px; border-radius: 10px; background: var(--copper); color: #FFFDFA; font-size: 23px; font-weight: 800; flex-shrink: 0; }
+
+  .page-scroll { flex: 1; padding: 18px 22px; background: var(--paper); display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+  .status-panel { display: flex; background: var(--surface); border: 2px solid var(--line); border-radius: 8px; overflow: hidden; transition: border-color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease; }
+  .status-panel.hl { border-color: var(--copper) !important; background: #FFF7F2 !important; box-shadow: 0 6px 18px rgba(158, 75, 46, 0.15); }
+  .status-panel .rail { width: 8px; background: var(--ok); flex-shrink: 0; }
+  .status-panel .content { flex: 1; padding: 14px 18px; }
+  .status-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .status-head .h { font-size: 25px; font-weight: 800; color: var(--ink); }
+  .status-head .tag { font-size: 20px; font-weight: 800; color: var(--ok); flex-shrink: 0; }
+  .status-sub { margin-top: 5px; font-size: 20px; font-weight: 500; color: var(--muted); line-height: 1.45; }
+  .status-mono { margin-top: 5px; font-family: var(--font-mono); font-size: 20px; font-weight: 700; color: var(--ink-2); }
+
+  .form-card { background: var(--surface); border: 2px solid var(--line); border-radius: 8px; padding: 16px 18px; display: flex; flex-direction: column; gap: 11px; }
+  .form-kicker { font-size: 21px; font-weight: 800; color: var(--copper); }
+  .cascades-field {
+    padding: 13px 16px; border: 2px solid #D3CFC3; border-radius: 6px; background: #FAF8F2;
+    display: flex; align-items: center; justify-content: space-between; font-size: 22px;
+    transition: border-color 0.2s ease, background 0.2s ease;
+  }
+  .cascades-field.active-input { border-color: var(--copper); background: #FFFDFA; box-shadow: 0 0 0 3px rgba(158, 75, 46, 0.14); }
+  .cascades-field .k { color: var(--muted); font-weight: 700; }
+  .cascades-field .v { color: var(--ink); font-weight: 800; }
+  .cascades-field .placeholder { color: #7C827A; font-weight: 600; }
+  .cascades-btn { margin-top: 2px; padding: 14px 20px; border-radius: 8px; background: var(--copper); color: #FFFDFA; font-size: 24px; font-weight: 800; text-align: center; }
+  .provider-chips {
+    display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border-radius: 8px;
+    background: var(--paper-soft); border: 1.5px solid var(--line); transition: border-color 0.22s ease, background 0.22s ease;
+  }
+  .provider-chips.hl { border-color: var(--copper); background: var(--copper-wash); }
+  .p-chip { padding: 5px 14px; border-radius: 999px; background: var(--surface); border: 1.5px solid var(--line-strong); color: var(--ink); font-size: 19px; font-weight: 800; }
+  .provider-chips.hl .p-chip { border-color: var(--copper-border); color: var(--copper); }
+  .tip-panel { background: var(--paper-soft); border: 2px solid var(--line); border-radius: 8px; padding: 14px 18px; transition: border-color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease; }
+  .tip-panel.hl { border-color: var(--ok); background: var(--ok-wash); box-shadow: 0 6px 16px rgba(35, 101, 66, 0.14); }
+  .tip-panel .t { font-size: 21px; font-weight: 800; color: var(--ink); margin-bottom: 4px; }
+  .tip-panel .b { font-size: 20px; font-weight: 500; color: var(--muted); line-height: 1.48; }
+
+  .dictation-stage { background: var(--paper); justify-content: space-between; }
+  .dict-body { flex: 1; padding: 24px; display: flex; flex-direction: column; gap: 18px; }
+  .note-box { flex: 1; background: var(--surface); border: 2px solid var(--copper-border); border-radius: 10px; padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; }
+  .note-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1.5px solid var(--line); }
+  .note-title { font-size: 26px; font-weight: 800; color: var(--ink); }
+  .note-pill { padding: 7px 16px; border-radius: 999px; background: var(--ok-wash); color: var(--ok); font-size: 20px; font-weight: 800; }
+  .note-text { font-size: 34px; line-height: 1.55; color: var(--ink); font-weight: 700; }
+  .note-cursor { display: inline-block; width: 4px; height: 34px; background: var(--copper); vertical-align: -5px; margin-left: 4px; }
+  .key0-panel { background: #1C201D; color: #F7F5F0; border-radius: 14px; padding: 22px 24px; display: flex; align-items: center; gap: 20px; }
+  .key0-cap {
+    width: 100px; height: 86px; border-radius: 12px; background: linear-gradient(180deg, #343A35, #1E221F);
+    border: 3px solid var(--copper-rail); display: flex; flex-direction: column; align-items: center; justify-content: center;
+    flex-shrink: 0; box-shadow: 0 0 24px rgba(183, 101, 70, 0.48);
+  }
+  .key0-cap .n { font-size: 38px; font-weight: 800; line-height: 1; }
+  .key0-cap .m { font-size: 18px; font-weight: 700; color: #E8AC93; margin-top: 3px; }
+  .wave-bars { display: flex; align-items: center; gap: 9px; height: 54px; margin-left: auto; }
+  .wave-bars span { width: 9px; border-radius: 99px; background: #CD7655; transition: height 0.16s ease; }
+
+  .browser-viewport { flex: 1; background: #F6F3EC; overflow: hidden; position: relative; }
+  .browser-scroll-inner { padding: 24px 26px 30px; display: flex; flex-direction: column; gap: 16px; transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1); }
+  .browser-bar-bottom { height: 82px; background: #FFFDFA; border-top: 2px solid var(--line); padding: 0 20px; display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
+  .br-nav-icon { width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; color: var(--ink); }
+  .br-address {
+    flex: 1; height: 52px; border-radius: 999px; background: var(--paper-soft); border: 1.5px solid var(--line-strong);
+    padding: 0 20px; display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 21px; font-weight: 700; color: var(--ink);
+  }
+  .br-lock { color: var(--ok); font-weight: 800; }
+  .br-tab-box { width: 38px; height: 38px; border-radius: 7px; border: 2.5px solid var(--ink); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 20px; font-weight: 800; }
+
+  .about-head { display: flex; align-items: center; gap: 16px; }
+  .about-head img { width: 62px; height: 62px; }
+  .track-card {
+    background: var(--surface); border: 2px solid var(--line); border-radius: 8px; padding: 16px 20px;
+    display: flex; flex-direction: column; gap: 8px; transition: border-color 0.24s ease, background 0.24s ease, box-shadow 0.24s ease;
+  }
+  .track-card.primary { border-color: var(--copper-border); }
+  .track-card.hl-green { border-color: var(--ok); background: #F4FBF6; box-shadow: 0 8px 20px rgba(35, 101, 66, 0.14); }
+  .track-card.hl-copper { border-color: var(--copper); background: #FFF6F0; box-shadow: 0 8px 20px rgba(158, 75, 46, 0.16); }
+  .track-tag { display: inline-block; align-self: flex-start; padding: 5px 15px; border-radius: 999px; font-size: 19px; font-weight: 800; background: var(--ok-wash); color: var(--ok); }
+  .track-card.primary .track-tag { background: var(--copper-wash); color: var(--copper); }
+  .track-h { font-size: 25px; font-weight: 800; color: var(--ink); }
+  .track-p { font-size: 20px; font-weight: 500; color: var(--muted); line-height: 1.46; }
+  .dl-pills { display: flex; flex-wrap: nowrap; gap: 8px; margin-top: 4px; }
+  .dl-pill {
+    padding: 7px 11px; border-radius: 8px; background: var(--paper-soft); border: 2px solid var(--line-strong);
+    font-family: var(--font-mono); font-size: 16px; font-weight: 700; color: var(--ink); white-space: nowrap;
+    transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  }
+  .dl-pill.hi { background: var(--copper); border-color: var(--copper); color: #FFFDFA; transform: scale(1.04); }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <!-- Left Editorial Desktop Column (x: 68..908, y: 90..990) -->
+  <aside class="left-col">
+    <div class="brand-row">
+      <div id="brandLeft" class="brand-left">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <path stroke="currentColor" fill="none" stroke-width="11.4" stroke-linecap="round" stroke-linejoin="round" d="M87.57 39.93 C87.64 42.03 88.14 48.28 87.99 52.49 C87.84 56.70 87.85 61.08 86.70 65.20 C85.54 69.33 83.80 73.92 81.06 77.24 C78.32 80.56 74.19 83.35 70.27 85.11 C66.35 86.87 61.73 87.33 57.52 87.80 C53.31 88.27 49.22 88.23 45.01 87.93 C40.79 87.63 36.29 87.45 32.24 86.01 C28.20 84.56 23.79 82.30 20.75 79.25 C17.70 76.21 15.44 71.80 13.99 67.76 C12.55 63.71 12.37 59.21 12.07 54.99 C11.77 50.78 11.73 46.69 12.20 42.48 C12.67 38.27 13.13 33.65 14.89 29.73 C16.65 25.81 19.44 21.68 22.76 18.94 C26.08 16.20 30.67 14.46 34.80 13.30 C38.92 12.15 43.30 12.16 47.51 12.01 C51.72 11.86 57.97 12.36 60.07 12.43"/>
+          <line stroke="#C97353" x1="50" y1="50" x2="78.85" y2="21.15" stroke-width="8.4" stroke-linecap="round"/>
+          <circle fill="#C97353" cx="50" cy="50" r="7.6"/>
+        </svg>
+        <span class="brand-title">Octo<span class="bb">BB</span>Tools</span>
+        <span class="brand-sep"></span>
+        <span class="brand-sub">千手实验室</span>
+      </div>
+      <div class="top-pill"><span class="dot"></span><span id="topPillText">bbtools.octoooo.com</span></div>
+    </div>
+
+    <div id="chapterKicker" class="chapter-kicker">01 / 全景总览</div>
+    <div id="mainHeadline" class="main-headline">1.3 MB 单包，搞定黑莓常用功能</div>
+    <div class="header-rail"></div>
+
+    <section class="explain-card">
+      <div class="explain-rail"></div>
+      <div class="explain-inner">
+        <div class="explain-meta">
+          <span id="explainBadge" class="explain-badge">单包轻量 · 免后台助手</span>
+          <span id="explainSource" class="explain-source">Q20 720×720 原始比例</span>
+        </div>
+        <div id="takeawayTitle" class="takeaway-title">常用的直接用，大的按需装</div>
+        <div id="explainBody" class="explain-body">天气、地图、语音输入与系统邮箱直接内置在 1.3 MB 原生应用中，不装后台常驻助手；通话录音、VoLTE 与现代浏览器按需安装。</div>
+        <div id="takeawayPills" class="takeaway-pills">
+          <span class="tk-pill">单包 1.3 MB</span>
+          <span class="tk-pill ok">免后台助手</span>
+          <span class="tk-pill">4 项系统内置</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="progress-card">
+      <div class="prog-top">
+        <span class="prog-label">功能演示进度</span>
+        <span id="progCount" class="prog-count">01 / 06</span>
+      </div>
+      <div class="prog-track-wrap">
+        <div id="progFill" class="prog-track-fill"></div>
+      </div>
+      <div id="progSteps" class="prog-steps"></div>
+    </section>
+
+    <!-- Dedicated Desktop Subtitle Stage (burnt-in 34px ASS captions center here at (488, 794)) -->
+    <div class="subtitle-stage" aria-hidden="true">
+      <span class="subtitle-stage-label">LIVE CAPTION · ZH-CN</span>
+    </div>
+
+    <footer class="meta-footer">
+      <div class="meta-row">
+        <span class="meta-strong">OctoBBTools v1.0.0.5 · BlackBerry 10 一站式工具箱</span>
+        <span class="meta-free">个人永久免费</span>
+      </div>
+      <div class="meta-row">
+        <span class="meta-sub">OctoLab · 千手实验室独立维护 · 暂不开源</span>
+        <span class="meta-url">bbtools.octoooo.com</span>
+      </div>
+    </footer>
+  </aside>
+
+  <!-- Right Q20 Original 1:1 Square Stage (900x900 at x=952, y=90) -->
+  <div class="q20-frame-outer">
+    <div class="q20-screen">
+      <div id="hookPill" class="hook-pill"></div>
+      <div id="tapRing" class="tap-ring"></div>
+
+      <!-- Scene 1: BB10 Q20 Desktop -->
+      <section id="scene-desktop" class="scene bb-desktop active">
+        <div class="bb-os-bar">
+          <span>中国联通 · 09:52</span>
+          <div class="bb-os-right">
+            <span class="bb-os-lte">4G LTE</span>
+            <span>Wi-Fi</span>
+            <span>96%</span>
+          </div>
+        </div>
+        <div class="desktop-grid-wrap">
+          <div class="desktop-row-label">OctoLab · 全新无背景圆形图标套装</div>
+          <div class="desktop-grid">
+            <div id="desk-octo" class="app-icon-tile">
+              <img src="/assets/icon-octobbtools.png" alt="OctoBBTools">
+              <div class="app-icon-label">OctoBBTools</div>
+              <div class="app-icon-sub">1.3 MB 单包</div>
+            </div>
+            <div class="app-icon-tile">
+              <img src="/assets/icon-volte.png" alt="BB10 VoLTE">
+              <div class="app-icon-label">BB10 VoLTE</div>
+              <div class="app-icon-sub">内置离线装</div>
+            </div>
+            <div class="app-icon-tile">
+              <img src="/assets/icon-recorder.png" alt="通话录音">
+              <div class="app-icon-label">通话录音</div>
+              <div class="app-icon-sub">内置离线装</div>
+            </div>
+            <div class="app-icon-tile">
+              <img src="/assets/icon-browser.png" alt="BB-Chromium">
+              <div class="app-icon-label">BB-Chromium</div>
+              <div class="app-icon-sub">按需安装</div>
+            </div>
+          </div>
+
+          <div class="desktop-row-label">黑莓自带系统能力（由工具箱直接修复启用）</div>
+          <div class="desktop-grid">
+            <div class="app-icon-tile">
+              <div class="stock-icon" style="background:linear-gradient(145deg,#2574A9,#184A73)">☀</div>
+              <div class="app-icon-label">系统天气</div>
+            </div>
+            <div class="app-icon-tile">
+              <div class="stock-icon" style="background:linear-gradient(145deg,#2B7A52,#1A5035)">⌖</div>
+              <div class="app-icon-label">系统地图</div>
+            </div>
+            <div class="app-icon-tile">
+              <div class="stock-icon" style="background:linear-gradient(145deg,#4B5866,#2D3640)">✉</div>
+              <div class="app-icon-label">BlackBerry Hub</div>
+            </div>
+            <div class="app-icon-tile">
+              <div class="stock-icon" style="background:linear-gradient(145deg,#5A534B,#35302B)">⚙</div>
+              <div class="app-icon-label">系统设置</div>
+            </div>
+          </div>
+        </div>
+        <div class="bb-dock">
+          <div class="dock-btn"><span>📞</span><span>电话</span></div>
+          <div class="dock-dots"><span class="on"></span><span></span><span></span></div>
+          <div class="dock-btn"><span>📷</span><span>相机</span></div>
+        </div>
+      </section>
+
+      <!-- Scene 2: OctoBBTools Home (exact 5-card unclipped fit) -->
+      <section id="scene-home" class="scene">
+        <div class="bb-titlebar">
+          <span class="bb-tb-title">OctoBBTools</span>
+          <span id="homeAboutBtn" class="bb-tb-accept">OctoLab</span>
+        </div>
+        <div class="octo-masthead">
+          <img src="/assets/brand-mark.png" alt="OctoLab">
+          <div class="octo-mast-copy">
+            <div class="octo-mast-name">Octo<span class="bb">BB</span>Tools</div>
+            <div id="homeStatusText" class="octo-mast-status">全部功能已就绪，点击任意项打开或设置</div>
+          </div>
+          <div id="homeReadyBadge" class="ready-badge">7/7 就绪</div>
+        </div>
+        <div class="octo-rail"></div>
+        <div class="octo-list">
+          <div id="homeListInner" class="octo-list-inner"></div>
+        </div>
+        <div id="homeToast" class="bb-toast">已完成安装并更新状态</div>
+        <div class="bb-actionbar">
+          <div id="abInstallAll" class="bb-ab-item primary">
+            <img src="/assets/ic_install.png" alt="">
+            <span>一键安装</span>
+          </div>
+          <div class="bb-ab-item">
+            <img src="/assets/ic_refresh.png" alt="">
+            <span>刷新状态</span>
+          </div>
+          <div class="bb-ab-item">
+            <img src="/assets/ic_voice.png" alt="">
+            <span>语音输入</span>
+          </div>
+          <div class="bb-ab-item">
+            <img src="/assets/ic_email.png" alt="">
+            <span>系统邮箱</span>
+          </div>
+          <div class="bb-ab-more">···</div>
+        </div>
+      </section>
+
+      <!-- Scene 3: Stock Weather Restored -->
+      <section id="scene-weather" class="scene weather-scene">
+        <div class="bb-os-bar">
+          <span>系统天气 · 原生应用已恢复</span>
+          <span>刚刚更新</span>
+        </div>
+        <div class="weather-top">
+          <div class="weather-city">北京 · 朝阳</div>
+          <div class="weather-live">实时联网 · 开机自启</div>
+        </div>
+        <div class="weather-hero">
+          <div class="weather-temp">14°</div>
+          <div class="weather-cond">
+            <div class="weather-sun"></div>
+            <div class="weather-desc">晴朗微风</div>
+            <div class="weather-hl">最高 16° / 最低 4°</div>
+          </div>
+        </div>
+        <div class="weather-metrics">
+          <div class="wm-cell"><div class="l">体感温度</div><div class="v">13°C</div></div>
+          <div class="wm-cell"><div class="l">相对湿度</div><div class="v">36%</div></div>
+          <div class="wm-cell"><div class="l">东北风</div><div class="v">2 级</div></div>
+        </div>
+        <div class="weather-days">
+          <div class="wday"><div class="d">今天</div><div class="c">☀ 晴</div><div class="t">4°/16°</div></div>
+          <div class="wday"><div class="d">周四</div><div class="c">⛅ 多云</div><div class="t">5°/15°</div></div>
+          <div class="wday"><div class="d">周五</div><div class="c">☀ 晴</div><div class="t">3°/14°</div></div>
+          <div class="wday"><div class="d">周六</div><div class="c">☀ 晴</div><div class="t">2°/13°</div></div>
+          <div class="wday"><div class="d">周日</div><div class="c">⛅ 多云</div><div class="t">4°/15°</div></div>
+        </div>
+        <div class="weather-foot">
+          <span>原生系统天气 · 锁屏卡片同步更新</span>
+          <span>免账号 · 零后台助手</span>
+        </div>
+      </section>
+
+      <!-- Scene 4: Stock Maps Restored -->
+      <section id="scene-map" class="scene map-scene">
+        <svg class="map-svg" viewBox="0 0 900 900" xmlns="http://www.w3.org/2000/svg">
+          <rect width="900" height="900" fill="#ECE7DC"/>
+          <polygon points="75,132 265,112 292,302 104,322" fill="#CFE2C9"/>
+          <polygon points="586,396 842,368 860,605 614,615" fill="#CFE2C9"/>
+          <polygon points="94,586 302,568 330,746 114,775" fill="#D6E6D1"/>
+          <path d="M 0,454 Q 246,416 454,472 T 900,444 L 900,488 Q 662,520 448,508 T 0,490 Z" fill="#B9D9EE"/>
+          <g stroke="#FAF8F3" stroke-width="10" fill="none">
+            <line x1="0" y1="246" x2="900" y2="236"/>
+            <line x1="0" y1="642" x2="900" y2="670"/>
+            <line x1="198" y1="0" x2="212" y2="900"/>
+            <line x1="482" y1="0" x2="468" y2="900"/>
+            <line x1="718" y1="0" x2="732" y2="900"/>
+          </g>
+          <g stroke="#F5C97B" stroke-width="18" fill="none">
+            <path d="M 0,340 L 900,330"/>
+            <path d="M 336,0 L 348,900"/>
+            <path d="M 605,0 L 586,900"/>
+          </g>
+          <path d="M 208,642 L 345,642 L 342,336 L 598,332 L 594,232" stroke="#236542" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <path d="M 208,642 L 345,642 L 342,336 L 598,332 L 594,232" stroke="#53B87E" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="14 10"/>
+          <circle cx="208" cy="642" r="34" fill="rgba(35,101,66,0.18)"/>
+          <circle cx="208" cy="642" r="14" fill="#236542" stroke="#FFFFFF" stroke-width="5"/>
+          <circle cx="594" cy="232" r="24" fill="#9E4B2E" stroke="#FFFFFF" stroke-width="5"/>
+          <circle cx="594" cy="232" r="7" fill="#FFFFFF"/>
+          <g font-family="'Microsoft YaHei', sans-serif" font-weight="800" fill="#424A42" font-size="25">
+            <text x="116" y="216">朝阳公园</text>
+            <text x="628" y="242" fill="#9E4B2E" font-size="29">三里屯太古里</text>
+            <text x="148" y="698" fill="#236542" font-size="24">当前位置（坐标已校准）</text>
+            <text x="646" y="518" font-size="24">亮马河绿道</text>
+            <text x="368" y="322" fill="#7D5D28" font-size="22">东三环北路</text>
+          </g>
+        </svg>
+        <div id="mapSearchBar" class="map-search">
+          <span class="map-search-text">🔍 三里屯太古里</span>
+          <span id="mapProviderTag" class="map-provider-tag">国内高德 / 海外 Bing</span>
+        </div>
+        <div id="mapBackupPill" class="map-backup-pill">✓ 已保留原版系统备份 · 随时一键还原</div>
+        <div id="mapRouteCard" class="map-route-card">
+          <div>
+            <div class="map-route-title">驾车路线 · 18 分钟 · 5.4 公里</div>
+            <div class="map-route-meta">原生黑莓地图恢复 · 零 API Key · 支持原版还原</div>
+          </div>
+          <div class="map-route-btn">开始导航</div>
+        </div>
+      </section>
+
+      <!-- Scene 5: VoicePage -->
+      <section id="scene-voice" class="scene">
+        <div class="bb-titlebar">
+          <span class="bb-tb-title">语音输入</span>
+          <span class="bb-tb-accept" style="background:var(--ok-wash);border-color:var(--ok-border);color:var(--ok)">运行中</span>
+        </div>
+        <div class="page-scroll">
+          <div class="status-panel">
+            <div class="rail"></div>
+            <div class="content">
+              <div class="status-head">
+                <span class="h">语音输入已开启</span>
+                <span class="tag">运行中</span>
+              </div>
+              <div id="voiceStatusHint" class="status-sub">当前使用免费 Edge，无需填写任何密钥</div>
+            </div>
+          </div>
+
+          <div class="form-card">
+            <div class="form-kicker">识别引擎</div>
+            <div id="voiceProviderField" class="cascades-field active-input">
+              <span class="k">选择引擎</span>
+              <span id="voiceProviderVal" class="v">Edge（免费免配置，推荐） ▾</span>
+            </div>
+            <div id="voiceKeyField" class="cascades-field" style="display:none">
+              <span class="k">API Key</span>
+              <span class="v" style="color:var(--copper)">sk-••••••••••••••••（仅存本机）</span>
+            </div>
+            <div class="cascades-field">
+              <span class="k">识别语言</span>
+              <span class="v">中文（zh-CN）</span>
+            </div>
+            <div id="voiceSaveBtn" class="cascades-btn">保存设置</div>
+          </div>
+
+          <div class="tip-panel">
+            <div class="t">怎么使用</div>
+            <div class="b">在任意输入框长按实体键盘 0 键说话，说完松开自动转成中文。默认 Edge 免费且无需密钥；如需更高精度可随时切换 DeepSeek 或自定义接口。</div>
+          </div>
+        </div>
+        <div id="voiceToast" class="bb-toast">语音设置已保存</div>
+        <div class="bb-actionbar">
+          <div class="bb-ab-back">←</div>
+          <div class="bb-ab-item primary"><img src="/assets/ic_save.png" alt=""><span>保存设置</span></div>
+          <div class="bb-ab-item"><img src="/assets/ic_restart.png" alt=""><span>重启服务</span></div>
+          <div class="bb-ab-item"><img src="/assets/ic_refresh.png" alt=""><span>刷新</span></div>
+        </div>
+      </section>
+
+      <!-- Scene 5B: Live Key-0 Voice Dictation -->
+      <section id="scene-voice-dictate" class="scene dictation-stage">
+        <div class="bb-titlebar">
+          <span class="bb-tb-title">备忘录 · 实体键盘语音听写</span>
+          <span class="bb-tb-accept" style="background:var(--ok-wash);border-color:var(--ok-border);color:var(--ok)">Edge 免费引擎</span>
+        </div>
+        <div class="dict-body">
+          <div class="note-box">
+            <div class="note-head">
+              <span class="note-title">下午日程备忘</span>
+              <span id="dictBadge" class="note-pill">正在聆听…</span>
+            </div>
+            <div class="note-text">
+              <span id="dictText"></span><span class="note-cursor"></span>
+            </div>
+          </div>
+          <div class="key0-panel">
+            <div class="key0-cap">
+              <div class="n">0</div>
+              <div class="m">长按说话</div>
+            </div>
+            <div>
+              <div id="dictKeyTitle" style="font-size:26px;font-weight:800;">长按实体键盘 0 键正在录音…</div>
+              <div id="dictKeySub" style="font-size:20px;color:#C8CDC6;margin-top:4px;">说完松开 0 键，自动把中文写入当前输入框</div>
+            </div>
+            <div id="dictWaves" class="wave-bars">
+              <span style="height:22px"></span>
+              <span style="height:44px"></span>
+              <span style="height:30px"></span>
+              <span style="height:50px"></span>
+              <span style="height:26px"></span>
+            </div>
+          </div>
+        </div>
+        <div class="bb-actionbar">
+          <div class="bb-ab-back">←</div>
+          <div class="bb-ab-item"><img src="/assets/ic_voice.png" alt=""><span>长按 0 键说话</span></div>
+          <div class="bb-ab-item primary"><img src="/assets/ic_save.png" alt=""><span>完成</span></div>
+        </div>
+      </section>
+
+      <!-- Scene 6: EmailPage -->
+      <section id="scene-email" class="scene">
+        <div class="bb-titlebar">
+          <span class="bb-tb-title">系统邮箱</span>
+          <span class="bb-tb-accept">BlackBerry Hub</span>
+        </div>
+        <div class="page-scroll">
+          <div id="emailStatusCard" class="status-panel">
+            <div class="rail"></div>
+            <div class="content">
+              <div class="status-head">
+                <span id="emailStatusTitle" class="h">还没有添加系统邮箱</span>
+                <span id="emailStatusTag" class="tag">PIM 直写</span>
+              </div>
+              <div id="emailAccountsText" class="status-sub">手机端填好邮箱与授权码，一键直写 BlackBerry Hub 收发邮件。</div>
+            </div>
+          </div>
+
+          <div class="form-card">
+            <div class="form-kicker">添加新邮箱（自动识别主流服务商）</div>
+            <div id="emailProviderChips" class="provider-chips">
+              <span class="p-chip">163 邮箱</span>
+              <span class="p-chip">QQ 邮箱</span>
+              <span class="p-chip">126 / Foxmail</span>
+              <span class="p-chip">新浪邮箱</span>
+              <span class="p-chip">阿里云邮箱</span>
+            </div>
+            <div id="emailAddrField" class="cascades-field">
+              <span class="k">邮箱账号</span>
+              <span id="emailAddrVal" class="placeholder">输入常用邮箱账号</span>
+            </div>
+            <div id="emailPassField" class="cascades-field">
+              <span class="k">IMAP 授权码</span>
+              <span id="emailPassVal" class="placeholder">用完即清，绝不写日志</span>
+            </div>
+            <div id="emailSubmitBtn" class="cascades-btn">添加到系统 Hub</div>
+          </div>
+
+          <div id="emailPrivacyCard" class="tip-panel">
+            <div class="t">隐私与安全保障</div>
+            <div class="b">授权码仅走私有隔离通道，写入完成后立刻销毁；直连官方邮件服务器，绝不经过任何中转。</div>
+          </div>
+        </div>
+        <div id="emailToast" class="bb-toast">邮箱已添加到系统 Hub</div>
+        <div class="bb-actionbar">
+          <div class="bb-ab-back">←</div>
+          <div class="bb-ab-item primary"><img src="/assets/ic_add.png" alt=""><span>添加到 Hub</span></div>
+          <div class="bb-ab-item"><img src="/assets/ic_refresh.png" alt=""><span>刷新列表</span></div>
+        </div>
+      </section>
+
+      <!-- Scene 7: Companion Apps Trio -->
+      <section id="scene-apps-trio" class="scene apps-showcase-scene">
+        <div class="bb-titlebar">
+          <span class="bb-tb-title">扩展应用 · 无背景圆形图标</span>
+          <span class="bb-tb-accept">com.octoooo.*</span>
+        </div>
+        <div class="page-scroll" style="gap:15px;">
+          <div id="appCardRecorder" class="status-panel">
+            <div class="rail"></div>
+            <div class="content" style="display:flex;align-items:center;gap:18px;padding:18px 20px;">
+              <img src="/assets/icon-recorder.png" style="width:92px;height:92px;flex-shrink:0;" alt="通话录音">
+              <div style="flex:1">
+                <div class="status-head">
+                  <span class="h">BB10 通话录音</span>
+                  <span class="tag">随包内置 · 296 KB</span>
+                </div>
+                <div class="status-sub">原生离线录音与本地 WAV 回放，零联网权限</div>
+                <div class="status-mono">com.octoooo.bb10recorder · v0.1.0.3</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="appCardVolte" class="status-panel">
+            <div class="rail"></div>
+            <div class="content" style="display:flex;align-items:center;gap:18px;padding:18px 20px;">
+              <img src="/assets/icon-volte.png" style="width:92px;height:92px;flex-shrink:0;" alt="BB10 VoLTE">
+              <div style="flex:1">
+                <div class="status-head">
+                  <span class="h">BB10 VoLTE</span>
+                  <span class="tag">随包内置 · 694 KB</span>
+                </div>
+                <div class="status-sub">手机端 VoLTE 管理入口，绝不私自改动系统基带</div>
+                <div class="status-mono">com.octoooo.bb10volte · v0.2.8.0</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="appCardBrowser" class="status-panel" style="border-color:var(--copper-border);">
+            <div class="rail" style="background:var(--copper-rail)"></div>
+            <div class="content" style="display:flex;align-items:center;gap:18px;padding:18px 20px;">
+              <img src="/assets/icon-browser.png" style="width:92px;height:92px;flex-shrink:0;" alt="BB-Chromium">
+              <div style="flex:1">
+                <div class="status-head">
+                  <span class="h">BB-Chromium 浏览器</span>
+                  <span class="tag" style="color:var(--copper)">按需安装 · 60.3 MB</span>
+                </div>
+                <div class="status-sub">Chromium 120 现代内核 · 实体键盘与触控板适配</div>
+                <div class="status-mono">com.octoooo.bb10browser · v2.0.0.5</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tip-panel" style="margin-top:auto;">
+            <div class="t">怎么安装 60 MB 的 BB-Chromium？</div>
+            <div class="b">将 bb10-browser.bar 放进手机 Downloads 目录，回到 OctoBBTools 校验 SHA-256 通过后即可一键离线安装。</div>
+          </div>
+        </div>
+        <div class="bb-actionbar">
+          <div class="bb-ab-back">←</div>
+          <div class="bb-ab-item primary"><img src="/assets/ic_install.png" alt=""><span>离线校验安装</span></div>
+          <div class="bb-ab-item"><img src="/assets/ic_refresh.png" alt=""><span>检查更新</span></div>
+        </div>
+      </section>
+
+      <!-- Scene 7B: BB-Chromium Running (authentic bbtools.octoooo.com website demo!) -->
+      <section id="scene-browser" class="scene">
+        <div class="bb-os-bar" style="background:#1C201D;">
+          <span>BB-Chromium · Chromium 120</span>
+          <span class="bb-os-lte">Q20 触控板滚动已适配</span>
+        </div>
+        <div class="browser-viewport">
+          <div id="browserScrollInner" class="browser-scroll-inner">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:14px;border-bottom:1.5px solid var(--line);">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <img src="/assets/brand-mark.png" style="width:38px;height:38px;" alt="">
+                <span style="font-size:27px;font-weight:800;">Octo<span style="color:var(--copper)">BB</span>Tools 官网</span>
+              </div>
+              <span style="font-family:var(--font-mono);font-size:18px;padding:6px 14px;border-radius:999px;background:var(--copper-wash);color:var(--copper);font-weight:800;">bbtools.octoooo.com</span>
+            </div>
+
+            <div style="font-size:40px;font-weight:800;line-height:1.22;color:var(--ink);">
+              黑莓 10 一站式工具箱：<br>
+              <span style="color:var(--copper)">常用的直接用，大的按需装。</span>
+            </div>
+            <div style="font-size:22px;font-weight:500;color:var(--muted);line-height:1.55;">
+              现代 HTTPS 加密、中文字体回退、即时夜间模式、页内查找与多标签切换，在 Q20 上流畅浏览常用现代网页。
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+              <div class="track-card primary" style="padding:16px 18px;">
+                <span class="track-tag">Chromium 120</span>
+                <div style="font-size:24px;font-weight:800;">现代 HTTPS 与 JS</div>
+                <div style="font-size:20px;color:var(--muted);">正常打开现代网页与文档</div>
+              </div>
+              <div class="track-card" style="padding:16px 18px;">
+                <span class="track-tag">Q20 硬件适配</span>
+                <div style="font-size:24px;font-weight:800;">物理键盘 + 触控板</div>
+                <div style="font-size:20px;color:var(--muted);">支持中文输入与惯性滚动</div>
+              </div>
+            </div>
+
+            <div class="status-panel" style="border-color:var(--ok-border);">
+              <div class="rail"></div>
+              <div class="content" style="padding:16px 18px;">
+                <div class="status-head">
+                  <span class="h" style="font-size:24px;">SHA-256 本地校验一键安装</span>
+                  <span class="tag">离线安全</span>
+                </div>
+                <div class="status-sub" style="font-size:20px;">放入手机 Downloads 目录 → OctoBBTools 自动校验完整性 → 一键装入黑莓 10。</div>
+              </div>
+            </div>
+
+            <div style="padding:16px 18px;border-radius:10px;background:var(--surface);border:1.5px solid var(--line);display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-size:21px;font-weight:700;color:var(--ink);">极简底栏 · 无图省流 · 手机 / 电脑版切换</span>
+              <span style="font-family:var(--font-mono);font-size:19px;color:var(--ok);font-weight:800;">100% 缩放</span>
+            </div>
+          </div>
+        </div>
+        <div class="browser-bar-bottom">
+          <div class="br-nav-icon">‹</div>
+          <div class="br-address">
+            <span class="br-lock">🔒</span>
+            <span>bbtools.octoooo.com</span>
+          </div>
+          <div class="br-nav-icon">›</div>
+          <div class="br-tab-box">2</div>
+          <div class="br-nav-icon">≡</div>
+        </div>
+      </section>
+
+      <!-- Scene 8: AboutPage & 2-Track Website Install Guide -->
+      <section id="scene-about" class="scene">
+        <div class="bb-titlebar">
+          <span class="bb-tb-title">OctoLab · 安装与授权说明</span>
+          <span class="bb-tb-accept">v1.0.0.5</span>
+        </div>
+        <div class="page-scroll" style="gap:14px;">
+          <div class="about-head">
+            <img src="/assets/icon-octobbtools.png" alt="OctoBBTools">
+            <div>
+              <div style="font-size:21px;font-weight:800;color:var(--copper);">OCTOLAB · 千手实验室</div>
+              <div style="font-size:32px;font-weight:800;color:var(--ink);margin-top:2px;">让老黑莓再多用一阵。</div>
+            </div>
+          </div>
+
+          <div id="aboutCardOld" class="track-card">
+            <span class="track-tag">已装过 BB10 VoLTE / AutoRoot V4 老玩家</span>
+            <div class="track-h">下载单个 BAR，不到 1 分钟装好</div>
+            <div class="track-p">无需重新 Root。用手机 BARinstaller 或电脑 Sachesi 装入 octobbtools.bar，打开点「一键安装」即可。</div>
+          </div>
+
+          <div id="aboutCardNew" class="track-card primary">
+            <span class="track-tag">全新机器（两步轻松上手）</span>
+            <div class="track-h">完成一次 AutoRoot V4 → 装入工具箱单包</div>
+            <div class="track-p">按官网本页指南完成一次前置准备，再用页面提供的 Sachesi 备份连线拖入单包，后续全在手机端操作。</div>
+            <div class="dl-pills">
+              <span id="aboutPill0" class="dl-pill">octobbtools.bar · 1.3 MB</span>
+              <span id="aboutPill1" class="dl-pill">Sachesi 备份 · 25.2 MB</span>
+              <span id="aboutPill2" class="dl-pill">bb10-browser.bar · 60.3 MB</span>
+            </div>
+          </div>
+
+          <div id="aboutCardLicense" class="status-panel">
+            <div class="rail" style="background:var(--copper-rail)"></div>
+            <div class="content" style="padding:14px 18px;">
+              <div class="status-head">
+                <span class="h" style="font-size:24px;">免费与授权说明</span>
+                <span class="tag" style="color:var(--copper)">bbtools.octoooo.com</span>
+              </div>
+              <div class="status-sub" style="font-size:20px;">针对个人非商业自用永久免费，目前暂不开源。欢迎在当前页面下载安装包并按步骤验收。</div>
+            </div>
+          </div>
+        </div>
+        <div class="bb-actionbar">
+          <div class="bb-ab-back">←</div>
+          <div class="bb-ab-item primary"><img src="/assets/ic_about.png" alt=""><span>本页下载</span></div>
+          <div class="bb-ab-item"><img src="/assets/ic_install.png" alt=""><span>一键安装</span></div>
+        </div>
+      </section>
+
+      <!-- Hybrid Real Q20 Screenshot Slot -->
+      <section id="scene-real" class="scene">
+        <img id="realShotImg" class="real-shot-img" alt="Q20 实机画面">
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+const PROGRESS_LABELS = ['总览', '天气地图', '语音输入', '系统邮箱', '扩展应用', '安装上手'];
+
+const DEFAULT_ITEMS = [
+  { id: 'weather', section: 'system', title: '系统天气', ready: true, badge: '已启用', detail: '已修复自带天气，点此直接打开', pill: '打开' },
+  { id: 'map', section: 'system', title: '系统地图', ready: true, badge: '已启用', detail: '已修复自带地图，点此直接打开', pill: '打开' },
+  { id: 'voice', section: 'system', title: '语音输入', ready: true, badge: '已启用', detail: '长按 0 键说话输入，点此切换引擎', pill: '设置' },
+  { id: 'email', section: 'system', title: '系统邮箱', ready: true, badge: '可用', detail: '已添加 1 个 Hub 邮箱，点此管理', pill: '管理' },
+  { id: 'recorder', section: 'app', title: '通话录音', ready: true, badge: '已安装', detail: '已安装 v0.1.0.3，点此打开', pill: '打开' },
+  { id: 'volte', section: 'app', title: 'BB10 VoLTE', ready: true, badge: '已安装', detail: '已安装 v0.2.8.0，点此打开', pill: '打开' },
+  { id: 'browser', section: 'app', title: 'BB-Chromium', ready: true, badge: '已安装', detail: '已安装 v2.0.0.5，点此打开', pill: '打开' },
+];
+
+function renderHomeList(items, scrollY = 0, selectedId = '') {
+  const container = document.getElementById('homeListInner');
+  let html = '';
+  let seenSys = false, seenApp = false;
+  let readyCount = 0;
+  for (const it of items) {
+    if (it.ready) readyCount++;
+    if (it.section === 'system' && !seenSys) {
+      html += `<div class="sec-header"><span class="t">内置功能 · 装好即用</span><span class="s">不占桌面图标</span></div>`;
+      seenSys = true;
+    } else if (it.section === 'app' && !seenApp) {
+      html += `<div class="sec-header sec-apps"><span class="t">扩展应用 · 按需安装</span><span class="s">独立圆形图标</span></div>`;
+      seenApp = true;
+    }
+    const cls = ['tool-card', it.ready ? '' : 'cta', selectedId === it.id ? 'selected' : ''].join(' ').trim();
+    html += `
+      <div class="${cls}">
+        <div class="card-rail"></div>
+        <div class="card-body">
+          <div class="card-top">
+            <span class="card-title">${it.title}</span>
+            <span class="card-state">${it.badge}</span>
+          </div>
+          <div class="card-detail">${it.detail}</div>
+        </div>
+        <div class="card-pill-wrap"><div class="card-pill">${it.pill}</div></div>
+      </div>`;
+  }
+  container.innerHTML = html;
+  container.style.transform = `translateY(${-scrollY}px)`;
+  const badge = document.getElementById('homeReadyBadge');
+  badge.textContent = `${readyCount}/${items.length} 就绪`;
+  badge.classList.toggle('pending', readyCount < items.length);
+  const ab = document.getElementById('abInstallAll');
+  ab.classList.toggle('disabled', readyCount === items.length);
+}
+
+function setProgress(stepIndex) {
+  const total = PROGRESS_LABELS.length;
+  document.getElementById('progCount').textContent = `0${stepIndex + 1} / 0${total}`;
+  document.getElementById('progFill').style.width = `${((stepIndex + 1) / total) * 100}%`;
+  const wrap = document.getElementById('progSteps');
+  wrap.innerHTML = PROGRESS_LABELS.map((label, i) => {
+    const cls = i < stepIndex ? 'done' : (i === stepIndex ? 'active' : '');
+    return `<div class="prog-step ${cls}"><span class="dot"></span><span>${label}</span></div>`;
+  }).join('');
+}
+
+window.STAGE = {
+  setHeader({ chapter, title, badge, takeaway, explainBody, pills, stepIndex, topPill, sourceTag }) {
+    if (chapter !== undefined) document.getElementById('chapterKicker').textContent = chapter;
+    if (title !== undefined) document.getElementById('mainHeadline').textContent = title;
+    if (badge !== undefined) document.getElementById('explainBadge').textContent = badge;
+    if (takeaway !== undefined) document.getElementById('takeawayTitle').textContent = takeaway;
+    if (explainBody !== undefined) document.getElementById('explainBody').textContent = explainBody;
+    if (sourceTag !== undefined) document.getElementById('explainSource').textContent = sourceTag;
+    if (Array.isArray(pills)) {
+      document.getElementById('takeawayPills').innerHTML = pills
+        .map((p, idx) => `<span class="tk-pill ${idx === 1 ? 'ok' : ''}">${p}</span>`)
+        .join('');
+    }
+    if (topPill !== undefined) document.getElementById('topPillText').textContent = topPill;
+    if (stepIndex !== undefined) setProgress(stepIndex);
+    void document.body.offsetHeight;
+  },
+  setHookPill(text, posStyle = {}) {
+    const el = document.getElementById('hookPill');
+    el.textContent = text || '';
+    el.style.top = posStyle.top ?? '58px';
+    el.style.bottom = posStyle.bottom ?? 'auto';
+    el.classList.toggle('show', Boolean(text));
+  },
+  showScene(name) {
+    document.querySelectorAll('.scene').forEach((s) => s.classList.toggle('active', s.id === `scene-${name}`));
+    void document.body.offsetHeight;
+  },
+  showRealShot(url) {
+    const img = document.getElementById('realShotImg');
+    img.src = url;
+    this.showScene('real');
+  },
+  setTap(x, y, show) {
+    const el = document.getElementById('tapRing');
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    el.classList.toggle('show', Boolean(show));
+  },
+  setDesktopFocus(on) {
+    document.getElementById('desk-octo').classList.toggle('focus-glow', Boolean(on));
+  },
+  setHomeState({ items, statusText, scrollY = 0, selectedId = '', toast = '' }) {
+    if (statusText !== undefined) document.getElementById('homeStatusText').textContent = statusText;
+    renderHomeList(items || DEFAULT_ITEMS, scrollY, selectedId);
+    const t = document.getElementById('homeToast');
+    t.textContent = toast || '';
+    t.classList.toggle('show', Boolean(toast));
+  },
+  setMapFocus(mode = 'none') {
+    document.getElementById('mapSearchBar').classList.toggle('hl', mode === 'search');
+    document.getElementById('mapProviderTag').classList.toggle('hl', mode === 'provider');
+    document.getElementById('mapRouteCard').classList.toggle('hl', mode === 'route');
+    document.getElementById('mapBackupPill').classList.toggle('show', mode === 'backup');
+  },
+  setVoiceState({ provider = 'edge', toast = '' }) {
+    const val = document.getElementById('voiceProviderVal');
+    const hint = document.getElementById('voiceStatusHint');
+    const keyField = document.getElementById('voiceKeyField');
+    if (provider === 'deepseek') {
+      val.textContent = 'DeepSeek 语音识别 ▾';
+      hint.textContent = '已切换 DeepSeek，密钥仅保存于本机';
+      keyField.style.display = 'flex';
+      keyField.classList.add('active-input');
+    } else {
+      val.textContent = 'Edge（免费免配置，推荐） ▾';
+      hint.textContent = '当前使用免费 Edge，无需填写任何密钥';
+      keyField.style.display = 'none';
+      keyField.classList.remove('active-input');
+    }
+    const t = document.getElementById('voiceToast');
+    t.textContent = toast || '';
+    t.classList.toggle('show', Boolean(toast));
+  },
+  setDictationState({ text = '', listening = true, waves = [22, 44, 30, 50, 26] }) {
+    document.getElementById('dictText').textContent = text;
+    document.getElementById('dictBadge').textContent = listening ? '正在聆听…' : '转写完成';
+    document.getElementById('dictKeyTitle').textContent = listening ? '长按实体键盘 0 键正在录音…' : '松开 0 键 · 已自动写入输入框';
+    document.getElementById('dictKeySub').textContent = listening ? '说完松开 0 键，自动把中文写入当前输入框' : '全程免费 Edge 引擎，零配置直接使用';
+    const bars = document.querySelectorAll('#dictWaves span');
+    waves.forEach((h, i) => { if (bars[i]) bars[i].style.height = `${h}px`; });
+  },
+  setEmailState({ addr = '', pass = '', added = false, activeField = '', highlightProviders = false, highlightPrivacy = false, toast = '' }) {
+    const setF = (id, val, ph) => {
+      const el = document.getElementById(id);
+      if (val) { el.textContent = val; el.className = 'v'; }
+      else { el.textContent = ph; el.className = 'placeholder'; }
+    };
+    setF('emailAddrVal', addr, '输入常用邮箱账号');
+    setF('emailPassVal', pass, '用完即清，绝不写日志');
+    ['emailAddrField', 'emailPassField'].forEach((id) => {
+      document.getElementById(id).classList.toggle('active-input', id === activeField);
+    });
+    document.getElementById('emailProviderChips').classList.toggle('hl', Boolean(highlightProviders));
+    document.getElementById('emailPrivacyCard').classList.toggle('hl', Boolean(highlightPrivacy));
+    document.getElementById('emailStatusTitle').textContent = added ? '已添加 1 个系统 Hub 邮箱' : '还没有添加系统邮箱';
+    const acc = document.getElementById('emailAccountsText');
+    if (added) {
+      acc.className = 'status-mono';
+      acc.textContent = '1. QQ 邮箱 · 示例账号（官方 IMAP 直连）';
+    } else {
+      acc.className = 'status-sub';
+      acc.textContent = '手机端填好邮箱与授权码，一键直写 BlackBerry Hub 收发邮件。';
+    }
+    const t = document.getElementById('emailToast');
+    t.textContent = toast || '';
+    t.classList.toggle('show', Boolean(toast));
+  },
+  highlightAppCard(which) {
+    for (const [id, key] of [['appCardRecorder', 'recorder'], ['appCardVolte', 'volte'], ['appCardBrowser', 'browser']]) {
+      const el = document.getElementById(id);
+      el.classList.toggle('hl', which === key);
+    }
+  },
+  setBrowserScroll(y = 0) {
+    document.getElementById('browserScrollInner').style.transform = `translateY(${-y}px)`;
+  },
+  highlightAboutCard(which = 'none', activePillIdx = -1) {
+    document.getElementById('aboutCardOld').classList.toggle('hl-green', which === 'old');
+    document.getElementById('aboutCardNew').classList.toggle('hl-copper', which === 'new');
+    document.getElementById('aboutCardLicense').classList.toggle('hl', which === 'license' || which === 'brand');
+    document.getElementById('brandLeft').classList.toggle('pulse', which === 'brand');
+    for (let i = 0; i < 3; i++) {
+      document.getElementById(`aboutPill${i}`).classList.toggle('hi', i === activePillIdx);
+    }
+  },
+  DEFAULT_ITEMS,
+};
+
+renderHomeList(DEFAULT_ITEMS, 0, '');
+setProgress(0);
+</script>
+</body>
+</html>

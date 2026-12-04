@@ -2,15 +2,21 @@
 import os
 import shutil
 import subprocess
+import sys
 
-SHARED = "/accounts/1000/shared/misc/octobbtools"
+folders = [name for name in os.listdir("/apps") if name.startswith("com.octoooo.octobbtools.")]
+if len(folders) != 1:
+    raise SystemExit("expected one installed OctoBBTools")
+assets = "/apps/" + folders[0] + "/native/assets"
 BASE = "/var/octobbtools"
 os.umask(0o022)
 if not os.path.isdir(BASE):
     os.mkdir(BASE, 0o700)
-action = open(SHARED + "/action.txt").read().strip().split()
+action = sys.argv[1:]
+if len(action) != 1 or action[0] not in ("inspect", "install-all", "email-status", "font-status", "bar-status"):
+    raise SystemExit("unsupported acceptance action")
 for name, mode in (("agent.py", 0o700), ("catalog.json", 0o600)):
-    shutil.copyfile(SHARED + "/" + name, BASE + "/" + name)
+    shutil.copyfile(assets + "/" + name, BASE + "/" + name)
     os.chmod(BASE + "/" + name, mode)
 subprocess.check_call(["/proc/boot/pathtrust", "!" + BASE + "/agent.py"])
 os.execve(

@@ -281,42 +281,6 @@ Page {
                         enabled: !tools.busy && tools.fontRegularPath.length > 0
                         onClicked: tools.applyFont(separateBoldCheck.checked)
                     }
-                }
-            }
-
-            // 3. Apply Immediately & One-Tap Restore Card
-            Container {
-                horizontalAlignment: HorizontalAlignment.Fill
-                topMargin: 14
-                background: Color.create("#DCDAD0")
-                leftPadding: 2
-                rightPadding: 2
-                topPadding: 2
-                bottomPadding: 2
-
-                Container {
-                    horizontalAlignment: HorizontalAlignment.Fill
-                    background: Color.create("#FFFDFA")
-                    leftPadding: 16
-                    rightPadding: 16
-                    topPadding: 16
-                    bottomPadding: 16
-                    layout: StackLayout { orientation: LayoutOrientation.TopToBottom }
-
-                    Label {
-                        text: "\u751f\u6548\u4e0e\u8fd8\u539f"
-                        textStyle.color: Color.create("#9E4B2E")
-                        textStyle.fontSize: FontSize.XXSmall
-                        textStyle.fontWeight: FontWeight.Bold
-                        bottomMargin: 8
-                    }
-
-                    Button {
-                        text: "\u91cd\u542f\u8bbe\u7f6e / Hub / \u6d4f\u89c8\u5668\u7acb\u5373\u751f\u6548"
-                        horizontalAlignment: HorizontalAlignment.Fill
-                        enabled: !tools.busy
-                        onClicked: tools.restartFontApps()
-                    }
 
                     Button {
                         text: "\u4e00\u952e\u8fd8\u539f\u539f\u5382\u9ed1\u4f53"

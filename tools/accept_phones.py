@@ -3,11 +3,13 @@ import hashlib
 import importlib.util
 import json
 import os
+import shlex
 import socket
 import struct
 import subprocess
 import sys
 import time
+import uuid
 import zipfile
 from pathlib import Path
 
@@ -74,15 +76,35 @@ def upload(interface, local, remote):
         transport.close()
 
 
-def run_python(interface, local, remote_name, timeout):
-    remote = SHARED + "/" + remote_name
-    upload(interface, local, remote)
-    command = (
-        "echo '/proc/boot/pathtrust !%s; PYTHONHOME=/usr PYTHONDONTWRITEBYTECODE=1 "
-        "PYTHONPATH=/usr/lib/python32.zip:/usr/lib/python3.2/lib-dynload "
-        "/usr/bin/python3.2 -B %s' | /base/bin/u_root" % (remote, remote)
-    )
-    status, text, error = voice.ssh(interface, command, timeout=timeout)
+def run_python(interface, local, remote_name, timeout, args=()):
+    # QNX requires a file for root Python. Stage only repository probes in
+    # a private devuser directory and remove them after the SSH call.
+    if local.resolve() != (ROOT / "tools" / "remote" / Path(remote_name).name).resolve():
+        raise ValueError("unexpected device probe")
+    folder = "/accounts/devuser/.octobbtools-" + uuid.uuid4().hex
+    remote = folder + "/probe.py"
+    transport = connect(interface)
+    try:
+        with paramiko.SFTPClient.from_transport(transport) as sftp:
+            sftp.mkdir(folder, mode=0o700)
+            try:
+                sftp.put(str(local), remote)
+                invocation = (
+                    "/proc/boot/pathtrust !%s && PYTHONHOME=/usr PYTHONDONTWRITEBYTECODE=1 "
+                    "PYTHONPATH=/usr/lib/python32.zip:/usr/lib/python3.2/lib-dynload "
+                    "/usr/bin/python3.2 -B %s" % (remote, remote)
+                )
+                if args:
+                    invocation += " " + " ".join(shlex.quote(arg) for arg in args)
+                command = "print -r -- " + shlex.quote(invocation) + " | /base/bin/u_root"
+                status, text, error = voice.ssh(interface, command, timeout=timeout)
+            finally:
+                try:
+                    sftp.remove(remote)
+                finally:
+                    sftp.rmdir(folder)
+    finally:
+        transport.close()
     sys.stdout.write(text)
     if error.strip():
         sys.stdout.write(error[-1000:])
@@ -144,7 +166,7 @@ def self_bar_matches(self_folder, self_hashes):
     return True
 
 
-def install_self(interface, password, existing_folder=""):
+def install_self(interface, password):
     try:
         deploy_action(password, "-terminateApp")
     except SystemExit:
@@ -154,42 +176,10 @@ def install_self(interface, password, existing_folder=""):
     except Exception:
         pass
     time.sleep(1.5)
-    if existing_folder:
-        print("UPGRADE_VIA_BARDEPLOY", existing_folder, flush=True)
-        run_python(interface, ROOT / "tools" / "remote" / "clear_new.py", "clear_new.py", 30)
-        deploy_action(password, "-installApp")
-        time.sleep(2)
-        _p, _v, _l, folder, _h = installed_versions(interface)
-        if not folder:
-            raise SystemExit("OctoBBTools folder missing after BarDeploy")
-        voice.ssh(
-            interface,
-            "echo '/proc/boot/pathtrust !/apps/%s/native/octobbtools' | /base/bin/u_root" % folder,
-            timeout=20,
-        )
-        return folder
-    upload(interface, ROOT / "dist" / "octobbtools-install.zip", SHARED + "/self.zip")
-    text = run_python(interface, ROOT / "tools" / "remote" / "install_self.py", "install_self.py", 200)
-    if "result::success" not in text:
-        print("SUD_UPGRADE_FALLBACK -> BarDeploy -installApp", flush=True)
-        run_python(interface, ROOT / "tools" / "remote" / "clear_new.py", "clear_new.py", 30)
-        deploy_action(password, "-installApp")
-        time.sleep(2)
-        _p, _v, _l, folder, _h = installed_versions(interface)
-        if not folder:
-            raise SystemExit("OctoBBTools folder missing after BarDeploy")
-        voice.ssh(
-            interface,
-            "echo '/proc/boot/pathtrust !/apps/%s/native/octobbtools' | /base/bin/u_root" % folder,
-            timeout=20,
-        )
-        return folder
-    folder = ""
-    for line in text.splitlines():
-        if line.startswith("FOLDER "):
-            folder = line.split(" ", 1)[1].strip()
-    if not folder:
-        raise SystemExit("OctoBBTools folder missing")
+    deploy_action(password, "-installApp")
+    _p, _v, _l, folder, hashes = installed_versions(interface)
+    if not self_bar_matches(folder, hashes):
+        raise SystemExit("installed toolkit files differ from candidate")
     return folder
 
 
@@ -224,11 +214,8 @@ def stage_external_if_needed(interface, catalog, versions):
 
 
 def run_agent(interface, action):
-    upload(interface, ROOT / "app" / "native" / "assets" / "agent.py", SHARED + "/agent.py")
-    upload(interface, ROOT / "app" / "native" / "assets" / "catalog.json", SHARED + "/catalog.json")
-    write_note(interface, "action.txt", action + "\n")
     timeout = 420 if action == "install-all" else 240
-    return run_python(interface, ROOT / "tools" / "remote" / "drive.py", "drive.py", timeout)
+    return run_python(interface, ROOT / "tools" / "remote" / "drive.py", "drive.py", timeout, (action,))
 
 
 def parse_agent_json(text):
@@ -374,7 +361,7 @@ def launch_until_ready(interface, password):
         return held
 
 
-def open_browser(interface, password):
+def open_companion_app(interface, password, item_id, invoke_target, proc_name):
     try:
         deploy_action(password, "-terminateApp")
     except SystemExit as exc:
@@ -382,13 +369,14 @@ def open_browser(interface, password):
     time.sleep(3)
     write_note(interface, "debug-ui.txt", "")
     write_note(interface, "debug-main.txt", "")
-    write_note(interface, "open-request", "browser\n")
+    write_note(interface, "open-request", item_id + "\n")
     held = None
     try:
         held = launch_until_ready(interface, password)
     except SystemExit as exc:
         print(str(exc)[-300:])
         return False
+    marker = "invoke-sent " + invoke_target
     for _ in range(12):
         time.sleep(3)
         status, ui, ui_error = voice.ssh(
@@ -396,19 +384,50 @@ def open_browser(interface, password):
         proc_status, processes, proc_error = voice.ssh(interface, "pidin ar", timeout=20)
         sys.stdout.write(ui_error[-200:])
         sys.stdout.write(proc_error[-200:])
-        if status == 0 and proc_status == 0 and "invoke-sent com.octoooo.bb10browser.open" in ui and "bb10browser" in processes:
-            if held is not None and held.poll() is None:
-                held.terminate()
-            return True
+        if status == 0 and proc_status == 0 and marker in ui and proc_name in processes:
+            # Wait briefly to verify the process does not immediately crash after QML load
+            time.sleep(2)
+            p2_status, p2_procs, _ = voice.ssh(interface, "pidin ar", timeout=20)
+            if p2_status == 0 and proc_name in p2_procs:
+                if held is not None and held.poll() is None:
+                    held.terminate()
+                return True
     if held is not None and held.poll() is None:
         held.terminate()
     return False
 
 
+def open_browser(interface, password):
+    return open_companion_app(interface, password, "browser", "com.octoooo.bb10browser.open", "bb10browser")
+
+
+def open_authenticator(interface, password):
+    ok = open_companion_app(interface, password, "auth", "com.octoooo.bb10auth.open", "bb10auth")
+    if not ok:
+        try:
+            _st, log_txt, _err = voice.ssh(
+                interface,
+                "echo 'cat /accounts/1000/appdata/com.octoooo.bb10auth.*/data/last-qml-error.log 2>/dev/null || true' | /base/bin/u_root",
+                timeout=15,
+            )
+            if log_txt.strip():
+                print("AUTH_QML_ERROR_LOG:\n" + log_txt.strip())
+        except Exception:
+            pass
+    return ok
+
+
 def verify_weather_http(interface):
     cmd = (
         "PYTHONHOME=/usr PYTHONPATH=/usr/lib/python32.zip:/usr/lib/python3.2/lib-dynload "
-        "/usr/bin/python3.2 -c \"import urllib.request; d = urllib.request.urlopen('http://127.0.0.1:8765/widget/rimbb10/city-find.asp?location=%E4%B8%8A%E6%B5%B7', timeout=10).read().decode('utf-8','replace'); print('WEATHER_LEN', len(d), 'HAS_CITY', '<city>' in d)\""
+        "/usr/bin/python3.2 -c \"import urllib.request, xml.etree.ElementTree as ET; "
+        "url = 'http://127.0.0.1:8765/widget/rimbb10/city-find.asp?location=%E4%B8%8A%E6%B5%B7'; "
+        "root = ET.fromstring(urllib.request.urlopen(url, timeout=15).read()); "
+        "ns = '{http://www.accuweather.com}'; cities = root.find(ns + 'citylist'); "
+        "rows = cities.findall(ns + 'location'); "
+        "count = int(cities.get('us')) + int(cities.get('intl')); "
+        "print('HAS_CITY', 0 < len(rows) == count and "
+        "all(r.get('city') and r.get('location', '').startswith('cityId:') for r in rows))\""
     )
     status, text, err = voice.ssh(interface, cmd, timeout=20)
     sys.stdout.write("WEATHER_HTTP: " + text)
@@ -423,10 +442,13 @@ def verify_voice_http(interface):
         "/usr/bin/python3.2 -c \"import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8766/settings.json', timeout=5).read().decode('utf-8'))\""
     )
     status, text, err = voice.ssh(interface, cmd, timeout=15)
-    sys.stdout.write("VOICE_HTTP: " + text)
-    if err.strip():
-        sys.stdout.write(err[-400:])
-    return status == 0 and '"ok": true' in text.lower()
+    try:
+        settings = json.loads(text)
+    except ValueError:
+        settings = {}
+    ok = status == 0 and isinstance(settings, dict) and settings.get("ok") is True
+    print("VOICE_HTTP:", ok)
+    return ok
 
 
 def verify_map_http(interface):
@@ -438,7 +460,8 @@ def verify_map_http(interface):
     sys.stdout.write("MAP_HTTP: " + text)
     if err.strip():
         sys.stdout.write(err[-400:])
-    return status == 0 and "MAT_LEN " in text
+    size = text.strip().split()
+    return status == 0 and len(size) == 2 and size[0] == "MAT_LEN" and size[1].isdigit() and int(size[1]) > 0
 
 
 def one_phone(info, password, catalog, proxy=None, connect_process=None):
@@ -455,13 +478,12 @@ def one_phone(info, password, catalog, proxy=None, connect_process=None):
         if legacy:
             uninstall_legacy_apps(interface, password, legacy)
             time.sleep(2)
-        run_python(interface, ROOT / "tools" / "remote" / "cleanup_legacy.py", "cleanup_legacy.py", 30)
-        run_python(interface, ROOT / "tools" / "remote" / "clear_new.py", "clear_new.py", 30)
+            run_python(interface, ROOT / "tools" / "remote" / "cleanup_legacy.py", "cleanup_legacy.py", 30)
         if self_bar_matches(self_folder, self_hashes):
             folder = self_folder
             print("SELF_UP_TO_DATE", info["kind"], folder)
         else:
-            folder = install_self(interface, password, self_folder)
+            folder = install_self(interface, password)
             print("INSTALLED", info["kind"], folder)
         needed = stage_external_if_needed(interface, catalog, versions)
         print("STAGED_EXTERNAL", info["kind"], needed)
@@ -483,6 +505,10 @@ def one_phone(info, password, catalog, proxy=None, connect_process=None):
         if by_id.get("font", {}).get("state") != "ready":
             raise SystemExit("%s font tool not ready: %s" % (info["kind"], by_id.get("font")))
 
+        bar_data = parse_agent_json(run_agent(interface, "bar-status"))
+        if not bar_data.get("ok"):
+            raise SystemExit("%s bar-status failed" % info["kind"])
+
         # Verify built-in Email PIM & System Font status queries
         email_data = parse_agent_json(run_agent(interface, "email-status"))
         if not email_data.get("ok"):
@@ -501,16 +527,24 @@ def one_phone(info, password, catalog, proxy=None, connect_process=None):
         if not verify_map_http(interface):
             raise SystemExit("%s map HTTP material check failed" % info["kind"])
 
-        # Verify boot hooks and zero legacy apps (OctoBBTools itself needs ZERO boot hook / daemon!)
+        # Verify clean /var/rootdata/install.sh (ZERO early __root hooks!) and native /var/addons boot starters
         final_status = run_python(interface, ROOT / "tools" / "remote" / "status.py", "status.py", 30)
-        if "HOOKS weather=1 map=1 voice=1 octobbtools=0 legacy_octoinst=0" not in final_status:
-            raise SystemExit("%s unexpected boot hook counts:\n%s" % (info["kind"], final_status))
+        if "HOOKS weather=0 map=0 voice=0 font=0 octobbtools=0 legacy_octoinst=0" not in final_status:
+            raise SystemExit("%s unexpected legacy /var/rootdata/install.sh hooks:\n%s" % (info["kind"], final_status))
+        if "ADDONS weather=1 map=1 voice=1" not in final_status:
+            raise SystemExit("%s missing native /var/addons boot starters:\n%s" % (info["kind"], final_status))
         _p, _v, legacy_after, _sf, _sh = installed_versions(interface)
         if legacy_after:
             print("LEGACY_PENDING_DISMISS", info["kind"], legacy_after)
 
         # Launch UI and verify Cascades scene (note: first run on a new Package-Id shows OS permission prompt until user taps Allow)
-        running = launch(interface, folder)
+        try:
+            deploy_action(password, "-terminateApp")
+        except SystemExit:
+            pass
+        for log in ("debug-main.txt", "debug-qml.txt"):
+            write_note(interface, log, "")
+        launch(interface, folder)
         try:
             replacement = launch_until_ready(interface, password)
             if replacement is not None:
@@ -521,15 +555,18 @@ def one_phone(info, password, catalog, proxy=None, connect_process=None):
         status_text = run_python(interface, ROOT / "tools" / "remote" / "status.py", "status.py", 30)
         if "QML load" in status_text:
             raise SystemExit("%s QML failed to load:\n%s" % (info["kind"], status_text))
-        if "scene" in status_text:
-            running = True
+        if "scene" in status_text.splitlines() and "no-scene" not in status_text.splitlines():
             print("UI", info["kind"], "scene OK")
+            if open_authenticator(interface, password):
+                print("OPEN", info["kind"], "auth OK")
+            else:
+                raise SystemExit("%s authenticator did not stay open" % info["kind"])
             if open_browser(interface, password):
                 print("OPEN", info["kind"], "browser OK")
             else:
                 raise SystemExit("%s browser did not stay open" % info["kind"])
         else:
-            print("UI", info["kind"], "waiting-for-first-run-permission-or-unlock")
+            raise SystemExit("%s Cascades scene unconfirmed; check unlock and first-run permissions" % info["kind"])
         print("=== READY", info["kind"], "===")
     finally:
         if connect_process is not None and connect_process.poll() is None:

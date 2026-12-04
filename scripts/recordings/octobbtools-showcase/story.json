@@ -11,113 +11,134 @@
     "engine": "edge-tts",
     "language": "zh-CN",
     "voice": "zh-CN-XiaoxiaoNeural",
-    "edgeRate": "+4%",
+    "edgeRate": "+9%",
     "edgePitch": "+0Hz",
     "edgeVolume": "+0%",
-    "padMode": "freeze",
-    "padBufferMs": 320,
-    "maxPaddingMs": 45000
+    "leadInMs": 140,
+    "tailBreathMs": 280
   },
   "progressLabels": [
     "总览",
-    "天气地图",
-    "语音输入",
-    "系统邮箱",
-    "扩展应用",
-    "安装上手"
+    "天图",
+    "语音",
+    "邮箱",
+    "应用",
+    "上手"
   ],
   "segments": [
     {
       "id": "01-overview",
       "stepIndex": 0,
       "chapter": "01 / 全景总览",
-      "title": "一个 1.3 MB 应用，搞定黑莓常用功能",
-      "transitionTitle": "全景总览",
-      "transitionLine": "单文件 1.3 MB · 免后台助手 · 装好即用",
+      "title": "1.3 MB 单包，搞定黑莓常用功能",
       "badge": "单包轻量 · 免后台助手",
-      "explainTitle": "常用的直接用，大的按需装",
-      "explainBody": "天气、地图、语音输入与系统邮箱内置即用；通话录音与 VoLTE 离线装，BB-Chromium 按需装",
-      "narration": "还在折腾黑莓十？这是千手实验室做的 OctoBBTools，黑莓十的一站式工具箱。只有一个一点三兆的安装包，不用装后台常驻助手，常用的天气、地图、语音和邮箱直接内置，大的扩展应用按需安装。",
-      "displaySubstitutions": [
-        ["黑莓十", "黑莓 10"],
-        ["一点三兆", "1.3 MB"]
+      "takeaway": "常用的直接用，大的按需装",
+      "pills": ["单包 1.3 MB", "免后台助手", "4 项系统内置"],
+      "explainBody": "天气、地图、语音输入与系统邮箱内置即用，扩展应用按需安装",
+      "beats": [
+        { "id": "hook", "tts": "2026年了，老黑莓十还能日常用吗？", "sub": "2026 年了，老黑莓 10 还能用吗？" },
+        { "id": "brand", "tts": "这是千手实验室做的 Octo BB Tools，", "sub": "这是千手实验室的 OctoBBTools" },
+        { "id": "what", "tts": "黑莓十的一站式工具箱。", "sub": "黑莓 10 的一站式工具箱" },
+        { "id": "size", "tts": "只有一个一点三兆的单包，", "sub": "只有一个 1.3 MB 的单包" },
+        { "id": "nodaemon", "tts": "不装后台常驻助手。", "sub": "不用装后台常驻助手" },
+        { "id": "builtin", "tts": "天气、地图、语音和邮箱直接内置，", "sub": "天气、地图、语音、邮箱直接内置" },
+        { "id": "expand", "tts": "大的扩展应用按需安装。", "sub": "大的扩展应用按需安装" }
       ]
     },
     {
       "id": "02-weather-map",
       "stepIndex": 1,
-      "chapter": "02 / 内置能力 · 天气与地图",
-      "title": "一键启用，自带天气与地图彻底复活",
-      "transitionTitle": "自带天气与系统地图",
-      "transitionLine": "一键启用修复 · 保留原版备份可随时还原",
-      "badge": "内置功能 01 · 02",
-      "explainTitle": "一键安装修复，开机自动生效",
-      "explainBody": "系统天气恢复实时联网更新；系统地图国内自动切高德、海外切 Bing，支持搜地点与查路线",
-      "narration": "打开工具箱点底部的一键安装，系统天气、系统地图和语音输入会自动完成修复。黑莓自带天气重新恢复联网更新；自带地图国内自动切高德、海外切必应，搜地点、查路线都能直接用，还保留原版备份随时还原。",
-      "displaySubstitutions": [
-        ["必应", "Bing"]
+      "chapter": "02 / 天气与地图",
+      "title": "一键修复，原生天气地图复活",
+      "badge": "内置能力 01 · 02",
+      "takeaway": "一键安装修复，开机自动生效",
+      "pills": ["天气实时联网", "国内高德 / 海外 Bing", "保留原版备份"],
+      "explainBody": "自带天气恢复实时联网，自带地图国内高德、海外 Bing，保留原版备份可还原",
+      "beats": [
+        { "id": "tap", "tts": "点底部的一键安装，", "sub": "点底部的一键安装" },
+        { "id": "fix", "tts": "天气、地图和语音输入自动修复。", "sub": "天气、地图、语音输入自动修复" },
+        { "id": "weather", "tts": "自带天气立刻恢复实时联网；", "sub": "自带天气立刻恢复实时联网" },
+        { "id": "map_cn", "tts": "自带地图国内自动切高德，", "sub": "自带地图国内自动切高德" },
+        { "id": "map_en", "tts": "海外自动切必应。", "sub": "海外自动切换 Bing" },
+        { "id": "route", "tts": "搜地点、查路线都能直接用，", "sub": "搜地点、查路线都能直接用" },
+        { "id": "backup", "tts": "还保留原版备份，随时一键还原。", "sub": "保留原版备份，随时一键还原" }
       ]
     },
     {
       "id": "03-voice-input",
       "stepIndex": 2,
-      "chapter": "03 / 内置能力 · 语音输入",
-      "title": "长按实体键盘 0 键，说话直接转文字",
-      "transitionTitle": "原生键盘语音听写",
-      "transitionLine": "默认 Edge 免费免配置 · 长按 0 键即可说话",
-      "badge": "内置功能 03 · 语音输入",
-      "explainTitle": "Edge 免费免配置，按需切换引擎",
-      "explainBody": "任意输入框长按实体键盘 0 键说话，松开自动转写中文；也可按需切 DeepSeek、Azure 或自定义接口",
-      "narration": "点击语音输入进入内置设置页。默认走免费免配置的 Edge 引擎，不需要填任何密钥，在任意输入框长按实体键盘零键说话，松开就能直接转成文字。需要更高精度时，也可以随时切到 DeepSeek 或自定义接口。",
-      "displaySubstitutions": [
-        ["零键", "0 键"]
+      "chapter": "03 / 语音输入",
+      "title": "长按实体键盘 0 键说话转文字",
+      "badge": "内置能力 03",
+      "takeaway": "默认免费 Edge，长按 0 键说话",
+      "pills": ["Edge 免费免配置", "长按 0 键听写", "可切 DeepSeek"],
+      "explainBody": "默认 Edge 免费免配置，任意输入框长按实体键盘 0 键说话转中文，可按需切 DeepSeek",
+      "beats": [
+        { "id": "open", "tts": "点进语音输入设置页，", "sub": "点进语音输入设置页" },
+        { "id": "edge", "tts": "默认就是免费免配置的 Edge 引擎，", "sub": "默认免费免配置的 Edge 引擎" },
+        { "id": "nokey", "tts": "不用填任何密钥。", "sub": "不用填任何密钥" },
+        { "id": "hold0", "tts": "在任意输入框长按实体键盘的零键说话，", "sub": "任意输入框长按 0 键说话" },
+        { "id": "result", "tts": "松开直接转成中文。", "sub": "松开直接转成中文" },
+        { "id": "adv", "tts": "需要更高精度时，", "sub": "需要更高精度时" },
+        { "id": "deepseek", "tts": "也能随时切到 DeepSeek 或自定义接口。", "sub": "可切 DeepSeek 或自定义接口" }
       ]
     },
     {
       "id": "04-hub-email",
       "stepIndex": 3,
-      "chapter": "04 / 内置能力 · 系统邮箱",
-      "title": "告别插电脑，手机一键接入系统 Hub",
-      "transitionTitle": "系统 Hub 邮箱配置",
-      "transitionLine": "自动识别主流邮箱 · 授权码走私有通道用完即清",
-      "badge": "内置功能 04 · 系统邮箱",
-      "explainTitle": "3 步填好邮箱与授权码，直写系统 Hub",
-      "explainBody": "自动识别 QQ、Foxmail、163、126、新浪、阿里云及自定义服务器，直连邮件服务器无中转",
-      "narration": "系统邮箱再也不用连电脑敲命令。在手机里填好邮箱地址和网页端生成的授权码，点一下就能直接写入黑莓 Hub。支持自动识别 QQ、一六三、新浪和阿里云等常用邮箱，授权码只走私有通道，用完立刻清除，不经过任何中转。",
-      "displaySubstitutions": [
-        ["一六三", "163"]
+      "chapter": "04 / 系统邮箱",
+      "title": "告别插电脑，手机直连 Hub 邮箱",
+      "badge": "内置能力 04",
+      "takeaway": "3 步直写系统 Hub，授权码用完即清",
+      "pills": ["QQ / 163 / 新浪 / 阿里云", "私有通道直连", "绝无中转"],
+      "explainBody": "手机填写邮箱和授权码直写黑莓 Hub，支持主流邮箱自动识别，授权码用完即清",
+      "beats": [
+        { "id": "nopc", "tts": "系统邮箱不用再插电脑敲命令。", "sub": "系统邮箱不用再插电脑敲命令" },
+        { "id": "fill", "tts": "在手机里填好邮箱和授权码，", "sub": "手机里填好邮箱和授权码" },
+        { "id": "submit", "tts": "点一下直接写入黑莓 Hub。", "sub": "点一下直接写入黑莓 Hub" },
+        { "id": "providers", "tts": "自动识别一六三、QQ、新浪和阿里云等主流邮箱，", "sub": "自动识别 163、QQ、新浪、阿里云" },
+        { "id": "private", "tts": "授权码只走私有通道，", "sub": "授权码只走私有通道" },
+        { "id": "clean", "tts": "用完立刻清除，不经过任何中转。", "sub": "用完立刻清除，绝无中转" }
       ]
     },
     {
       "id": "05-companion-apps",
       "stepIndex": 4,
-      "chapter": "05 / 扩展应用 · 轻重分开装",
-      "title": "通话录音、VoLTE 与 BB-Chromium 浏览器",
-      "transitionTitle": "三款独立扩展应用",
-      "transitionLine": "统一无背景圆形图标 · 录音与 VoLTE 随包离线装",
+      "chapter": "05 / 扩展应用",
+      "title": "录音、VoLTE 与现代浏览器",
       "badge": "扩展应用 05 · 06 · 07",
-      "explainTitle": "轻量应用随包离线装，60 MB 浏览器按需装",
-      "explainBody": "通话录音与 VoLTE 一键安装不改基带；BB-Chromium 内置 Chromium 120，适配物理键盘与触控板",
-      "narration": "下面的三款扩展应用采用轻重分开策略。不到一兆的通话录音和 BB10 VoLTE 已经内置在安装包里，离线点一下就装好，绝不私自改动基带。六十兆的 BB-Chromium 采用现代 Chromium 一二零内核，需要时把安装包放进手机 downloads 目录，校验通过一键安装。",
-      "displaySubstitutions": [
-        ["不到一兆", "不到 1 MB"],
-        ["六十兆", "60 MB"],
-        ["一二零", "120"]
+      "takeaway": "轻重分开装，统一无背景圆形图标",
+      "pills": ["录音 / VoLTE 内置离线装", "不改基带", "Chromium 120"],
+      "explainBody": "通话录音与 BB10 VoLTE 随包内置离线装且不改基带，60 MB BB-Chromium 校验一键安装",
+      "beats": [
+        { "id": "strategy", "tts": "三款扩展应用采用轻重分开策略。", "sub": "三款扩展应用轻重分开装" },
+        { "id": "rec_volte", "tts": "不到一兆的通话录音和 BB10 V O L T E，", "sub": "不到 1 MB 的通话录音和 VoLTE" },
+        { "id": "offline", "tts": "已经随包内置，离线一键装好，", "sub": "随包内置，离线一键装好" },
+        { "id": "baseband", "tts": "绝不私自改动基带。", "sub": "绝不私自改动基带" },
+        { "id": "browser", "tts": "六十兆的 BB Chromium，", "sub": "60 MB 的 BB-Chromium" },
+        { "id": "kernel", "tts": "采用现代 Chromium 一二零内核，", "sub": "采用现代 Chromium 120 内核" },
+        { "id": "dir", "tts": "放进手机下载目录，", "sub": "放进手机 Downloads 目录" },
+        { "id": "verify", "tts": "校验通过就能一键安装。", "sub": "校验通过即可一键安装" }
       ]
     },
     {
       "id": "06-install-about",
       "stepIndex": 5,
-      "chapter": "06 / 安装上手 · 永久免费",
-      "title": "官网一站下载，个人永久免费使用",
-      "transitionTitle": "一分钟安装上手",
-      "transitionLine": "bbtools.octoooo.com · 个人永久免费，暂不开源",
-      "badge": "上手指南 · OctoLab",
-      "explainTitle": "老用户直接装 BAR，新用户两步轻松上手",
-      "explainBody": "官网已提供 OctoBBTools、BB-Chromium 与 Sachesi 2.0.4 Windows 备份直链，个人永久免费",
-      "narration": "怎么上手呢？如果你的黑莓十已经装过 VoLTE 或完成过 AutoRoot V4，直接去官网下载这一个安装包，用手机端安装器或电脑 Sachesi 装上就能用；全新用户按官网指南先完成一次 Root，官网也备好了 Sachesi 下载备份。OctoBBTools 针对个人永久免费，目前暂不开源，欢迎去官网体验。",
-      "displaySubstitutions": [
-        ["黑莓十", "黑莓 10"]
+      "chapter": "06 / 上手说明",
+      "title": "老玩家 1 分钟装好，个人永久免费",
+      "badge": "OctoLab · 千手实验室",
+      "takeaway": "个人非商自用永久免费，两步轻松上手",
+      "pills": ["老玩家单包即装", "新用户两步上手", "千手实验室维护"],
+      "explainBody": "已 Root 机型装单包即用，全新机型两步完成前置准备，个人非商自用永久免费",
+      "beats": [
+        { "id": "how", "tts": "怎么上手？", "sub": "怎么上手？" },
+        { "id": "old_user", "tts": "装过 V O L T E 或做过 Auto Root V4 的老玩家，", "sub": "装过 VoLTE 或 AutoRoot V4" },
+        { "id": "old_one", "tts": "直接装这一个单包就能用。", "sub": "老玩家直接装这一个单包" },
+        { "id": "new_user", "tts": "全新机器两步也能轻松搞定。", "sub": "全新机器两步也能轻松搞定" },
+        { "id": "brand_end", "tts": "Octo BB Tools 由千手实验室独立维护，", "sub": "OctoBBTools · 千手实验室维护" },
+        { "id": "free", "tts": "个人自用永久免费。", "sub": "个人非商自用永久免费" },
+        { "id": "find", "tts": "搜千手实验室或 Octo BB Tools 就能找到，", "sub": "搜 OctoBBTools 或千手实验室" },
+        { "id": "cta", "tts": "评论区聊聊你的老黑莓型号吧！", "sub": "评论区聊聊你的老黑莓型号吧！" }
       ]
     }
   ]

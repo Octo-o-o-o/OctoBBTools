@@ -72,7 +72,10 @@ const authKb = `${Math.round(authSize / 1024)} KB`;
 const browserSize = byId.browser?.size || 63340534;
 const browserSha = byId.browser?.sha256 || '';
 const browserMb = `${(browserSize / (1024 * 1024)).toFixed(1)} MB`;
-const browserUrl = 'https://bb10-downloads.octoooo.com/bbtools/bb10-browser.bar';
+const browserVersion = byId.browser.version;
+const parts = /^(\d+\.\d+\.\d+)\.(\d+)$/.exec(browserVersion);
+if (!parts) throw new Error('Invalid browser version in catalog');
+const browserUrl = `https://github.com/Octo-o-o-o/BB-Chromium/releases/download/v${parts[1]}-build${parts[2]}/bb10-browser.bar`;
 
 const sachesiLocal = 'C:\\LifeSpace\\bbq10\\tools\\Sachesi2.0.4-Windows.zip';
 let sachesiSize = 26403562;
@@ -121,7 +124,7 @@ const releaseMeta = {
     authenticator: {
       name: 'BB10 验证器 (BB10 Authenticator)',
       package_id: byId.auth?.package_name || 'com.octoooo.bb10auth',
-      version: byId.auth?.version || '1.0.0.1',
+      version: byId.auth?.version || '1.0.0.3',
       license: 'PolyForm-Noncommercial-1.0.0',
       repository: 'https://github.com/Octo-o-o-o/bb10-authenticator',
       file: 'bb10-authenticator.bar',
@@ -132,7 +135,7 @@ const releaseMeta = {
     browser: {
       name: 'BB-Chromium',
       package_id: byId.browser?.package_name || 'com.octoooo.bb10browser',
-      version: byId.browser?.version || '2.0.0.6',
+      version: browserVersion,
       license: 'PolyForm-Noncommercial-1.0.0',
       repository: 'https://github.com/Octo-o-o-o/BB-Chromium',
       file: 'bb10-browser.bar',
@@ -175,11 +178,12 @@ const replacements = {
   '__BAR_SHA256__': barSha,
   '__RECORDER_VER__': byId.recorder?.version || '0.1.0.3',
   '__VOLTE_VER__': byId.volte?.version || '0.2.8.0',
-  '__AUTH_VER__': byId.auth?.version || '1.0.0.2',
+  '__AUTH_VER__': byId.auth?.version || '1.0.0.3',
   '__AUTH_KB__': authKb,
   '__AUTH_SHA256__': authSha || actualAuthSha,
-  '__BROWSER_VER__': byId.browser?.version || '2.0.0.6',
+  '__BROWSER_VER__': browserVersion,
   '__BROWSER_MB__': browserMb,
+  '__BROWSER_URL__': browserUrl,
   '__SACHESI_MB__': sachesiMb,
 };
 for (const [key, val] of Object.entries(replacements)) {

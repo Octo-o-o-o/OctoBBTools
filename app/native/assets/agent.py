@@ -4,9 +4,11 @@ from __future__ import print_function
 
 import array
 import hashlib
+from http.client import HTTPConnection, HTTPException
 import io
 import json
 import os
+import re
 import socket
 import struct
 import subprocess
@@ -36,6 +38,11 @@ FONT_MIN_BYTES = 1024
 FONT_MAX_BYTES = 64 * 1024 * 1024
 FONT_BOOT_START = "# bb10-font-boot-start"
 FONT_BOOT_END = "# bb10-font-boot-end"
+FONT_ADDON_DIR = "/var/addons/bb10-font"
+FONT_ADDON_INIT_DIR = FONT_ADDON_DIR + "/init"
+FONT_ADDON_SCRIPT = FONT_ADDON_INIT_DIR + "/start.sh"
+ROOTDATA_INSTALL_SH = "/var/rootdata/install.sh"
+ROOT_DONE_FLAG = "/tmp/root.done"
 FONT_REQUIRED_TABLES = ("head", "hhea", "maxp", "hmtx", "cmap", "loca", "glyf", "name", "OS/2", "post")
 FONT_SCAN_DIRS = (
     ("/accounts/1000/shared/downloads", 2),
@@ -62,7 +69,18 @@ WEATHER_URL = b"http://127.0.0.1:8765/xxxxxxxxxxwidget/rimbb10/"
 WEATHER_PROXY_UNPATCHED = b"\x01\x22\x03\x98\x42\xf2\x10\x71"
 WEATHER_GEOLOC_UNPATCHED = b"\x06\x46\x60\xb9\x97\xed\x02\x7b"
 MAP_HOST_MARKER = b"704b5c4f7e7d666d74\x00\x00"
-ALLOWED_ORDER = ["weather", "map", "voice", "email", "font", "recorder", "volte", "auth", "browser"]
+ALLOWED_ORDER = ["weather", "map", "voice", "email", "font", "bar", "recorder", "volte", "auth", "browser"]
+BAR_REQ = BASE + "/bar.req"
+BAR_MAX_BYTES = 256 * 1024 * 1024
+BAR_SCAN_LIMIT = 40
+BAR_SCAN_DIRS = (
+    ("/accounts/1000/shared/downloads", 2),
+    ("/accounts/1000/shared/documents", 2),
+    ("/accounts/1000/shared/misc", 1),
+    ("/accounts/1000/removable/sdcard/downloads", 2),
+    ("/accounts/1000/removable/sdcard", 1),
+)
+_BAR_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9._-]{0,127}$")
 PATCH_APP_PREFIX = {
     "weather": "sys.weather.",
     "map": "com.tcs.maps.",
@@ -473,26 +491,22 @@ def _port_open(port, timeout=0.35):
         return False
 
 
-def _boot_hook_ok(marker):
-    if not os.path.isfile("/var/rootdata/install.sh"):
-        return True
-    return marker in read_boot_hook()
+def _addon_boot_ok(addon_path):
+    return _file_world_rx(addon_path)
 
 
-def weather_current(data):
+def weather_files_current(data):
     folder = find_dir("sys.weather.")
     if not folder:
         return False
     lib_dir = folder + "/native/lib"
     library = lib_dir + "/libweatherlib.so.1"
     addon = "/var/addons/bb10-weather/init/start.sh"
-    if not _file_world_rx(addon):
+    if not _addon_boot_ok(addon):
         return False
     if not _dir_world_rx(lib_dir) or not _file_world_r(library):
         return False
     if not _dir_world_rx("/var/bb10_weather") or not _dir_world_rx("/var/bb10_weather/device"):
-        return False
-    if not _boot_hook_ok(b"bb10-weather-boot2"):
         return False
     checks = (
         ("device/weather_shim.py", "/var/bb10_weather/device/weather_shim.py"),
@@ -514,7 +528,38 @@ def weather_current(data):
         return False
     if WEATHER_PROXY_UNPATCHED in library_bytes or WEATHER_GEOLOC_UNPATCHED in library_bytes:
         return False
-    return _port_open(8765)
+    return True
+
+
+def weather_health():
+    conn = HTTPConnection("127.0.0.1", 8765, timeout=1)
+    try:
+        conn.request("GET", "/health")
+        reply = conn.getresponse()
+        return reply.status == 200 and reply.read(32) == b"bb10-weather-ready"
+    except (IOError, OSError, HTTPException):
+        return False
+    finally:
+        conn.close()
+
+
+def weather_current(data):
+    return weather_files_current(data) and weather_health()
+
+
+def wait_for_weather():
+    deadline = time.time() + 40
+    while not weather_health():
+        if time.time() >= deadline:
+            raise AgentError("天气组件已写入，但本机天气服务未就绪。请查看 /var/bb10_weather/service.log")
+        time.sleep(0.5)
+
+
+def resume_enabled_weather(data):
+    if data is None or not weather_files_current(data) or weather_health():
+        return
+    _ensure_patch_runtime("weather")
+    wait_for_weather()
 
 
 def weather_files_present():
@@ -522,8 +567,6 @@ def weather_files_present():
     if not folder:
         return False
     if not os.path.isfile("/var/bb10_weather/device/weather_shim.py") or not os.path.isfile("/var/addons/bb10-weather/init/start.sh"):
-        return False
-    if not _boot_hook_ok(b"bb10-weather-boot2"):
         return False
     library = folder + "/native/lib/libweatherlib.so.1"
     try:
@@ -574,11 +617,9 @@ def map_current(data):
     library = folder + "/native/libmaps.so.1.0.0"
     backup = "/var/bb10_map/libmaps.so.1.0.0.orig"
     addon = "/var/addons/bb10-map/init/start.sh"
-    if not os.path.isfile(backup) or not _file_world_rx(addon):
+    if not os.path.isfile(backup) or not _addon_boot_ok(addon):
         return False
     if not _dir_world_rx("/var/bb10_map") or not _dir_world_rx("/var/bb10_map/device") or not _file_world_r(library):
-        return False
-    if not _boot_hook_ok(b"bb10-map-boot-start"):
         return False
     if not map_binary_patched_file(library):
         return False
@@ -614,8 +655,7 @@ def map_files_present():
     if not folder:
         return False
     if (
-        not _boot_hook_ok(b"bb10-map-boot-start")
-        or not os.path.isfile("/var/bb10_map/device/map_shim.py")
+        not os.path.isfile("/var/bb10_map/device/map_shim.py")
         or not os.path.isfile("/var/addons/bb10-map/init/start.sh")
     ):
         return False
@@ -623,7 +663,8 @@ def map_files_present():
 
 
 def voice_current(data):
-    if not _boot_hook_ok(b"bb10-voice-boot-start"):
+    addon = "/var/addons/bb10-voice-input/init/start.sh"
+    if not _addon_boot_ok(addon):
         return False
     asr_dir = "/accounts/1000/sysdata/asr"
     if not _dir_world_rx(asr_dir):
@@ -640,7 +681,7 @@ def voice_current(data):
         ("phone/edge_client.py", "/accounts/1000/sysdata/asr/edge_client.py"),
         ("phone/point_dragon.py", "/accounts/1000/sysdata/asr/point_dragon.py"),
         ("phone/start_local.sh", "/accounts/1000/sysdata/asr/start_local.sh"),
-        ("phone/addon-start.sh", "/var/addons/bb10-voice-input/init/start.sh"),
+        ("phone/addon-start.sh", addon),
     )
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
@@ -660,6 +701,7 @@ def voice_files_present():
         and os.path.isfile("/accounts/1000/sysdata/asr/edge_client.py")
         and os.path.isfile("/accounts/1000/sysdata/asr/point_dragon.py")
         and os.path.isfile("/accounts/1000/sysdata/asr/start_local.sh")
+        and os.path.isfile("/var/addons/bb10-voice-input/init/start.sh")
     )
 
 
@@ -1674,31 +1716,48 @@ def build_font_boot_script():
         "BOLD=\"" + FONT_BOLD_FILE + "\"\n"
         "TGT_M=\"" + FONT_TARGET_MHEIM + "\"\n"
         "TGT_B=\"" + FONT_TARGET_MHEIB + "\"\n"
-        "find_launcher() {\n"
-        "    pidin -F \"%a %e %n\" 2>/dev/null | while read p e n; do\n"
-        "        case \"$e:$n\" in\n"
-        "            1:*sbin/launcher) echo \"$p\"; break ;;\n"
+        "MARKER=\"" + CASCADES_ZYGOTE + "\"\n"
+        "zygote_pids() {\n"
+        "    pidin -F \"%a %A\" 2>/dev/null | while read pid args; do\n"
+        "        case \"$args\" in\n"
+        "            \"$MARKER\") echo \"$pid\" ;;\n"
         "        esac\n"
         "    done\n"
         "}\n"
+        "list_has() {\n"
+        "    for item in $2; do\n"
+        "        if [ \"$item\" = \"$1\" ]; then\n"
+        "            return 0\n"
+        "        fi\n"
+        "    done\n"
+        "    return 1\n"
+        "}\n"
         "if [ -f \"$REG\" ]; then\n"
-        "    ln -sPf \"$REG\" \"$TGT_M\" >/dev/null 2>&1\n"
+        "    ln -sPf \"$REG\" \"$TGT_M\" >/dev/null 2>&1 || exit 0\n"
         "    if [ -f \"$BOLD\" ]; then\n"
-        "        ln -sPf \"$BOLD\" \"$TGT_B\" >/dev/null 2>&1\n"
+        "        ln -sPf \"$BOLD\" \"$TGT_B\" >/dev/null 2>&1 || exit 0\n"
         "    else\n"
-        "        ln -sPf \"$REG\" \"$TGT_B\" >/dev/null 2>&1\n"
+        "        ln -sPf \"$REG\" \"$TGT_B\" >/dev/null 2>&1 || exit 0\n"
         "    fi\n"
-        "    LPID=$(find_launcher)\n"
-        "    if [ -n \"$LPID\" ]; then\n"
-        "        SEEN=\"\"\n"
-        "        pidin -F \"%a %e %n\" 2>/dev/null | while read p e n; do\n"
-        "            case \"$e:$n\" in\n"
-        "                \"$LPID\":*bin/cascades)\n"
-        "                    case \" $SEEN \" in *\" $p \"*) continue ;; esac\n"
-        "                    SEEN=\"$SEEN $p\"\n"
-        "                    kill -15 \"$p\" >/dev/null 2>&1\n"
-        "                    ;;\n"
-        "            esac\n"
+        "    OLD=$(zygote_pids)\n"
+        "    if [ -n \"$OLD\" ]; then\n"
+        "        for pid in $OLD; do\n"
+        "            kill \"$pid\" >/dev/null 2>&1\n"
+        "        done\n"
+        "        i=0\n"
+        "        while [ \"$i\" -lt 20 ]; do\n"
+        "            NEW=$(zygote_pids)\n"
+        "            if [ -n \"$NEW\" ]; then\n"
+        "                old_left=0\n"
+        "                for pid in $OLD; do\n"
+        "                    list_has \"$pid\" \"$NEW\" && old_left=1\n"
+        "                done\n"
+        "                if [ \"$old_left\" = 0 ]; then\n"
+        "                    exit 0\n"
+        "                fi\n"
+        "            fi\n"
+        "            i=$((i + 1))\n"
+        "            sleep 1\n"
         "        done\n"
         "    fi\n"
         "fi\n"
@@ -1706,35 +1765,113 @@ def build_font_boot_script():
     ).encode("ascii")
 
 
-def build_font_boot_hook_block():
+def strip_legacy_boot_hooks(text):
+    """Strip legacy OctoBBTools/weather/map/voice/font hooks from /var/rootdata/install.sh.
+
+    Those hooks previously invoked /base/bin/__root at the end of install.sh BEFORE
+    btool had trusted __root, causing QNX procnto to cache OB_UNTRUSTED (0x800000)
+    on __root's OBJECT_MEM_FD and breaking old/new VoLTE and Call Recorder with EPERM.
+    """
+    out_lines = []
+    skip_end = None
+    for raw_line in text.splitlines():
+        line = raw_line.rstrip("\r")
+        stripped = line.strip()
+        if skip_end is not None:
+            if stripped == skip_end:
+                skip_end = None
+            continue
+        if stripped == "# bb10-map-boot-start":
+            skip_end = "# bb10-map-boot-end"
+            continue
+        if stripped == "# bb10-voice-boot-start":
+            skip_end = "# bb10-voice-boot-end"
+            continue
+        if stripped == FONT_BOOT_START:
+            skip_end = FONT_BOOT_END
+            continue
+        if stripped == "# octobbtools-boot-start":
+            skip_end = "# octobbtools-boot-end"
+            continue
+        if stripped.startswith("# bb10-weather-boot"):
+            skip_end = "ENDHOOK"
+            continue
+        if stripped.startswith("# octoinstaller-boot"):
+            skip_end = "ENDHOOK"
+            continue
+        out_lines.append(line)
+    while out_lines and not out_lines[-1].strip():
+        out_lines.pop()
+    return ("\n".join(out_lines) + "\n") if out_lines else ""
+
+
+def _is_valid_autoroot_install_sh(text):
+    if not text or not text.strip():
+        return False
     return (
-        "\n" + FONT_BOOT_START + "\n"
-        "ROOTBIN=\"\"\n"
-        "for rb in /base/bin/__root /bin/__root /base/bin/u_root /bin/u_root; do\n"
-        "    if [ -x \"$rb\" ]; then ROOTBIN=\"$rb\"; break; fi\n"
-        "done\n"
-        "[ -n \"$ROOTBIN\" ] && \"$ROOTBIN\" << 'ENDHOOK'\n"
-        "PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin\n"
-        "export PATH\n"
-        "umask 022\n"
-        "if [ ! -f /tmp/root.done ] && [ -x /base/bin/mount ]; then\n"
-        "    /base/bin/mount >/dev/null 2>&1\n"
-        "fi\n"
-        "if [ -f " + FONT_BOOT_SCRIPT + " ] && [ -f " + FONT_REGULAR_FILE + " ]; then\n"
-        "    /proc/boot/pathtrust \"!" + FONT_BOOT_SCRIPT + "\" 2>/dev/null || true\n"
-        "    /bin/sh " + FONT_BOOT_SCRIPT + " >/dev/null 2>&1\n"
-        "fi\n"
-        "exit\n"
-        "ENDHOOK\n"
-        + FONT_BOOT_END + "\n"
+        ("ANDROID_PLAYER" in text)
+        or ("start-android-core.sh" in text)
+        or ("/var/android/" in text)
     )
 
 
-def _write_rootdata_install_sh(content_bytes):
-    target = "/var/rootdata/install.sh"
+def build_font_addon_script():
+    return (
+        "#!/bin/sh\n"
+        "PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin\n"
+        "export PATH\n"
+        "umask 022\n"
+        "SCRIPT=\"" + FONT_BOOT_SCRIPT + "\"\n"
+        "REG=\"" + FONT_REGULAR_FILE + "\"\n"
+        "[ -f \"$SCRIPT\" ] && [ -f \"$REG\" ] || exit 0\n"
+        "attempt=0\n"
+        "while [ \"$attempt\" -lt 45 ]; do\n"
+        "    if /proc/boot/pathtrust \"!$SCRIPT\" >/dev/null 2>&1; then\n"
+        "        break\n"
+        "    fi\n"
+        "    attempt=$((attempt + 1))\n"
+        "    sleep 2\n"
+        "done\n"
+        "/proc/boot/pathtrust \"!$SCRIPT\" || exit 1\n"
+        "exec /bin/sh \"$SCRIPT\" </dev/null >/dev/null 2>&1\n"
+    ).encode("ascii")
+
+
+def _ensure_font_addon_script():
+    addons_root = os.path.dirname(FONT_ADDON_DIR)
+    for path in (addons_root, FONT_ADDON_DIR, FONT_ADDON_INIT_DIR):
+        if path and not os.path.isdir(path):
+            os.mkdir(path, 0o755)
+        if path:
+            try:
+                os.chmod(path, 0o755)
+            except OSError:
+                pass
+    write_public_file(FONT_ADDON_SCRIPT, build_font_addon_script(), 0o755)
+    if os.path.exists("/proc/boot/pathtrust"):
+        if subprocess.call(["/proc/boot/pathtrust", "!" + FONT_ADDON_SCRIPT], env=STD_ENV) != 0:
+            raise AgentError("font_pathtrust_failed")
+
+
+def _remove_font_addon_script():
+    if os.path.lexists(FONT_ADDON_SCRIPT):
+        try:
+            os.unlink(FONT_ADDON_SCRIPT)
+        except OSError:
+            pass
+    for path in (FONT_ADDON_INIT_DIR, FONT_ADDON_DIR):
+        try:
+            os.rmdir(path)
+        except OSError:
+            pass
+
+
+def _write_rootdata_install_sh(content_bytes, target=None):
+    if target is None:
+        target = ROOTDATA_INSTALL_SH
     st = os.stat(target)
     mode = st.st_mode & 0o7777
-    temporary = target + ".font.tmp"
+    temporary = target + ".octo.tmp"
     if os.path.lexists(temporary):
         os.unlink(temporary)
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
@@ -1751,9 +1888,66 @@ def _write_rootdata_install_sh(content_bytes):
         os.chown(temporary, st.st_uid, st.st_gid)
     except (OSError, AttributeError):
         pass
-    os.rename(temporary, target)
+    getattr(os, "replace", os.rename)(temporary, target)
     if os.path.exists("/proc/boot/pathtrust"):
         subprocess.call(["/proc/boot/pathtrust", "!" + target], env=STD_ENV)
+
+
+def heal_rootdata_install_sh(target=None):
+    """Remove any legacy boot hooks from /var/rootdata/install.sh that poison /bin/__root."""
+    hook_path = target if target is not None else ROOTDATA_INSTALL_SH
+    if not os.path.isfile(hook_path):
+        return False
+    raw_bytes = read_file(hook_path, 200000)
+    raw = raw_bytes.decode("utf-8", "replace")
+    # Migrate any existing font boot hook to /var/addons/bb10-font/init/start.sh before stripping
+    if (
+        FONT_BOOT_START in raw
+        and os.path.isfile(FONT_BOOT_SCRIPT)
+        and os.path.isfile(FONT_REGULAR_FILE)
+        and not os.path.isfile(FONT_ADDON_SCRIPT)
+    ):
+        try:
+            _ensure_font_addon_script()
+        except Exception:
+            pass
+    cleaned = strip_legacy_boot_hooks(raw)
+    if cleaned.encode("utf-8") == raw_bytes:
+        return False
+    if not _is_valid_autoroot_install_sh(cleaned):
+        return False
+    _write_rootdata_install_sh(cleaned.encode("utf-8"), target=hook_path)
+    invalidate_caches()
+    return True
+
+
+def check_bin_root_poisoned():
+    """Safely check if /bin/__root is currently returning EPERM after AutoRoot finished.
+
+    CRITICAL: Never invoke /bin/__root unless /tmp/root.done already exists,
+    otherwise probing it early would itself poison procnto's OBJECT_MEM_FD cache.
+    """
+    if not os.path.isfile(ROOT_DONE_FLAG):
+        return False
+    candidate = ""
+    for path in ("/bin/__root", "/base/bin/__root"):
+        if os.path.isfile(path) and os.access(path, os.X_OK):
+            candidate = path
+            break
+    if not candidate:
+        return False
+    try:
+        proc = subprocess.Popen(
+            [candidate],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=STD_ENV,
+        )
+        proc.communicate(b"exit\n")
+        return proc.returncode != 0
+    except OSError:
+        return True
 
 
 def register_font_boot_hook():
@@ -1762,24 +1956,24 @@ def register_font_boot_hook():
     if os.path.exists("/proc/boot/pathtrust"):
         if subprocess.call(["/proc/boot/pathtrust", "!" + FONT_BOOT_SCRIPT], env=STD_ENV) != 0:
             raise AgentError("font_pathtrust_failed")
-    hook_path = "/var/rootdata/install.sh"
-    if not os.path.isfile(hook_path):
-        return False
-    raw = read_file(hook_path, 200000).decode("utf-8", "replace")
-    cleaned = strip_font_boot_block(raw)
-    updated = (cleaned + build_font_boot_hook_block()).encode("utf-8")
-    _write_rootdata_install_sh(updated)
+    _ensure_font_addon_script()
+    # Clean any legacy /var/rootdata/install.sh font hook so __root is never invoked early
+    try:
+        heal_rootdata_install_sh()
+    except Exception:
+        pass
     invalidate_caches()
     return True
 
 
 def remove_font_boot_hook():
-    hook_path = "/var/rootdata/install.sh"
-    if os.path.isfile(hook_path):
-        raw = read_file(hook_path, 200000).decode("utf-8", "replace")
+    _remove_font_addon_script()
+    if os.path.isfile(ROOTDATA_INSTALL_SH):
+        raw = read_file(ROOTDATA_INSTALL_SH, 200000).decode("utf-8", "replace")
         if FONT_BOOT_START in raw or FONT_BOOT_END in raw:
-            cleaned = strip_font_boot_block(raw).encode("utf-8")
-            _write_rootdata_install_sh(cleaned)
+            cleaned = strip_font_boot_block(raw)
+            if _is_valid_autoroot_install_sh(cleaned):
+                _write_rootdata_install_sh(cleaned.encode("utf-8"))
     if os.path.lexists(FONT_BOOT_SCRIPT):
         try:
             os.unlink(FONT_BOOT_SCRIPT)
@@ -1789,8 +1983,7 @@ def remove_font_boot_hook():
 
 
 def font_boot_hook_active():
-    hook = read_boot_hook()
-    return (FONT_BOOT_START.encode("ascii") in hook) and os.path.isfile(FONT_BOOT_SCRIPT)
+    return os.path.isfile(FONT_ADDON_SCRIPT) and os.path.isfile(FONT_BOOT_SCRIPT)
 
 
 def font_live_summary():
@@ -1804,9 +1997,10 @@ def font_live_summary():
     separate_bold = bool(bold_active and b_target == FONT_BOLD_FILE)
     reg_size = os.path.getsize(FONT_REGULAR_FILE) if os.path.isfile(FONT_REGULAR_FILE) else 0
     bold_size = os.path.getsize(FONT_BOLD_FILE) if os.path.isfile(FONT_BOLD_FILE) else 0
-    hook_has_font = FONT_BOOT_START.encode("ascii") in read_boot_hook()
+    addon_exists = os.path.isfile(FONT_ADDON_SCRIPT)
+    legacy_hook_has_font = FONT_BOOT_START.encode("ascii") in read_boot_hook()
     script_exists = os.path.isfile(FONT_BOOT_SCRIPT)
-    has_hook = bool(hook_has_font and script_exists)
+    has_hook = bool(addon_exists and script_exists)
     can_restore = bool(
         reg_active
         or bold_active
@@ -1814,7 +2008,8 @@ def font_live_summary():
         or b_is_link
         or os.path.islink(FONT_USR_MHEIM)
         or os.path.islink(FONT_USR_MHEIB)
-        or hook_has_font
+        or addon_exists
+        or legacy_hook_has_font
         or script_exists
         or os.path.isfile(FONT_REGULAR_FILE)
         or os.path.isfile(FONT_BOLD_FILE)
@@ -1930,49 +2125,85 @@ def clear_bbchromium_font_cache():
     return cleared
 
 
-def respawn_cascades_zygote():
+CASCADES_ZYGOTE = "/bin/cascades /dev/cascades"
+ZYGOTE_WAIT_SECONDS = 20
+
+
+def parse_cascades_zygote_pids(pidin_text):
+    pids = []
+    seen = set()
+    for line in pidin_text.splitlines():
+        text = line.strip()
+        if not text:
+            continue
+        parts = text.split(None, 1)
+        if len(parts) != 2 or not parts[0].isdigit():
+            continue
+        args = parts[1].strip()
+        if args != CASCADES_ZYGOTE:
+            continue
+        pid = int(parts[0])
+        if pid in seen:
+            continue
+        seen.add(pid)
+        pids.append(pid)
+    return pids
+
+
+def read_pidin_args():
     try:
         proc = subprocess.Popen(
-            ["pidin", "-F", "%a %e %n"],
+            ["pidin", "-F", "%a %A"],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             env=STD_ENV,
         )
         out, _err = proc.communicate()
     except OSError:
-        return 0
-    rows = []
-    seen = set()
-    for line in out.decode("utf-8", "replace").splitlines():
-        parts = line.strip().split()
-        if len(parts) < 3 or not parts[0].isdigit() or not parts[1].isdigit():
-            continue
-        pid = int(parts[0])
-        if pid in seen:
-            continue
-        seen.add(pid)
-        rows.append((pid, int(parts[1]), parts[2]))
-    launcher_pids = set(
-        pid for pid, ppid, name in rows
-        if ppid == 1 and name.endswith("sbin/launcher")
-    )
-    if not launcher_pids:
-        return 0
-    killed = 0
-    for pid, ppid, name in rows:
-        if ppid in launcher_pids and name.endswith("bin/cascades"):
-            try:
-                os.kill(pid, 15)
-                killed += 1
-            except OSError:
-                pass
-    return killed
+        return ""
+    return out.decode("utf-8", "replace")
+
+
+def reload_cascades_zygote(read_text=None, kill_pid=None, pause=None, timeout=ZYGOTE_WAIT_SECONDS):
+    """Ask the launcher to replace the Cascades zygote, then wait until it has.
+
+    Returns absent (none running), unchanged (the old pid is still there),
+    respawned (a new pid is up), or missing (the old pid is gone and no
+    replacement appeared).
+    """
+    if read_text is None:
+        read_text = read_pidin_args
+    if kill_pid is None:
+        def kill_pid(pid):
+            os.kill(pid, 15)
+    if pause is None:
+        pause = time.sleep
+    before = parse_cascades_zygote_pids(read_text())
+    if not before:
+        return "absent"
+    before_set = set(before)
+    for pid in before:
+        try:
+            kill_pid(pid)
+        except OSError:
+            pass
+    waited = 0
+    while True:
+        now = set(parse_cascades_zygote_pids(read_text()))
+        if now and not (now & before_set):
+            return "respawned"
+        if waited >= timeout:
+            if now & before_set:
+                return "unchanged"
+            return "missing"
+        pause(1)
+        waited += 1
 
 
 def restart_font_target_apps():
-    zyg = respawn_cascades_zygote()
-    if zyg > 0:
-        time.sleep(0.5)
+    state = reload_cascades_zygote()
+    if state != "respawned":
+        return state, 0
     try:
         proc = subprocess.Popen(
             ["pidin", "ar"],
@@ -1982,7 +2213,7 @@ def restart_font_target_apps():
         )
         out, _err = proc.communicate()
     except OSError:
-        return zyg, 0
+        return state, 0
     targets = (
         "libsettings",
         "sys.pim.messages",
@@ -2011,7 +2242,7 @@ def restart_font_target_apps():
         if pid == my_pid or pid in killed_pids:
             continue
         low = parts[1].lower()
-        if any(d in low for d in deny):
+        if CASCADES_ZYGOTE in low or any(d in low for d in deny):
             continue
         if any(t in low for t in targets):
             try:
@@ -2019,7 +2250,7 @@ def restart_font_target_apps():
                 killed_pids.add(pid)
             except OSError:
                 pass
-    return zyg, len(killed_pids)
+    return state, len(killed_pids)
 
 
 def font_status_action():
@@ -2102,7 +2333,6 @@ def font_apply_action():
         )
         boot_ok = register_font_boot_hook()
         clear_bbchromium_font_cache()
-        respawn_cascades_zygote()
         invalidate_caches()
         summary = font_live_summary()
         if bold_family:
@@ -2145,7 +2375,6 @@ def font_restore_action():
                 except OSError:
                     pass
         clear_bbchromium_font_cache()
-        respawn_cascades_zygote()
         invalidate_caches()
         summary = font_live_summary()
         return emit({
@@ -2168,15 +2397,38 @@ def font_restore_action():
 def font_restart_apps_action():
     try:
         clear_bbchromium_font_cache()
-        zyg, apps = restart_font_target_apps()
+        state, apps = restart_font_target_apps()
         summary = font_live_summary()
+        if state == "missing":
+            return emit({
+                "ok": False,
+                "error": "\u5b57\u4f53\u670d\u52a1\u6ca1\u6709\u88ab\u7cfb\u7edf\u91cd\u65b0\u62c9\u8d77\u3002\u8bf7\u91cd\u542f\u624b\u673a\uff0c\u4e0d\u8981\u7ee7\u7eed\u70b9\u8bbe\u7f6e\u6216\u5de5\u5177\u7bb1\u3002",
+                "summary": summary,
+                "zygote_restarted": state,
+                "apps_restarted": 0,
+                "message": "",
+            })
+        if state != "respawned":
+            if state == "unchanged":
+                error = "\u754c\u9762\u670d\u52a1\u4ecd\u5728\u8fd0\u884c\u3002\u8bf7\u7a0d\u540e\u518d\u70b9\u4e00\u6b21\u91cd\u542f\u5e94\u7528\u3002"
+            else:
+                error = "\u6ca1\u6709\u770b\u5230\u754c\u9762\u670d\u52a1\u3002\u5982\u679c\u8bbe\u7f6e\u6253\u4e0d\u5f00\uff0c\u8bf7\u91cd\u542f\u624b\u673a\uff0c\u4e0d\u8981\u5173\u6389\u5de5\u5177\u7bb1\u3002"
+            return emit({
+                "ok": False,
+                "error": error,
+                "summary": summary,
+                "zygote_restarted": state,
+                "apps_restarted": 0,
+                "message": "",
+            })
+        message = "\u7cfb\u7edf\u5df2\u91cd\u65b0\u62c9\u8d77\u754c\u9762\u670d\u52a1\uff0c\u5e76\u91cd\u542f\u4e86 %d \u4e2a\u5e94\u7528\u3002\u73b0\u5728\u6253\u5f00\u8bbe\u7f6e\u3001Hub \u6216\u6d4f\u89c8\u5668\u5373\u53ef\u770b\u5230\u65b0\u5b57\u4f53\u3002" % apps
         return emit({
             "ok": True,
             "error": "",
             "summary": summary,
-            "zygote_restarted": zyg,
+            "zygote_restarted": state,
             "apps_restarted": apps,
-            "message": "\u5df2\u91cd\u542f\u5b57\u4f53\u670d\u52a1\u4e0e %d \u4e2a\u5e94\u7528\u8fdb\u7a0b\u3002\u73b0\u5728\u6253\u5f00\u8bbe\u7f6e\u3001Hub \u6216\u6d4f\u89c8\u5668\u5373\u53ef\u770b\u5230\u65b0\u5b57\u4f53\uff08\u672c\u5de5\u5177\u91cd\u5f00\u540e\u540c\u6b65\u751f\u6548\uff09\u3002" % apps,
+            "message": message,
         })
     except Exception as exc:
         return emit({
@@ -2185,6 +2437,287 @@ def font_restart_apps_action():
             "summary": font_live_summary(),
             "message": "",
         })
+
+
+def bar_package_name_ok(name):
+    if not name or ".." in name:
+        return False
+    return _BAR_NAME.match(name) is not None
+
+
+def validate_user_bar_path(path):
+    raw_path = str(path or "").strip()
+    if (not raw_path or "\x00" in raw_path or "\n" in raw_path or "\r" in raw_path):
+        raise AgentError("\u8def\u5f84\u4e0d\u5728\u5171\u4eab\u5b58\u50a8\u6216\u5b58\u50a8\u5361\u3002")
+    if raw_path.startswith("file://"):
+        raw_path = urllib.parse.unquote(raw_path[7:])
+    if not raw_path.startswith("/"):
+        raise AgentError("\u8def\u5f84\u4e0d\u5728\u5171\u4eab\u5b58\u50a8\u6216\u5b58\u50a8\u5361\u3002")
+    real = os.path.realpath(raw_path)
+    allowed = ("/accounts/1000/shared/", "/accounts/1000/removable/")
+    if not any(real.startswith(root) for root in allowed):
+        raise AgentError("\u8def\u5f84\u4e0d\u5728\u5171\u4eab\u5b58\u50a8\u6216\u5b58\u50a8\u5361\u3002")
+    if os.path.islink(real) or not os.path.isfile(real):
+        raise AgentError("\u8def\u5f84\u4e0d\u5728\u5171\u4eab\u5b58\u50a8\u6216\u5b58\u50a8\u5361\u3002")
+    if not real.lower().endswith(".bar"):
+        raise AgentError("\u8def\u5f84\u4e0d\u5728\u5171\u4eab\u5b58\u50a8\u6216\u5b58\u50a8\u5361\u3002")
+    return real
+
+
+def bar_system_reason(package_name):
+    if package_name.startswith("sys.") or package_name == "com.tcs.maps":
+        return "\u8fd9\u662f\u7cfb\u7edf\u5e94\u7528\uff0c\u4e0d\u80fd\u8986\u76d6\u3002"
+    folder = find_dir(package_name + ".")
+    if not folder:
+        return ""
+    try:
+        real = os.path.realpath(folder)
+    except OSError:
+        return "\u65e0\u6cd5\u786e\u8ba4\u5df2\u5b89\u88c5\u5e94\u7528\u662f\u4e0d\u662f\u7cfb\u7edf\u5e94\u7528\u3002"
+    if real in ("/base", "/radio") or real.startswith("/base/") or real.startswith("/radio/"):
+        return "\u8fd9\u662f\u7cfb\u7edf\u5e94\u7528\uff0c\u4e0d\u80fd\u8986\u76d6\u3002"
+    try:
+        dev = os.stat(real).st_dev
+    except OSError:
+        return "\u65e0\u6cd5\u786e\u8ba4\u5df2\u5b89\u88c5\u5e94\u7528\u662f\u4e0d\u662f\u7cfb\u7edf\u5e94\u7528\u3002"
+    for root in ("/base", "/radio"):
+        try:
+            if os.stat(root).st_dev == dev:
+                return "\u8fd9\u662f\u7cfb\u7edf\u5e94\u7528\uff0c\u4e0d\u80fd\u8986\u76d6\u3002"
+        except OSError:
+            continue
+    return ""
+
+
+def _bar_manifest_fields(raw):
+    values = headers(raw)
+    entry = ""
+    for line in raw.decode("utf-8", "replace").splitlines():
+        if line.startswith("Entry-Point-Name: "):
+            entry = line.split(": ", 1)[1].strip()
+            break
+    return values, entry
+
+
+def describe_bar_file(path, data=None):
+    filename = path.rsplit("/", 1)[-1]
+    if "\\" in filename:
+        filename = filename.rsplit("\\", 1)[-1]
+    record = {
+        "path": path,
+        "filename": filename,
+        "size": 0,
+        "name": filename,
+        "package_name": "",
+        "version": "",
+        "installed_version": "",
+        "status": "invalid",
+        "reason": "\u4e0d\u662f\u6709\u6548\u7684 BAR\u3002",
+    }
+    try:
+        size = os.path.getsize(path) if data is None else len(data)
+    except OSError:
+        return record
+    record["size"] = size
+    if size > BAR_MAX_BYTES:
+        record["reason"] = "\u6587\u4ef6\u8d85\u8fc7 256 MB\u3002"
+        return record
+    try:
+        archive = zipfile.ZipFile(path if data is None else io.BytesIO(data))
+        try:
+            manifests = [item for item in archive.infolist()
+                         if item.filename == "META-INF/MANIFEST.MF"]
+            if len(manifests) != 1 or manifests[0].file_size > 2 * 1024 * 1024:
+                return record
+            raw = archive.read(manifests[0])
+        finally:
+            archive.close()
+    except (zipfile.BadZipfile, zipfile.LargeZipFile, RuntimeError, ValueError, EOFError, IOError, OSError):
+        return record
+    values, entry = _bar_manifest_fields(raw)
+    package_name = values.get("Package-Name", "")
+    version = values.get("Package-Version", "")
+    display = values.get("Application-Name") or entry or filename
+    record["name"] = display
+    record["package_name"] = package_name
+    record["version"] = version
+    if not package_name or not version:
+        record["reason"] = "\u6e05\u5355\u7f3a\u5c11\u5305\u540d\u6216\u7248\u672c\u3002"
+        return record
+    if not bar_package_name_ok(package_name):
+        record["reason"] = "\u5305\u540d\u542b\u6709\u4e0d\u5141\u8bb8\u7684\u5b57\u7b26\u3002"
+        return record
+    if not re.match(r"^[0-9]{1,10}(?:\.[0-9]{1,10}){0,3}\Z", version):
+        return record
+    reason = bar_system_reason(package_name)
+    if reason:
+        record["status"] = "system"
+        record["reason"] = reason
+        return record
+    current = installed_version(package_name) or ""
+    record["installed_version"] = current
+    record["status"] = "installed" if current else "absent"
+    record["reason"] = ""
+    return record
+
+
+def bar_install_allowed(record):
+    return record.get("status") in ("absent", "installed")
+
+
+def scan_bar_candidates(scan_dirs=None, extra_path=""):
+    roots = scan_dirs if scan_dirs is not None else BAR_SCAN_DIRS
+    found = []
+    seen = set()
+    truncated = False
+    for base_dir, max_depth in roots:
+        if truncated or not os.path.isdir(base_dir):
+            if not os.path.isdir(base_dir):
+                continue
+            break
+        stack = [(base_dir, 0)]
+        while stack and not truncated:
+            current, depth = stack.pop(0)
+            try:
+                entries = sorted(os.listdir(current))
+            except OSError:
+                continue
+            for entry in entries:
+                if entry.startswith("."):
+                    continue
+                full = current + "/" + entry
+                if os.path.islink(full):
+                    continue
+                if os.path.isdir(full) and not os.path.islink(full):
+                    if depth + 1 < max_depth:
+                        stack.append((full, depth + 1))
+                    continue
+                if not entry.lower().endswith(".bar"):
+                    continue
+                if len(found) >= BAR_SCAN_LIMIT:
+                    truncated = True
+                    break
+                try:
+                    real = os.path.realpath(full)
+                except OSError:
+                    continue
+                if real in seen:
+                    continue
+                seen.add(real)
+                found.append(describe_bar_file(real))
+    message = ""
+    if extra_path:
+        try:
+            real_extra = os.path.realpath(validate_user_bar_path(extra_path))
+        except AgentError as error:
+            message = str(error)
+        except OSError:
+            message = "\u8def\u5f84\u4e0d\u5728\u5171\u4eab\u5b58\u50a8\u6216\u5b58\u50a8\u5361\u3002"
+        else:
+            if real_extra not in seen:
+                found.append(describe_bar_file(real_extra))
+                seen.add(real_extra)
+    return {"candidates": found, "truncated": truncated, "message": message}
+
+
+def consume_bar_request():
+    path = BAR_REQ
+    try:
+        if not os.path.isfile(path):
+            return ""
+        raw = read_file(path, 8192)
+        lines = raw.decode("utf-8", "replace").splitlines()
+        if not lines:
+            return ""
+        return lines[0].strip()
+    finally:
+        try:
+            if os.path.lexists(path):
+                os.unlink(path)
+        except OSError:
+            pass
+
+
+def bar_public_error(error):
+    text = str(error)
+    if text == "missing_installer":
+        return "\u7f3a\u5c11\u7cfb\u7edf\u5b89\u88c5\u5668\u3002"
+    if text == "sud_identity_mismatch":
+        return "\u5b89\u88c5\u7ed3\u679c\u548c\u6e05\u5355\u5305\u540d\u4e0d\u4e00\u81f4\u3002"
+    if text.startswith("registered_version_"):
+        return "\u5b89\u88c5\u540e\u7248\u672c\u4e0e\u6e05\u5355\u4e0d\u4e00\u81f4\u3002"
+    if text.startswith("sud_"):
+        return "\u5b89\u88c5\u7ed3\u679c\u4e0d\u662f\u6210\u529f\uff1a" + text[4:] + "\u3002"
+    if text.startswith("installer_"):
+        return "\u5b89\u88c5\u7ed3\u679c\u4e0d\u662f\u6210\u529f\uff1a" + text + "\u3002"
+    return text
+
+
+def bar_status_action():
+    try:
+        extra = consume_bar_request()
+        found = scan_bar_candidates(extra_path=extra)
+        return emit({
+            "ok": True,
+            "error": "",
+            "candidates": found["candidates"],
+            "truncated": bool(found["truncated"]),
+            "message": found["message"],
+        })
+    except AgentError as error:
+        return emit({
+            "ok": False,
+            "error": bar_public_error(error),
+            "candidates": [],
+            "truncated": False,
+            "message": "",
+        })
+
+
+def bar_install_action():
+    try:
+        path = consume_bar_request()
+        if not path:
+            raise AgentError("\u8bf7\u5148\u9009\u62e9\u8981\u5b89\u88c5\u7684 BAR\u3002")
+        real = validate_user_bar_path(path)
+        data = read_file(real, BAR_MAX_BYTES)
+        record = describe_bar_file(real, data)
+        if not bar_install_allowed(record):
+            raise AgentError(record.get("reason") or "\u4e0d\u662f\u6709\u6548\u7684 BAR\u3002")
+        install_user_bar(data, record["package_name"], record["version"])
+        record["status"] = "installed"
+        record["installed_version"] = record["version"]
+        return emit({"ok": True, "error": "", "message": "", "candidate": record})
+    except (AgentError, IOError, OSError) as error:
+        return emit({"ok": False, "error": bar_public_error(error), "message": ""})
+
+
+def launch_installed_folder(folder):
+    name = folder.rsplit("/", 1)[-1]
+    if not re.match(r"^[A-Za-z0-9._-]+\Z", name):
+        raise AgentError("open_failed")
+    control = "/pps/services/launcher/control"
+    message = "msg::start\\ndat::%s\\nid::octobbtools\\n" % name
+    command = "print \"%s\" > %s" % (message, control)
+    uid = str(os.stat(control).st_uid)
+    if subprocess.call(["/proc/boot/on", "-u", uid, "/bin/sh", "-c", command]) != 0:
+        raise AgentError("open_failed")
+
+
+def bar_open_action(package_name):
+    try:
+        if not bar_package_name_ok(package_name):
+            raise AgentError("\u5305\u540d\u542b\u6709\u4e0d\u5141\u8bb8\u7684\u5b57\u7b26\u3002")
+        reason = bar_system_reason(package_name)
+        if reason:
+            raise AgentError(reason)
+        folder = find_dir(package_name + ".")
+        if not folder:
+            raise AgentError("\u5c1a\u672a\u5b89\u88c5\u5c31\u8981\u6c42\u6253\u5f00\u3002")
+        launch_installed_folder(folder)
+        return emit({"ok": True, "error": "", "opened": package_name})
+    except AgentError as error:
+        return emit({"ok": False, "error": bar_public_error(error)})
 
 
 def describe(item, data, email_accounts=None, font_summary=None, map_ready=None):
@@ -2221,6 +2754,11 @@ def describe(item, data, email_accounts=None, font_summary=None, map_ready=None)
         base["detail"] = detail
         base["action_label"] = label
         return base
+    if item["kind"] == "tool" and item["id"] == "bar":
+        base["state"] = "ready"
+        base["detail"] = "\u4ece\u624b\u673a\u91cc\u9009\u62e9 .bar \u5e76\u5b89\u88c5"
+        base["action_label"] = "\u5b89\u88c5"
+        return base
     if item["kind"] == "patch":
         item_id = item["id"]
         up_label = "\u66f4\u65b0"
@@ -2230,13 +2768,14 @@ def describe(item, data, email_accounts=None, font_summary=None, map_ready=None)
                 base["detail"] = "\u672a\u68c0\u6d4b\u5230\u7cfb\u7edf\u539f\u88c5\u5929\u6c14\u5e94\u7528\uff08\u82e5\u88ab\u7cbe\u7b80\u5220\u9664\u8bf7\u5148\u6062\u590d sys.weather\uff09"
                 base["action_label"] = "\u7f3a\u539f\u88c5"
                 return base
-            current = weather_current(data) if data is not None else weather_files_present()
+            files_current = data is not None and weather_files_current(data)
+            current = files_current and weather_health()
             present = True if current else weather_files_present()
             if map_ready is False:
                 ok_detail = "\u5df2\u4fee\u590d\u81ea\u5e26\u5929\u6c14\uff08\u542f\u7528\u7cfb\u7edf\u5730\u56fe\u53ef\u63d0\u5347\u5b9a\u4f4d\u7cbe\u5ea6\uff09\uff0c\u70b9\u6b64\u6253\u5f00"
             else:
                 ok_detail = "\u5df2\u4fee\u590d\u81ea\u5e26\u5929\u6c14\uff0c\u70b9\u6b64\u76f4\u63a5\u6253\u5f00"
-            if present and not current and not _port_open(8765):
+            if files_current and not current:
                 up_detail = "\u540e\u53f0\u5929\u6c14\u670d\u52a1\u672a\u8fd0\u884c\uff0c\u70b9\u6b64\u542f\u52a8\u5e76\u4fee\u590d"
                 up_label = "\u542f\u52a8"
             else:
@@ -2493,13 +3032,21 @@ def _cleanup_tree(path):
 
 
 def install_app(item, data):
+    return _install_bar_bytes(data, item["package_name"], item["version"], item["id"])
+
+
+def install_user_bar(data, package_name, version):
+    return _install_bar_bytes(data, package_name, version, package_name)
+
+
+def _install_bar_bytes(data, package_name, version, manifest_name):
     job = "octo" + sha256(os.urandom(16))[:16]
     folder = BASE + "/jobs/" + job
     mkdir(BASE + "/jobs")
     mkdir(folder)
     package_id = "octobb-" + job
     manifest = ("Package-Id: %s\nPackage-Name: %s\nPackage-Version: %s\n" % (
-        package_id, item["id"], item["version"])).encode("ascii")
+        package_id, manifest_name, version)).encode("ascii")
     package = folder + "/package.zip"
     try:
         write_zip(package, (("MANIFEST", manifest), ("pkg.bar", data)))
@@ -2545,20 +3092,20 @@ def install_app(item, data):
                 pass
         if values.get("result") != "success":
             raise AgentError("sud_%s" % (values.get("result") or "pending"))
-        if values.get("actual_name") and values.get("actual_name") != item["package_name"]:
+        if values.get("actual_name") and values.get("actual_name") != package_name:
             raise AgentError("sud_identity_mismatch")
         invalidate_caches()
-        current = installed_version(item["package_name"])
-        if version_key(current) != version_key(item["version"]):
+        current = installed_version(package_name)
+        if version_key(current) != version_key(version):
             raise AgentError("registered_version_%s" % current)
-        trust_installed(item["package_name"])
+        trust_installed(package_name)
         return True
     finally:
         # Remove temporary package.zip (can be 60+ MB for BB-Chromium) once installation finishes
         _cleanup_tree(folder)
 
 
-def install_patch_archive(name, data, allowed_members, subdirs, verify_fn):
+def install_patch_archive(name, data, allowed_members, subdirs, verify_fn, script_args=()):
     folder = BASE + "/" + name + "-src"
     mkdir(folder)
     for sub in subdirs:
@@ -2572,7 +3119,7 @@ def install_patch_archive(name, data, allowed_members, subdirs, verify_fn):
         write_file(target, archive.read(member), 0o700)
         if member.endswith((".sh", ".py")):
             run_checked(["/proc/boot/pathtrust", "!" + target], folder + "/pathtrust.log", 20)
-    run_checked(["/bin/sh", folder + "/install.sh"], folder + "/apply.log", 90)
+    run_checked(["/bin/sh", folder + "/install.sh"] + list(script_args), folder + "/apply.log", 90)
     invalidate_caches()
     if not verify_fn(data):
         raise AgentError(name + "_not_current")
@@ -2585,8 +3132,10 @@ def install_weather(data):
         {"install.sh", "device/weather_shim.py", "device/start.sh",
          "device/patch_lib.py", "device/boot_hook.sh"},
         ("device",),
-        weather_current,
+        weather_files_current,
+        ("--toolbox-checks-health",),
     )
+    wait_for_weather()
 
 
 def install_map(data):
@@ -2634,7 +3183,10 @@ def install_one(items, item_id, force=False, do_snapshot=True):
     if item["kind"] == "app":
         install_app(item, data)
     elif item["id"] == "weather":
-        install_weather(data)
+        if not force and weather_files_current(data):
+            resume_enabled_weather(data)
+        else:
+            install_weather(data)
     elif item["id"] == "map":
         install_map(data)
     elif item["id"] == "voice":
@@ -2710,13 +3262,7 @@ def open_item(items, item_id):
         raise AgentError("not_installed")
     if item["kind"] == "patch" and item["id"] in ("weather", "map"):
         _ensure_patch_runtime(item["id"])
-    name = folder.rsplit("/", 1)[-1]
-    control = "/pps/services/launcher/control"
-    message = "msg::start\\ndat::%s\\nid::octobbtools\\n" % name
-    command = "print \"%s\" > %s" % (message, control)
-    uid = str(os.stat(control).st_uid)
-    if subprocess.call(["/proc/boot/on", "-u", uid, "/bin/sh", "-c", command]) != 0:
-        raise AgentError("open_failed")
+    launch_installed_folder(folder)
     return emit({"ok": True, "error": "", "opened": item_id})
 
 
@@ -2726,6 +3272,11 @@ def main():
     action = sys.argv[1] if len(sys.argv) > 1 else ""
     mkdir(BASE)
     mkdir(PACKAGES)
+    root_bridge_repaired = False
+    try:
+        root_bridge_repaired = bool(heal_rootdata_install_sh())
+    except Exception:
+        root_bridge_repaired = False
     if action == "email-status":
         return email_status_action()
     if action == "email-add":
@@ -2738,16 +3289,41 @@ def main():
         return font_restore_action()
     if action == "font-restart-apps":
         return font_restart_apps_action()
+    if action == "bar-status":
+        return bar_status_action()
+    if action == "bar-install":
+        return bar_install_action()
+    if action == "bar-open" and len(sys.argv) == 3:
+        return bar_open_action(sys.argv[2])
     items = load_catalog()
     if action == "inspect":
+        if sys.argv[2:] == ["--resume-weather"]:
+            weather = find_item(items, "weather")
+            if weather:
+                resume_enabled_weather(find_verified_package(weather))
         rows, accounts, font_summary = snapshot_full(items)
-        return result(True, rows, "", accounts, font_summary)
+        extra = {}
+        if root_bridge_repaired:
+            extra["root_bridge_repaired"] = True
+        if check_bin_root_poisoned():
+            extra["root_bridge_needs_reboot"] = True
+        return result(True, rows, "", accounts, font_summary, extra=extra if extra else None)
     if action == "install" and len(sys.argv) == 3:
         rows, accounts, font_summary = install_one(items, sys.argv[2], force=False)
-        return result(True, rows, "", accounts, font_summary)
+        extra = {}
+        if root_bridge_repaired:
+            extra["root_bridge_repaired"] = True
+        if check_bin_root_poisoned():
+            extra["root_bridge_needs_reboot"] = True
+        return result(True, rows, "", accounts, font_summary, extra=extra if extra else None)
     if action == "reinstall" and len(sys.argv) == 3:
         rows, accounts, font_summary = install_one(items, sys.argv[2], force=True)
-        return result(True, rows, "", accounts, font_summary)
+        extra = {}
+        if root_bridge_repaired:
+            extra["root_bridge_repaired"] = True
+        if check_bin_root_poisoned():
+            extra["root_bridge_needs_reboot"] = True
+        return result(True, rows, "", accounts, font_summary, extra=extra if extra else None)
     if action == "install-all":
         rows = snapshot(items)
         installed_count = 0
@@ -2774,6 +3350,10 @@ def main():
             "installed_count": installed_count,
             "failed_items": failed_items,
         }
+        if root_bridge_repaired:
+            extra["root_bridge_repaired"] = True
+        if check_bin_root_poisoned():
+            extra["root_bridge_needs_reboot"] = True
         if failed_items:
             err_parts = ["%s(%s)" % (f["title"], f["error"]) for f in failed_items]
             return result(False, rows, "\u90e8\u5206\u9879\u76ee\u672a\u5b8c\u6210\uff1a" + "\u3001".join(err_parts), accounts, font_summary, extra=extra)

@@ -56,6 +56,28 @@ static void setScreenAwake(bool awake)
     }
 }
 
+static bool isAutoRootBinaryTrustedForExec(const QString &binPath)
+{
+    // On AutoRoot V4, NEVER execute u_root or __root before btool has trusted them.
+    // Executing an untrusted regular file once causes QNX procnto to cache OB_UNTRUSTED
+    // (0x800000) on its OBJECT_MEM_FD and reject all later execve calls with EPERM.
+    if (!QFile::exists("/var/rootdata/install.sh") || QFile::exists("/tmp/root.done")) {
+        return true;
+    }
+    QFile log("/tmp/root_install_x.log");
+    if (!log.open(QIODevice::ReadOnly)) {
+        return false;
+    }
+    const QByteArray body = log.read(65536);
+    if (binPath.endsWith("/u_root")) {
+        return body.contains("'/base/bin/u_root': trusted");
+    }
+    if (binPath.endsWith("/__root")) {
+        return body.contains("'/base/bin/__root': trusted");
+    }
+    return false;
+}
+
 static QStringList collectRootBinaries(const QString &preferred)
 {
     QStringList list;
@@ -66,12 +88,14 @@ static QStringList collectRootBinaries(const QString &preferred)
         "/base/bin/__root",
         0
     };
-    if (!preferred.isEmpty() && QFileInfo(preferred).isExecutable()) {
+    if (!preferred.isEmpty() && QFileInfo(preferred).isExecutable()
+            && isAutoRootBinaryTrustedForExec(preferred)) {
         list << preferred;
     }
     for (int i = 0; candidates[i]; ++i) {
         const QString p = QString::fromLatin1(candidates[i]);
-        if (!list.contains(p) && QFileInfo(p).isExecutable()) {
+        if (!list.contains(p) && QFileInfo(p).isExecutable()
+                && isAutoRootBinaryTrustedForExec(p)) {
             list << p;
         }
     }
@@ -81,7 +105,9 @@ static QStringList collectRootBinaries(const QString &preferred)
 ToolsController::ToolsController(QObject *parent)
     : QObject(parent),
       m_items(new ToolListModel(this)),
+      m_barItems(new ToolListModel(this)),
       m_fontPicker(0),
+      m_barPicker(0),
       m_fontPickIsBold(false),
       m_process(this),
       m_rootCandidateIdx(0),
@@ -101,6 +127,9 @@ ToolsController::ToolsController(QObject *parent)
       m_fontCanRestore(false),
       m_fontBootEnabled(false),
       m_fontLoaded(false),
+      m_barLoaded(false),
+      m_barCanInstall(false),
+      m_barCanOpen(false),
       m_allReady(false),
       m_canInstallAll(false),
       m_busy(false),
@@ -108,11 +137,12 @@ ToolsController::ToolsController(QObject *parent)
       m_initialized(false)
 {
     m_statusText = zh("正在准备工具箱…");
-    m_readySummary = zh("检测中");
+    m_readySummary = zh("待检测");
     m_emailStatusText = zh("正在读取系统 Hub 邮箱…");
     m_emailAccountsText = "";
     m_fontStatusText = zh("正在读取系统字体状态…");
     m_fontDetailText = zh("原厂中文黑体 (Monotype Hei GB18030)");
+    m_barStatusText = zh("未发现 .bar，可点浏览文件选择。");
 
     connect(&m_process, SIGNAL(started()), this, SLOT(onProcessStarted()));
     connect(&m_process, SIGNAL(readyReadStandardOutput()), this, SLOT(onProcessStdout()));
@@ -196,7 +226,7 @@ void ToolsController::initialize()
     if (!loadStatusCache()) {
         loadInitialRows();
     }
-    submitJob("inspect", QString(), 40000, false, false, QByteArray(), true);
+    submitJob("inspect", QString(), 90000, false, false, QByteArray(), true);
 }
 
 bool ToolsController::loadStatusCache()
@@ -278,31 +308,29 @@ void ToolsController::loadInitialRows()
         if (section == "system" && !seenSystem) {
             QVariantMap h;
             h.insert("row_type", "header");
-            h.insert("section_title", zh("内置功能 · 装好即用"));
-            h.insert("section_sub", zh("不占桌面图标"));
+            h.insert("section_title", zh("内置功能"));
             rows.append(h);
             seenSystem = true;
         } else if (section == "app" && !seenApp) {
             QVariantMap h;
             h.insert("row_type", "header");
-            h.insert("section_title", zh("扩展应用 · 按需安装"));
-            h.insert("section_sub", zh("独立桌面图标"));
+            h.insert("section_title", zh("扩展应用"));
             rows.append(h);
             seenApp = true;
         }
         QVariantMap row = src;
         row.insert("row_type", "item");
         row.insert("state", "checking");
-        row.insert("status_badge", zh("检测中"));
-        row.insert("display_detail", zh("正在核对当前手机状态…"));
-        row.insert("action_label", zh("稍候"));
+        row.insert("status_badge", zh("待检测"));
+        row.insert("display_detail", QString());
+        row.insert("action_label", zh("待检测"));
         row.insert("is_ready", false);
         row.insert("is_primary_cta", false);
         rows.append(row);
     }
     updateRowsInPlace(rows);
     m_statusText = zh("正在核对本机功能状态…");
-    m_readySummary = zh("检测中");
+    m_readySummary = zh("待检测");
     emit changed();
 }
 
@@ -349,6 +377,10 @@ void ToolsController::invokeAppTarget(const QString &id, const QString &title, c
     request.setAction("bb.action.OPEN");
     bb::system::InvokeTargetReply *reply = m_invoke.invoke(request);
     if (!reply) {
+        if (id == "weather") {
+            show(title, zh("无法启动系统天气，请从主屏幕打开天气"));
+            return;
+        }
         trace("invoke-null-fallback " + id);
         emit toastMessage(zh("正在打开 ") + title);
         submitJob("open", id, 20000, false, false, QByteArray(), false);
@@ -368,6 +400,12 @@ void ToolsController::onInvokeFinished()
     const bb::system::InvokeReplyError::Type err = reply->error();
     const QString id = reply->property("octo_item_id").toString();
     reply->deleteLater();
+    if (id == "weather") {
+        trace("weather-invoke-result " + QString::number(int(err)));
+        if (err != bb::system::InvokeReplyError::None)
+            show(reply->property("octo_item_title").toString(), zh("无法启动系统天气，请从主屏幕打开天气"));
+        return;
+    }
     if (err != bb::system::InvokeReplyError::None && !id.isEmpty()) {
         trace("invoke-err-fallback " + id + " code=" + QString::number(int(err)));
         submitJob("open", id, 20000, false, false, QByteArray(), false);
@@ -390,7 +428,7 @@ void ToolsController::activate(const QVariantList &indexPath)
         emit toastMessage(detail.isEmpty() ? zh("缺少系统原装应用，无法启用") : detail);
         return;
     }
-    if (m_refreshing && id != "email" && id != "font") {
+    if (m_refreshing && id != "email" && id != "font" && id != "bar") {
         emit toastMessage(zh("正在核对本机状态，请稍候…"));
         return;
     }
@@ -401,6 +439,10 @@ void ToolsController::activate(const QVariantList &indexPath)
     }
     if (id == "font") {
         emit openFontPage();
+        return;
+    }
+    if (id == "bar") {
+        emit openBarPage();
         return;
     }
     if (id == "voice" && (state == "installed" || state == "newer_on_phone")) {
@@ -438,7 +480,7 @@ void ToolsController::reinstallItem(const QVariantList &indexPath)
     if (item.value("row_type").toString() != "item") return;
     const QString id = item.value("id").toString();
     const QString state = item.value("state").toString();
-    if (id.isEmpty() || state == "checking" || id == "email" || id == "font") return;
+    if (id.isEmpty() || state == "checking" || id == "email" || id == "font" || id == "bar") return;
     if (state == "unavailable") {
         const QString detail = item.value("detail").toString();
         show(zh("缺少系统原装应用"), detail);
@@ -464,7 +506,9 @@ void ToolsController::submitJob(const QString &action, const QString &itemId, in
             && action != "install-all" && action != "open"
             && action != "email-status" && action != "email-add"
             && action != "font-status" && action != "font-apply"
-            && action != "font-restore" && action != "font-restart-apps") {
+            && action != "font-restore" && action != "font-restart-apps"
+            && action != "bar-status" && action != "bar-install"
+            && action != "bar-open") {
         return;
     }
     if ((action == "install" || action == "reinstall" || action == "open")
@@ -491,6 +535,13 @@ void ToolsController::submitJob(const QString &action, const QString &itemId, in
 
     const bool isEmailAction = (action == "email-status" || action == "email-add");
     const bool isFontAction = action.startsWith("font-");
+    const bool isBarAction = action.startsWith("bar-");
+    if (action == "bar-open" && (itemId.contains("..")
+            || !QRegExp("^[A-Za-z][A-Za-z0-9._-]{0,127}$").exactMatch(itemId))) {
+        m_barNotice = zh("包名含有不允许的字符。");
+        emit barChanged();
+        return;
+    }
 
     m_rootCandidates = collectRootBinaries(m_workingRootBin);
     m_rootCandidateIdx = 0;
@@ -504,6 +555,10 @@ void ToolsController::submitJob(const QString &action, const QString &itemId, in
             m_fontStatusText = zh("本机 Root 尚未就绪");
             m_fontNotice = msg;
             emit fontChanged();
+        } else if (isBarAction) {
+            m_barStatusText = zh("本机 Root 尚未就绪");
+            m_barNotice = msg;
+            emit barChanged();
         } else {
             show(zh("本机 Root 权限尚未就绪"), msg);
         }
@@ -519,6 +574,9 @@ void ToolsController::submitJob(const QString &action, const QString &itemId, in
         } else if (isFontAction) {
             m_fontNotice = assetErr;
             emit fontChanged();
+        } else if (isBarAction) {
+            m_barNotice = assetErr;
+            emit barChanged();
         } else {
             show(zh("无法读取内置组件"), assetErr);
         }
@@ -561,8 +619,14 @@ void ToolsController::submitJob(const QString &action, const QString &itemId, in
         command.append("[ -f /var/octobbtools/agent.py ] && [ -f /var/octobbtools/catalog.json ] || { echo OCTO_AGENT_MISSING; exit 74; }\n");
     }
 
-    if ((action == "email-add" || action == "font-apply") && !reqPayload.isEmpty()) {
-        const char *reqFile = (action == "font-apply") ? "/var/octobbtools/font.req" : "/var/octobbtools/email.req";
+    if ((action == "email-add" || action == "font-apply"
+            || action == "bar-status" || action == "bar-install") && !reqPayload.isEmpty()) {
+        const char *reqFile = "/var/octobbtools/email.req";
+        if (action == "font-apply") {
+            reqFile = "/var/octobbtools/font.req";
+        } else if (action == "bar-status" || action == "bar-install") {
+            reqFile = "/var/octobbtools/bar.req";
+        }
         const QByteArray rbnd = randomBoundary(reqPayload, QByteArray());
         command.append("[ -d /var/octobbtools ] || mkdir -m 700 /var/octobbtools\n"
                        "cat > ");
@@ -578,6 +642,7 @@ void ToolsController::submitJob(const QString &action, const QString &itemId, in
 
     command.append("umask 022\n/usr/bin/python3.2 -B /var/octobbtools/agent.py ");
     command.append(action.toAscii());
+    if (action == "inspect" && silent) command.append(" --resume-weather");
     if (!itemId.isEmpty()) {
         command.append(' ');
         command.append(itemId.toAscii());
@@ -642,6 +707,21 @@ void ToolsController::submitJob(const QString &action, const QString &itemId, in
         m_fontNotice = zh("正在重启设置、Hub 与浏览器等应用…");
         emit changed();
         emit fontChanged();
+    } else if (action == "bar-status") {
+        if (!m_barLoaded) {
+            m_barStatusText = zh("正在扫描手机里的 BAR…");
+        }
+        m_barNotice = "";
+        emit changed();
+        emit barChanged();
+    } else if (action == "bar-install") {
+        m_barNotice = zh("正在安装，请稍候…");
+        emit changed();
+        emit barChanged();
+    } else if (action == "bar-open") {
+        m_barNotice = zh("正在打开…");
+        emit changed();
+        emit barChanged();
     } else if (action == "inspect") {
         if (!m_activeSilent) {
             show(zh("正在刷新手机状态…"), "");
@@ -806,6 +886,11 @@ void ToolsController::finishJob(bool ok, const QByteArray &jsonLine, const QStri
         dispatchPendingJob();
         return;
     }
+    if (action.startsWith("bar-")) {
+        applyBarResult(action, ok, jsonLine, errorText);
+        dispatchPendingJob();
+        return;
+    }
     if (action == "open") {
         if (!ok) {
             show(m_statusText, errorText.isEmpty() ? zh("无法打开该应用，请从主屏幕启动") : errorText);
@@ -837,7 +922,7 @@ void ToolsController::finishJob(bool ok, const QByteArray &jsonLine, const QStri
     bb::data::JsonDataAccess parser;
     const QVariantMap map = parser.loadFromBuffer(jsonLine).toMap();
     if (parser.hasError() || map.isEmpty()) {
-        show(zh("工具箱未返回有效结果"), QString::fromUtf8(jsonLine.left(180)));
+        show(zh("工具箱未返回有效结果"), zh("请刷新状态后重试"));
         if (action == "install-all" || ((action == "install" || action == "reinstall") && itemId == "voice")) {
             emit voiceServiceUpdated();
         }
@@ -918,15 +1003,13 @@ void ToolsController::applyItemsResult(const QVariantMap &map, const QByteArray 
         if (section == "system" && !seenSystem) {
             QVariantMap h;
             h.insert("row_type", "header");
-            h.insert("section_title", zh("内置功能 · 装好即用"));
-            h.insert("section_sub", zh("不占桌面图标"));
+            h.insert("section_title", zh("内置功能"));
             newRows.append(h);
             seenSystem = true;
         } else if (section == "app" && !seenApp) {
             QVariantMap h;
             h.insert("row_type", "header");
-            h.insert("section_title", zh("扩展应用 · 按需安装"));
-            h.insert("section_sub", zh("独立桌面图标"));
+            h.insert("section_title", zh("扩展应用"));
             newRows.append(h);
             seenApp = true;
         }
@@ -952,7 +1035,7 @@ void ToolsController::applyItemsResult(const QVariantMap &map, const QByteArray 
         newRows.append(row);
     }
 
-    updateRowsInPlace(newRows);
+    if (!newRows.isEmpty()) updateRowsInPlace(newRows);
 
     if (map.contains("email_accounts") && map.value("email_accounts").type() == QVariant::List) {
         formatEmailAccounts(map.value("email_accounts").toList());
@@ -964,9 +1047,11 @@ void ToolsController::applyItemsResult(const QVariantMap &map, const QByteArray 
         emit fontChanged();
     }
 
-    m_allReady = (items.size() > 0 && readyCount == items.size());
-    m_canInstallAll = canInstall;
-    m_readySummary = QString("%1/%2 ").arg(readyCount).arg(items.size()) + zh("就绪");
+    if (!items.isEmpty()) {
+        m_allReady = readyCount == items.size();
+        m_canInstallAll = canInstall;
+        m_readySummary = QString("%1/%2 ").arg(readyCount).arg(items.size()) + zh("就绪");
+    }
 
     if (fromCache) {
         m_statusText = m_allReady
@@ -978,6 +1063,9 @@ void ToolsController::applyItemsResult(const QVariantMap &map, const QByteArray 
     }
 
     const QString error = map.value("error").toString();
+    const QString rootRebootHint = map.value("root_bridge_needs_reboot").toBool()
+        ? zh("已自动修复开机 Root 兼容脚本；本次开机 /bin/__root 仍受旧脚本影响，重启一次手机后旧版 VoLTE 等应用即可恢复识别 Root。")
+        : QString();
     if (map.value("ok").toBool()) {
         if (m_activeAction == "inspect") {
             show(m_allReady
@@ -985,20 +1073,20 @@ void ToolsController::applyItemsResult(const QVariantMap &map, const QByteArray 
                  : (m_canInstallAll
                     ? zh("还有 ") + QString::number(items.size() - readyCount) + zh(" 项待启用或安装，点击对应卡片或点底部一键安装")
                     : zh("所有内置功能已就绪，外部扩展包按需安装")),
-                 "");
+                 rootRebootHint);
             consumeOpenRequest();
             consumePageRequest();
         } else if (m_activeAction == "install-all" && map.contains("installed_count") && map.value("installed_count").toInt() == 0) {
             show(m_allReady
                  ? zh("全部功能已就绪，点击任意项即可使用")
                  : zh("当前所有可用项均已就绪"),
-                 "");
+                 rootRebootHint);
             emit toastMessage(zh("当前可用项均已就绪"));
         } else {
             show(m_allReady
                  ? zh("安装完成，全部功能已就绪")
                  : zh("安装已完成，状态已更新"),
-                 "");
+                 rootRebootHint);
             emit toastMessage(zh("已完成安装并更新状态"));
         }
     } else if (m_activeAction == "install-all" && map.value("installed_count").toInt() > 0) {
@@ -1014,7 +1102,7 @@ void ToolsController::applyItemsResult(const QVariantMap &map, const QByteArray 
     } else if (error == "open_unavailable" || error == "not_installed") {
         show(m_statusText, zh("请从主屏幕打开该应用"));
     } else {
-        show(zh("操作未能完成"), error);
+        show(zh("操作未能完成"), error.isEmpty() ? zh("请刷新状态后重试") : error);
     }
 }
 
@@ -1304,6 +1392,243 @@ void ToolsController::onFontPickerCanceled()
     }
 }
 
+static QString shortBarPath(const QString &path)
+{
+    if (path.startsWith("/accounts/1000/shared/")) return path.mid(22);
+    if (path.startsWith("/accounts/1000/removable/")) return path.mid(25);
+    return path;
+}
+
+static QString formatBarSize(qint64 size)
+{
+    if (size >= 1024 * 1024) {
+        return QString::number(size / (1024.0 * 1024.0), 'f', 1) + zh(" MB");
+    }
+    if (size <= 0) return zh("0 KB");
+    const qint64 kb = qMax(qint64(1), (size + 1023) / 1024);
+    return QString::number(kb) + zh(" KB");
+}
+
+static QString barStatusLabel(const QString &state)
+{
+    if (state == "installed") return zh("已安装");
+    if (state == "system") return zh("系统包");
+    if (state == "invalid") return zh("无法读取");
+    return zh("未安装");
+}
+
+static QVariantMap decorateBarRow(const QVariantMap &source)
+{
+    QVariantMap row = source;
+    row.insert("row_type", "item");
+    const QString path = row.value("path").toString();
+    row.insert("status_label", barStatusLabel(row.value("status").toString()));
+    row.insert("short_path", shortBarPath(path));
+    return row;
+}
+
+void ToolsController::applyBarSelection(const QVariantMap &row)
+{
+    if (row.isEmpty()) {
+        m_barName.clear();
+        m_barPackage.clear();
+        m_barVersion.clear();
+        m_barInstalledVersion.clear();
+        m_barSizeText.clear();
+        m_barPathText.clear();
+        m_barState.clear();
+        m_barReason.clear();
+        m_barSelectedPath.clear();
+        m_barCanInstall = false;
+        m_barCanOpen = false;
+        emit barChanged();
+        return;
+    }
+    m_barSelectedPath = row.value("path").toString();
+    m_barName = row.value("name").toString();
+    m_barPackage = row.value("package_name").toString();
+    m_barVersion = row.value("version").toString();
+    m_barInstalledVersion = row.value("installed_version").toString();
+    m_barSizeText = formatBarSize(row.value("size").toLongLong());
+    m_barPathText = shortBarPath(m_barSelectedPath);
+    m_barState = row.value("status").toString();
+    m_barReason = row.value("reason").toString();
+    m_barCanInstall = (m_barState == "absent" || m_barState == "installed");
+    m_barCanOpen = (m_barState == "installed");
+    emit barChanged();
+}
+
+void ToolsController::applyBarResult(const QString &action, bool ok, const QByteArray &line, const QString &err)
+{
+    if (!ok) {
+        m_barNotice = err.isEmpty() ? zh("操作未完成") : err;
+        m_barLoaded = true;
+        emit barChanged();
+        return;
+    }
+    bb::data::JsonDataAccess parser;
+    const QVariantMap map = parser.loadFromBuffer(line).toMap();
+    if (parser.hasError() || map.isEmpty()) {
+        m_barNotice = zh("工具箱未返回有效结果");
+        emit barChanged();
+        return;
+    }
+    if (!map.value("ok").toBool()) {
+        const QString message = map.value("error").toString();
+        m_barNotice = message.isEmpty() ? zh("操作未完成") : message;
+        m_barLoaded = true;
+        emit barChanged();
+        return;
+    }
+    if (action == "bar-open") {
+        m_barNotice = zh("正在打开 ") + m_barName;
+        emit toastMessage(m_barNotice);
+        emit barChanged();
+        return;
+    }
+    if (action == "bar-install") {
+        const QVariantMap candidate = decorateBarRow(map.value("candidate").toMap());
+        const QString path = candidate.value("path").toString();
+        bool replaced = false;
+        if (!path.isEmpty()) {
+            for (int i = 0; i < m_barItems->size(); ++i) {
+                if (m_barItems->value(i).toMap().value("path").toString() == path) {
+                    m_barItems->replace(i, candidate);
+                    replaced = true;
+                    break;
+                }
+            }
+        }
+        m_barNotice = zh("安装完成。");
+        m_barLoaded = true;
+        if (!candidate.isEmpty()) applyBarSelection(candidate);
+        Q_UNUSED(replaced);
+        emit toastMessage(zh("安装完成"));
+        emit barChanged();
+        return;
+    }
+
+    const QVariantList candidates = map.value("candidates").toList();
+    m_barItems->clear();
+    QVariantMap preferRow;
+    QVariantMap previousRow;
+    QVariantMap firstRow;
+    for (int i = 0; i < candidates.size(); ++i) {
+        const QVariantMap row = decorateBarRow(candidates.at(i).toMap());
+        m_barItems->append(row);
+        if (firstRow.isEmpty()) firstRow = row;
+        if (!m_barPreferName.isEmpty() && row.value("filename").toString() == m_barPreferName) {
+            preferRow = row;
+        }
+        if (!m_barSelectedPath.isEmpty() && row.value("path").toString() == m_barSelectedPath) {
+            previousRow = row;
+        }
+    }
+    m_barPreferName.clear();
+    QStringList notes;
+    const QString message = map.value("message").toString();
+    if (!message.isEmpty()) notes << message;
+    if (map.value("truncated").toBool()) notes << zh("只显示前 40 个。");
+    if (notes.isEmpty()) {
+        if (candidates.isEmpty()) m_barStatusText = zh("未发现 .bar，可点浏览文件选择。");
+        else m_barStatusText = zh("找到 ") + QString::number(candidates.size()) + zh(" 个 BAR。");
+    } else {
+        m_barStatusText = notes.join(zh(" "));
+    }
+    m_barNotice = "";
+    m_barLoaded = true;
+    if (!preferRow.isEmpty()) applyBarSelection(preferRow);
+    else if (!previousRow.isEmpty()) applyBarSelection(previousRow);
+    else if (!firstRow.isEmpty()) applyBarSelection(firstRow);
+    else applyBarSelection(QVariantMap());
+}
+
+void ToolsController::refreshBar()
+{
+    const QByteArray payload = m_barExtraPayload;
+    m_barExtraPayload.clear();
+    submitJob("bar-status", QString(), 30000, false, false, payload, false);
+}
+
+void ToolsController::pickBarFile()
+{
+    if (m_busy) return;
+    if (m_barPicker) {
+        m_barPicker->deleteLater();
+        m_barPicker = 0;
+    }
+    m_barPicker = new bb::cascades::pickers::FilePicker(this);
+    m_barPicker->setType(bb::cascades::pickers::FileType::Other);
+    m_barPicker->setMode(bb::cascades::pickers::FilePickerMode::Picker);
+    m_barPicker->setTitle(zh("选择 BAR 安装包"));
+    m_barPicker->setFilter(QStringList() << "*.bar" << "*.BAR");
+    QStringList dirs;
+    if (QDir("/accounts/1000/shared/downloads").exists()) {
+        dirs << "/accounts/1000/shared/downloads";
+    }
+    if (QDir("/accounts/1000/shared").exists()) {
+        dirs << "/accounts/1000/shared";
+    }
+    if (QDir("/accounts/1000/removable/sdcard").exists()) {
+        dirs << "/accounts/1000/removable/sdcard";
+    }
+    if (dirs.isEmpty()) {
+        dirs << "/accounts/1000/shared";
+    }
+    m_barPicker->setDirectories(dirs);
+    connect(m_barPicker, SIGNAL(fileSelected(const QStringList&)),
+            this, SLOT(onBarFileSelected(const QStringList&)));
+    connect(m_barPicker, SIGNAL(canceled()),
+            this, SLOT(onBarPickerCanceled()));
+    m_barPicker->open();
+}
+
+void ToolsController::onBarFileSelected(const QStringList &selectedFiles)
+{
+    if (m_barPicker) {
+        m_barPicker->deleteLater();
+        m_barPicker = 0;
+    }
+    if (selectedFiles.isEmpty()) return;
+    const QString chosen = selectedFiles.first().trimmed();
+    if (chosen.isEmpty()) return;
+    int slash = qMax(chosen.lastIndexOf('/'), chosen.lastIndexOf('\\'));
+    m_barPreferName = slash >= 0 ? chosen.mid(slash + 1) : chosen;
+    m_barExtraPayload = chosen.toUtf8();
+    if (!m_barExtraPayload.endsWith('\n')) m_barExtraPayload.append('\n');
+    refreshBar();
+}
+
+void ToolsController::onBarPickerCanceled()
+{
+    if (m_barPicker) {
+        m_barPicker->deleteLater();
+        m_barPicker = 0;
+    }
+}
+
+void ToolsController::selectBar(const QVariantList &indexPath)
+{
+    if (indexPath.isEmpty()) return;
+    const QVariantMap row = m_barItems->data(indexPath).toMap();
+    if (row.value("row_type").toString() != "item") return;
+    applyBarSelection(row);
+}
+
+void ToolsController::installSelectedBar()
+{
+    if (m_busy || !m_barCanInstall || m_barSelectedPath.isEmpty()) return;
+    QByteArray payload = m_barSelectedPath.toUtf8();
+    if (!payload.endsWith('\n')) payload.append('\n');
+    submitJob("bar-install", QString(), 360000, true, false, payload, false);
+}
+
+void ToolsController::openSelectedBar()
+{
+    if (m_busy || !m_barCanOpen || m_barPackage.isEmpty()) return;
+    submitJob("bar-open", m_barPackage, 20000, false, false, QByteArray(), false);
+}
+
 void ToolsController::setFontRegularPath(const QString &path)
 {
     const QString trimmed = path.trimmed();
@@ -1361,7 +1686,7 @@ void ToolsController::restoreFont()
 void ToolsController::restartFontApps()
 {
     if (m_busy) return;
-    submitJob("font-restart-apps", QString(), 45000, true, false);
+    submitJob("font-restart-apps", QString(), 90000, true, false);
 }
 
 void ToolsController::applyFontResult(const QString &action, bool ok,

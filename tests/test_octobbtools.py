@@ -8,6 +8,7 @@ import sys
 import tempfile
 import tokenize
 import unittest
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -31,7 +32,7 @@ class OctoBBToolsTests(unittest.TestCase):
         self.assertEqual(catalog["schema"], 2)
         self.assertEqual(
             [item["id"] for item in catalog["items"]],
-            ["weather", "map", "voice", "email", "font", "recorder", "volte", "auth", "browser"],
+            ["weather", "map", "voice", "email", "font", "bar", "recorder", "volte", "auth", "browser"],
         )
         by_id = dict((item["id"], item) for item in catalog["items"])
         self.assertEqual(by_id["weather"]["section"], "system")
@@ -54,13 +55,14 @@ class OctoBBToolsTests(unittest.TestCase):
         self.assertLess(bundled_bytes, 1_800_000)
 
         self.assertEqual(by_id["recorder"]["package_name"], "com.octoooo.bb10recorder")
+        self.assertEqual(by_id["weather"]["invoke_target"], "sys.weather.app")
         self.assertEqual(by_id["recorder"]["invoke_target"], "com.octoooo.bb10recorder.open")
         self.assertEqual(by_id["volte"]["package_name"], "com.octoooo.bb10volte")
         self.assertEqual(by_id["volte"]["invoke_target"], "com.octoooo.bb10volte.open")
         self.assertEqual(by_id["auth"]["title"], "BB10 验证器")
         self.assertEqual(by_id["auth"]["package_name"], "com.octoooo.bb10auth")
         self.assertEqual(by_id["auth"]["invoke_target"], "com.octoooo.bb10auth.open")
-        self.assertEqual(by_id["auth"]["version"], "1.0.0.2")
+        self.assertEqual(by_id["auth"]["version"], "1.0.0.3")
         self.assertEqual(by_id["browser"]["title"], "BB-Chromium")
         self.assertEqual(by_id["browser"]["package_name"], "com.octoooo.bb10browser")
         self.assertEqual(by_id["browser"]["invoke_target"], "com.octoooo.bb10browser.open")
@@ -76,16 +78,11 @@ class OctoBBToolsTests(unittest.TestCase):
             self.assertEqual(manifest.count(key), 1)
             self.assertIn(("Package-Name: " + by_id[app_id]["package_name"]).encode("utf-8"), manifest)
             self.assertIn(b"Entry-Point-Key: e1", manifest)
-        # Ensure bb10-browser.bar stays pinned to released 2.0.0.6 matching live R2 download!
-        self.assertEqual(by_id["browser"]["version"], "2.0.0.6")
-        pinned_copy = ROOT / "dist" / "packages" / "browser"
-        if pinned_copy.is_file():
-            self.assertEqual(by_id["browser"]["sha256"], package_lib.sha256(pinned_copy.read_bytes()))
-        browser_src = Path(r"C:\LifeSpace\bb10-browser-repair\dist\bb10-browser.bar")
-        if browser_src.is_file():
-            src_bytes = browser_src.read_bytes()
-            if package_lib.bar_identity(src_bytes)["version"] == by_id["browser"]["version"]:
-                self.assertEqual(by_id["browser"]["sha256"], package_lib.sha256(src_bytes))
+        # Verify the catalog identifies the matching browser release.
+        self.assertEqual(by_id["browser"]["version"], "2.2.0.4")
+        browser_source = next(item for item in package_lib.SOURCES if item["id"] == "browser")
+        self.assertEqual(package_lib.sha256(blobs["browser"]), browser_source["pinned_sha256"])
+        self.assertEqual(by_id["browser"]["package_name"], "com.octoooo.bb10browser")
 
         for item in catalog["items"]:
             if item["kind"] == "tool":
@@ -132,13 +129,58 @@ class OctoBBToolsTests(unittest.TestCase):
                 if "u" in prefix:
                     self.fail("u'' literal (Python 3.3+) forbidden on BB10 Python 3.2 in %s:%s" % (filename, tok.start[0]))
 
+    def test_startup_restores_only_current_weather_with_failed_health(self):
+        agent = load_module("weather_restore", ROOT / "app/native/assets/agent.py")
+        for current, healthy, expected in ((False, False, 0), (True, True, 0), (True, False, 1)):
+            with mock.patch.object(agent, "weather_files_current", return_value=current), \
+                    mock.patch.object(agent, "weather_health", return_value=healthy), \
+                    mock.patch.object(agent, "_ensure_patch_runtime") as start, \
+                    mock.patch.object(agent, "wait_for_weather") as wait:
+                agent.resume_enabled_weather(b"bundled archive")
+                self.assertEqual(start.call_count, expected)
+                self.assertEqual(wait.call_count, expected)
+
+    def test_forecast_falls_back_before_plain_http_and_caches_result(self):
+        weather = load_module("weather_forecast", package_lib.WEATHER / "device/weather_shim.py")
+        data = {"current": {"temperature_2m": 17}}
+        with mock.patch.object(weather, "fetch_json", side_effect=IOError("TLS timeout")) as primary, \
+                mock.patch.object(weather, "_fetch_met_no_as_openmeteo", return_value=data) as backup, \
+                mock.patch.object(weather, "log"):
+            self.assertEqual(weather._fetch_forecast_cached(32.06, 118.79, "zh"), data)
+            self.assertEqual(weather._fetch_forecast_cached(32.06, 118.79, "zh"), data)
+            primary.assert_called_once_with(weather.forecast_url(32.06, 118.79, "zh"),
+                                            timeout=3.5, retries=1)
+            backup.assert_called_once_with(32.06, 118.79)
+
+    def test_weather_search_returns_native_citylist_attributes(self):
+        weather = load_module("weather_search", package_lib.WEATHER / "device/weather_shim.py")
+        shanghai = dict(id="sh", name="上海", admin1="上海市", country="中国", country_code="CN",
+                        latitude=31.23, longitude=121.47)
+        us = dict(shanghai, id="us", name='A & "B"', country_code="US")
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(weather, "CITY_ID_PATH", str(Path(directory) / "cities")), \
+                mock.patch.object(weather, "_geocode_cities", return_value=[shanghai, us]):
+            result = ET.fromstring(weather.search_cities("上海", "zh")).find("{*}citylist")
+            self.assertEqual(result.attrib, {"us": "1", "intl": "1"})
+            self.assertEqual(len(result), 2)
+            self.assertEqual(result[0].attrib, {"city": "上海", "adminArea": "上海市",
+                             "country": "中国", "countryCode": "CN", "location": "cityId:sh"})
+            self.assertEqual(result[1].get("city"), us["name"])
+            self.assertEqual(weather.resolve_location(result[0].get("location"), "zh"), (31.23, 121.47))
+        with mock.patch.object(weather, "_geocode_cities", return_value=[]):
+            result = ET.fromstring(weather.search_cities("missing", "en")).find("{*}citylist")
+            self.assertEqual(result.attrib, {"us": "0", "intl": "0"})
+            self.assertEqual(len(result), 0)
+
     def test_weather_map_voice_patch_zips(self):
         _catalog, blobs = package_lib.catalog_items()
         with zipfile.ZipFile(io.BytesIO(blobs["weather"])) as archive:
             self.assertEqual(archive.namelist(), list(package_lib.WEATHER_FILES))
             script = archive.read("install.sh")
-            self.assertEqual(script.count(b"bb10-weather-boot2"), 2)
-            self.assertIn(b'grep -q "bb10-weather-boot2"', script)
+            self.assertIn(b"/var/addons/bb10-weather/init/start.sh", script)
+            self.assertNotIn(b"__root", script)
+            self.assertNotIn(b"u_root", script)
+            self.assertNotIn(b'cat >> "$tmp_hook"', script)
             self.assertIn(b"umask 022", script)
             self.assertIn(b"chmod 755", script)
             self.assertIn(b'pathtrust "!$APP/native/lib/libweatherlib.so.1"', script)
@@ -157,8 +199,11 @@ class OctoBBToolsTests(unittest.TestCase):
         with zipfile.ZipFile(io.BytesIO(blobs["map"])) as archive:
             self.assertEqual(archive.namelist(), list(package_lib.MAP_FILES))
             script = archive.read("install.sh")
-            self.assertIn(b"# bb10-map-boot-start", script)
-            self.assertIn(b"# bb10-map-boot-end", script)
+            self.assertIn(b"/var/addons/bb10-map/init/start.sh", script)
+            self.assertNotIn(b"__root", script)
+            self.assertNotIn(b"u_root", script)
+            self.assertNotIn(b'cat >> "$tmp_hook"', script)
+            self.assertNotIn(b"python3.2 -c", script)
             self.assertIn(b"umask 022", script)
             self.assertIn(b"chmod 755", script)
             self.assertNotIn(b"\r\n", script)
@@ -175,16 +220,18 @@ class OctoBBToolsTests(unittest.TestCase):
             m_uninst = archive.read("uninstall.sh")
             self.assertIn(b"umask 022", m_uninst)
             self.assertIn(b'[ -s "$tmp_hook" ]', m_uninst)
+            self.assertNotIn(b"printf ", m_uninst)
 
         with zipfile.ZipFile(io.BytesIO(blobs["voice"])) as archive:
             self.assertEqual(archive.namelist(), list(package_lib.VOICE_FILES))
             script = archive.read("install.sh")
-            self.assertIn(b"# bb10-voice-boot-start", script)
-            self.assertIn(b"# bb10-voice-boot-end", script)
+            self.assertIn(b"/var/addons/bb10-voice-input/init/start.sh", script)
+            self.assertNotIn(b"__root", script)
+            self.assertNotIn(b"u_root", script)
+            self.assertNotIn(b'cat >> "$tmp_hook"', script)
             self.assertIn(b"umask 022", script)
             self.assertIn(b"chmod 755", script)
-            self.assertIn(b"/base/bin/mount", script)
-            self.assertIn(b"on -d ", script)
+            self.assertNotIn(b"/base/bin/mount", script)
             self.assertNotIn(b"\r\n", script)
             self.assertNotIn(b"/radio/", script)
             for member in package_lib.VOICE_FILES:
@@ -294,29 +341,135 @@ class OctoBBToolsTests(unittest.TestCase):
         agent = load_module("octobb_agent_font2", ROOT / "app" / "native" / "assets" / "agent.py")
         existing = (
             "#!/bin/sh\n"
-            "# bb10-map-boot-start\necho map\n# bb10-map-boot-end\n\n"
-            "# bb10-voice-boot-start\necho voice\n# bb10-voice-boot-end\n"
+            "readonly ANDROID_PLAYER=\"sys.android.test\"\n"
+            "log \"SUCCESS: All operations completed.\"\n\n"
+            "# bb10-voice-boot-start\n/base/bin/__root << 'ENDHOOK'\necho voice\nENDHOOK\n# bb10-voice-boot-end\n\n"
+            "# bb10-weather-boot2\n/base/bin/__root << 'ENDHOOK'\necho weather\nENDHOOK\n\n"
+            "# bb10-map-boot-start\n/base/bin/__root << 'ENDHOOK'\necho map\nENDHOOK\n# bb10-map-boot-end\n\n"
+            "# bb10-font-boot-start\n/base/bin/__root << 'ENDHOOK'\necho font\nENDHOOK\n# bb10-font-boot-end\n"
         )
-        with_hook = agent.strip_font_boot_block(existing) + agent.build_font_boot_hook_block()
-        self.assertIn("# bb10-map-boot-start", with_hook)
-        self.assertIn("# bb10-voice-boot-start", with_hook)
-        self.assertIn(agent.FONT_BOOT_START, with_hook)
-        self.assertIn(agent.FONT_BOOT_END, with_hook)
-        self.assertIn("/base/bin/__root", with_hook)
+        cleaned = agent.strip_legacy_boot_hooks(existing)
+        self.assertIn("ANDROID_PLAYER", cleaned)
+        self.assertIn("SUCCESS: All operations completed.", cleaned)
+        self.assertNotIn("__root", cleaned)
+        self.assertNotIn("bb10-weather-boot", cleaned)
+        self.assertNotIn("bb10-map-boot-start", cleaned)
+        self.assertNotIn("bb10-voice-boot-start", cleaned)
+        self.assertNotIn(agent.FONT_BOOT_START, cleaned)
+        self.assertTrue(agent._is_valid_autoroot_install_sh(cleaned))
+        self.assertFalse(agent._is_valid_autoroot_install_sh("#!/bin/sh\n"))
 
-        # Idempotent re-apply & clean removal
-        reapplied = agent.strip_font_boot_block(with_hook) + agent.build_font_boot_hook_block()
-        self.assertEqual(reapplied.count(agent.FONT_BOOT_START), 1)
-        removed = agent.strip_font_boot_block(reapplied)
-        self.assertNotIn(agent.FONT_BOOT_START, removed)
-        self.assertIn("# bb10-map-boot-start", removed)
-        self.assertIn("# bb10-voice-boot-start", removed)
+        addon_script = agent.build_font_addon_script()
+        self.assertIn(b"/proc/boot/pathtrust", addon_script)
+        self.assertIn(agent.FONT_BOOT_SCRIPT.encode("ascii"), addon_script)
+        self.assertNotIn(b"__root", addon_script)
+        self.assertNotIn(b"u_root", addon_script)
+
+        # Verify heal_rootdata_install_sh atomically cleans legacy hooks & migrates font boot to /var/addons/bb10-font/init/start.sh
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_install = Path(tmp) / "install.sh"
+            fake_install.write_text(existing, encoding="utf-8", newline="\n")
+            fake_addon_dir = Path(tmp) / "addons" / "bb10-font"
+            fake_addon_init = fake_addon_dir / "init"
+            fake_addon_script = fake_addon_init / "start.sh"
+            fake_font_boot = Path(tmp) / "apply_boot.sh"
+            fake_font_reg = Path(tmp) / "custom_regular.ttf"
+            fake_font_boot.write_text("#!/bin/sh\n", encoding="utf-8")
+            fake_font_reg.write_bytes(b"\x00" * 64)
+            with mock.patch.object(agent, "FONT_ADDON_DIR", str(fake_addon_dir)), \
+                 mock.patch.object(agent, "FONT_ADDON_INIT_DIR", str(fake_addon_init)), \
+                 mock.patch.object(agent, "FONT_ADDON_SCRIPT", str(fake_addon_script)), \
+                 mock.patch.object(agent, "FONT_BOOT_SCRIPT", str(fake_font_boot)), \
+                 mock.patch.object(agent, "FONT_REGULAR_FILE", str(fake_font_reg)), \
+                 mock.patch.object(agent.subprocess, "call", return_value=0):
+                repaired = agent.heal_rootdata_install_sh(target=str(fake_install))
+                self.assertTrue(repaired)
+                self.assertFalse(agent.heal_rootdata_install_sh(target=str(fake_install)))
+            after = fake_install.read_text(encoding="utf-8")
+            self.assertNotIn("__root", after)
+            self.assertIn("ANDROID_PLAYER", after)
+            self.assertTrue(fake_addon_script.is_file())
+            self.assertNotIn(b"__root", fake_addon_script.read_bytes())
+
+            # Must refuse to overwrite a corrupted/non-AutoRoot file
+            bad_install = Path(tmp) / "bad.sh"
+            bad_install.write_text("# bb10-map-boot-start\necho x\n# bb10-map-boot-end\n", encoding="utf-8")
+            self.assertFalse(agent.heal_rootdata_install_sh(target=str(bad_install)))
+            self.assertIn("bb10-map-boot-start", bad_install.read_text(encoding="utf-8"))
+
+        # Verify ToolsController gates early-boot u_root/__root exec before AutoRoot trusts them
+        cpp = (ROOT / "app" / "native" / "src" / "toolscontroller.cpp").read_text(encoding="utf-8")
+        self.assertIn("isAutoRootBinaryTrustedForExec", cpp)
+        self.assertIn("/tmp/root.done", cpp)
+        self.assertIn("'/base/bin/__root': trusted", cpp)
+        self.assertIn("'/base/bin/u_root': trusted", cpp)
 
         script = agent.build_font_boot_script()
         self.assertNotIn(b"/radio/", script)
         self.assertNotIn(b"navigator", script)
-        self.assertIn(b"sbin/launcher", script)
-        self.assertIn(b"bin/cascades", script)
+        self.assertNotIn(b"*bin/cascades", script)
+        self.assertIn(b"/bin/cascades /dev/cascades", script)
+        self.assertIn(b"sleep 1", script)
+        self.assertIn(b"list_has", script)
+
+    def test_zygote_reload_waits_for_a_new_pid(self):
+        agent = load_module("octobb_agent_zygote", ROOT / "app" / "native" / "assets" / "agent.py")
+        text = "\n".join([
+            "10 /bin/cascades /dev/cascades",
+            "11 /apps/sys.settings/native/libsettings",
+            "12 /bin/cascades",
+            "18 /bin/cascades /dev/cascades /apps/sys.settings/native/libsettings",
+            "  ",
+            "not-a-pid /bin/cascades /dev/cascades",
+        ])
+        self.assertEqual(agent.parse_cascades_zygote_pids(text), [10])
+        snapshots = {"n": 0}
+
+        def read_text():
+            snapshots["n"] += 1
+            if snapshots["n"] < 3:
+                return "10 /bin/cascades /dev/cascades\n"
+            return "99 /bin/cascades /dev/cascades\n"
+
+        killed = []
+        pauses = []
+        state = agent.reload_cascades_zygote(
+            read_text=read_text,
+            kill_pid=lambda pid: killed.append(pid),
+            pause=lambda seconds: pauses.append(seconds),
+            timeout=5,
+        )
+        self.assertEqual(state, "respawned")
+        self.assertEqual(killed, [10])
+        self.assertEqual(pauses, [1])
+
+        def still_old():
+            return "10 /bin/cascades /dev/cascades\n"
+
+        state = agent.reload_cascades_zygote(
+            read_text=still_old,
+            kill_pid=lambda pid: None,
+            pause=lambda seconds: None,
+            timeout=2,
+        )
+        self.assertEqual(state, "unchanged")
+
+        gone = {"n": 0}
+
+        def disappeared():
+            gone["n"] += 1
+            if gone["n"] == 1:
+                return "10 /bin/cascades /dev/cascades\n"
+            return ""
+
+        state = agent.reload_cascades_zygote(
+            read_text=disappeared,
+            kill_pid=lambda pid: None,
+            pause=lambda seconds: None,
+            timeout=1,
+        )
+        self.assertEqual(state, "missing")
+        self.assertEqual(agent.reload_cascades_zygote(read_text=lambda: "", kill_pid=lambda pid: None, pause=lambda seconds: None), "absent")
 
         for bad in ("", "relative.ttf", "/etc/passwd", "/base/usr/fonts/x.ttf", "/var/octobbtools/agent.py"):
             with self.assertRaises(agent.AgentError):
@@ -352,8 +505,8 @@ class OctoBBToolsTests(unittest.TestCase):
 
         # 1. Verify weather_current returns False when native/lib lacks o+rx, while weather_files_present is True -> upgrade
         with mock.patch.object(agent, "find_dir", return_value="/apps/sys.weather.test"), \
-             mock.patch.object(agent, "read_boot_hook", return_value=b"bb10-weather-boot2"), \
              mock.patch.object(agent.os.path, "isfile", return_value=True), \
+             mock.patch.object(agent, "_file_world_rx", return_value=True), \
              mock.patch.object(agent, "_dir_world_rx", return_value=False), \
              mock.patch.object(agent, "_file_world_r", return_value=True), \
              mock.patch.object(agent, "read_file", return_value=agent.WEATHER_URL * 3):
@@ -367,8 +520,8 @@ class OctoBBToolsTests(unittest.TestCase):
 
         # 2. Verify map_current returns False when /var/bb10_map lacks o+rx, while map_files_present is True -> upgrade
         with mock.patch.object(agent, "find_dir", return_value="/apps/com.tcs.maps.test"), \
-             mock.patch.object(agent, "read_boot_hook", return_value=b"bb10-map-boot-start"), \
              mock.patch.object(agent.os.path, "isfile", return_value=True), \
+             mock.patch.object(agent, "_file_world_rx", return_value=True), \
              mock.patch.object(agent, "_dir_world_rx", return_value=False), \
              mock.patch.object(agent, "_file_world_r", return_value=True), \
              mock.patch.object(agent, "map_binary_patched_file", return_value=True):
@@ -381,8 +534,8 @@ class OctoBBToolsTests(unittest.TestCase):
             self.assertEqual(row["state"], "upgrade")
 
         # 3. Verify voice_current returns False when prompts-*.cfg lacks o+r, while voice_files_present is True -> upgrade
-        with mock.patch.object(agent, "read_boot_hook", return_value=b"bb10-voice-boot-start"), \
-             mock.patch.object(agent.os.path, "isfile", return_value=True), \
+        with mock.patch.object(agent.os.path, "isfile", return_value=True), \
+             mock.patch.object(agent, "_file_world_rx", return_value=True), \
              mock.patch.object(agent, "_dir_world_rx", return_value=True), \
              mock.patch.object(agent.os, "listdir", return_value=["prompts-zh-CN.cfg"]), \
              mock.patch.object(agent, "_file_world_r", return_value=False):
@@ -498,8 +651,9 @@ class OctoBBToolsTests(unittest.TestCase):
         font_qml = (ROOT / "app" / "native" / "assets" / "FontPage.qml").read_text(encoding="utf-8")
         headers = (ROOT / "website" / "src" / "_headers").read_text(encoding="utf-8")
 
-        self.assertIn("<buildId>16</buildId>", xml)
-        self.assertIn('"1.0.0.16"', hdr)
+        descriptor = ET.fromstring(xml)
+        version = descriptor.findtext("{*}versionNumber") + "." + descriptor.findtext("{*}buildId")
+        self.assertIn('"%s"' % version, hdr)
         self.assertIn("canInstallAll", hdr)
         self.assertIn("fontCanRestore", hdr)
         self.assertIn("clearEmailNotice", hdr)
@@ -883,10 +1037,11 @@ class OctoBBToolsTests(unittest.TestCase):
         self.assertNotIn("text=%s", gw_src)
         self.assertIn("PROTOCOL_TLSv1_2", gw_src)
 
-        # Weather install.sh unconditionally rewrites hook (no skipping existing bb10-weather-boot2)
+        # Weather install.sh relies on /var/addons and only strips legacy /var/rootdata/install.sh hooks
         w_inst = Path(r"C:\LifeSpace\bb10-weather-repair\install.sh").read_text(encoding="utf-8")
-        self.assertNotIn('if ! grep -q "bb10-weather-boot2"', w_inst)
-        self.assertEqual(w_inst.count("bb10-weather-boot2"), 2)
+        self.assertIn("/var/addons/bb10-weather/init/start.sh", w_inst)
+        self.assertNotIn("__root", w_inst)
+        self.assertNotIn('cat >> "$tmp_hook"', w_inst)
 
     def test_weather_map_china_direct_liveness_and_diagnostics(self):
         agent = load_module("octobb_agent_live", ROOT / "app" / "native" / "assets" / "agent.py")
@@ -903,7 +1058,7 @@ class OctoBBToolsTests(unittest.TestCase):
 
         # 2. Dead shim daemon (port closed) makes weather_current/map_current return False and CTA show "启动"
         with mock.patch.object(agent, "find_dir", return_value="/apps/sys.weather.test"), \
-             mock.patch.object(agent, "_boot_hook_ok", return_value=True), \
+             mock.patch.object(agent, "_addon_boot_ok", return_value=True), \
              mock.patch.object(agent.os.path, "isfile", return_value=True), \
              mock.patch.object(agent, "_file_world_rx", return_value=True), \
              mock.patch.object(agent, "_dir_world_rx", return_value=True), \
@@ -926,7 +1081,7 @@ class OctoBBToolsTests(unittest.TestCase):
 
         # 3. Unpatched QNX proxy / geoloc bytes in libweatherlib.so.1 force upgrade even when URLs are patched
         with mock.patch.object(agent, "find_dir", return_value="/apps/sys.weather.test"), \
-             mock.patch.object(agent, "_boot_hook_ok", return_value=True), \
+             mock.patch.object(agent, "_addon_boot_ok", return_value=True), \
              mock.patch.object(agent.os.path, "isfile", return_value=True), \
              mock.patch.object(agent, "_file_world_rx", return_value=True), \
              mock.patch.object(agent, "_dir_world_rx", return_value=True), \
@@ -962,11 +1117,13 @@ class OctoBBToolsTests(unittest.TestCase):
         self.assertIn("_connect_ipv4_first", ms_src)
         self.assertIn("z >= 3", ms_src)
 
-        # 6. Verify destructive awk guard fixed in both install.sh scripts (awk && [ -s "$tmp_hook" ] BEFORE appending)
+        # 6. Verify destructive awk guard + zero early __root injection in both install.sh scripts
         for p in (Path(r"C:\LifeSpace\bb10-weather-repair\install.sh"), Path(r"C:\LifeSpace\bb10-map-repair\install.sh")):
             txt = p.read_text(encoding="utf-8")
-            self.assertIn('&& [ -s "$tmp_hook" ]; then', txt)
-            self.assertIn("for rb in /base/bin/__root /bin/__root /base/bin/u_root /bin/u_root", txt)
+            self.assertIn('&& [ -s "$tmp_hook" ]', txt)
+            self.assertIn("ANDROID_PLAYER|start-android-core", txt)
+            self.assertNotIn("__root", txt)
+            self.assertNotIn("u_root", txt)
 
         # 7. Verify cache-busting on website downloads
         headers = (ROOT / "website" / "src" / "_headers").read_text(encoding="utf-8")
@@ -975,6 +1132,325 @@ class OctoBBToolsTests(unittest.TestCase):
         self.assertIn("/downloads/octobbtools.bar?v=__VERSION__", idx_html)
         self.assertIn("/downloads/bb10-authenticator.bar?v=__AUTH_VER__", idx_html)
 
+    def _user_bar(self, package_name, version, application_name="", entry_name=""):
+        lines = [
+            "Package-Name: %s" % package_name,
+            "Package-Version: %s" % version,
+        ]
+        if application_name:
+            lines.append("Application-Name: %s" % application_name)
+        if entry_name:
+            lines.append("Entry-Point-Name: %s" % entry_name)
+        raw = ("\n".join(lines) + "\n").encode("utf-8")
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("META-INF/MANIFEST.MF", raw)
+        return buffer.getvalue()
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_bar_install_validates_the_bytes_passed_to_installer(self):
+        agent = load_module("agent_bar_snapshot", ROOT / "app/native/assets/agent.py")
+        payload = self._user_bar("sys.browser", "1.0.0.0")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "candidate.bar")
+            Path(path).write_bytes(self._user_bar("com.example.demo", "1.0.0.0"))
+            with mock.patch.object(agent, "consume_bar_request", return_value=path), \
+                 mock.patch.object(agent, "validate_user_bar_path", return_value=path), \
+                 mock.patch.object(agent, "read_file", return_value=payload), \
+                 mock.patch.object(agent, "install_user_bar") as install, \
+                 mock.patch.object(agent, "emit", side_effect=lambda result: result):
+                result = agent.bar_install_action()
+            self.assertFalse(result["ok"])
+            install.assert_not_called()
+
+    def test_local_bar_install(self):
+        catalog, _blobs = package_lib.catalog_items()
+        self.assertEqual(
+            [item["id"] for item in catalog["items"]],
+            ["weather", "map", "voice", "email", "font", "bar", "recorder", "volte", "auth", "browser"],
+        )
+        bar_item = [item for item in catalog["items"] if item["id"] == "bar"][0]
+        self.assertEqual(bar_item["section"], "system")
+        self.assertEqual(bar_item["kind"], "tool")
+        self.assertEqual(bar_item["sha256"], "")
+        self.assertEqual(bar_item["size"], 0)
+        self.assertTrue(bar_item["bundled"])
+
+        agent = load_module("octobb_agent_bar", ROOT / "app" / "native" / "assets" / "agent.py")
+        self.assertEqual(agent.ALLOWED_ORDER[5], "bar")
+        described = agent.describe(
+            {"id": "bar", "title": "安装 BAR", "section": "system", "kind": "tool", "bundled": True, "invoke_target": ""},
+            None,
+        )
+        self.assertEqual(described["state"], "ready")
+        self.assertEqual(described["action_label"], "安装")
+        self.assertIn(".bar", described["detail"])
+
+        self.assertFalse(agent.bar_package_name_ok(""))
+        self.assertFalse(agent.bar_package_name_ok("../etc"))
+        self.assertFalse(agent.bar_package_name_ok(".."))
+        self.assertFalse(agent.bar_package_name_ok("com.foo/bar"))
+        self.assertFalse(agent.bar_package_name_ok("com..foo"))
+        self.assertTrue(agent.bar_package_name_ok("com.octoooo.octobbtools"))
+
+        def identity(path):
+            return path
+
+        with mock.patch.object(agent.os.path, "realpath", side_effect=identity), \
+             mock.patch.object(agent.os.path, "isfile", return_value=True), \
+             mock.patch.object(agent.os.path, "islink", return_value=False):
+            for bad in ("", "relative.bar", "/etc/passwd", "/base/apps/x.bar", "/var/octobbtools/a.bar"):
+                with self.assertRaises(agent.AgentError) as caught:
+                    agent.validate_user_bar_path(bad)
+                self.assertIn("路径不在共享存储或存储卡", str(caught.exception))
+            chosen = agent.validate_user_bar_path("file:///accounts/1000/shared/downloads/Demo.BAR")
+            self.assertEqual(chosen, "/accounts/1000/shared/downloads/Demo.BAR")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            good = os.path.join(tmp, "good.bar")
+            with open(good, "wb") as handle:
+                handle.write(self._user_bar("com.example.demo", "1.2.0.0", application_name="演示"))
+            missing_version = os.path.join(tmp, "missing.bar")
+            with open(missing_version, "wb") as handle:
+                handle.write(self._user_bar("com.example.demo", ""))
+            broken = os.path.join(tmp, "broken.bar")
+            with open(broken, "wb") as handle:
+                handle.write(b"this is not a zip")
+            entry_only = os.path.join(tmp, "entry.bar")
+            with open(entry_only, "wb") as handle:
+                handle.write(self._user_bar("com.example.entry", "1.0.0.0", entry_name="入口名"))
+            filename_only = os.path.join(tmp, "plain.bar")
+            with open(filename_only, "wb") as handle:
+                handle.write(self._user_bar("com.example.plain", "3.0.0.0"))
+
+            with mock.patch.object(agent, "installed_version", return_value=""), \
+                 mock.patch.object(agent, "bar_system_reason", return_value=""):
+                shown = agent.describe_bar_file(good)
+                self.assertEqual(shown["name"], "演示")
+                self.assertEqual(shown["status"], "absent")
+                self.assertEqual(shown["package_name"], "com.example.demo")
+                self.assertEqual(shown["version"], "1.2.0.0")
+                self.assertEqual(shown["reason"], "")
+                self.assertEqual(agent.describe_bar_file(entry_only)["name"], "入口名")
+                self.assertEqual(agent.describe_bar_file(filename_only)["name"], "plain.bar")
+                invalid = agent.describe_bar_file(missing_version)
+                self.assertEqual(invalid["status"], "invalid")
+                self.assertIn("清单缺少包名或版本", invalid["reason"])
+                self.assertEqual(agent.describe_bar_file(broken)["status"], "invalid")
+                self.assertIn("不是有效的 BAR", agent.describe_bar_file(broken)["reason"])
+
+            real_zip = zipfile.ZipFile
+            with mock.patch.object(agent.os.path, "getsize", return_value=agent.BAR_MAX_BYTES + 1), \
+                 mock.patch.object(agent.zipfile, "ZipFile", side_effect=AssertionError("opened")):
+                huge = agent.describe_bar_file(good)
+            self.assertEqual(huge["status"], "invalid")
+            self.assertIn("256 MB", huge["reason"])
+            with mock.patch.object(agent.os.path, "getsize", return_value=agent.BAR_MAX_BYTES), \
+                 mock.patch.object(agent, "installed_version", return_value=""), \
+                 mock.patch.object(agent, "bar_system_reason", return_value=""):
+                exact = agent.describe_bar_file(good)
+            self.assertEqual(exact["status"], "absent")
+            self.assertIs(real_zip, zipfile.ZipFile)
+
+            for current in ("", "1.0.0.0", "1.2.0.0", "9.0.0.0"):
+                with mock.patch.object(agent, "installed_version", return_value=current), \
+                     mock.patch.object(agent, "bar_system_reason", return_value=""):
+                    record = agent.describe_bar_file(good)
+                self.assertIn(record["status"], ("absent", "installed"))
+                self.assertEqual(record["installed_version"], current)
+                self.assertTrue(agent.bar_install_allowed(record))
+
+        self.assertIn("系统应用", agent.bar_system_reason("sys.browser"))
+        self.assertIn("系统应用", agent.bar_system_reason("com.tcs.maps"))
+        self.assertEqual(agent.bar_system_reason("com.example.demo"), "")
+        with mock.patch.object(agent, "find_dir", return_value="/apps/com.example.demo.1"), \
+             mock.patch.object(agent.os.path, "realpath", return_value="/base/apps/com.example.demo.1"):
+            self.assertIn("系统应用", agent.bar_system_reason("com.example.demo"))
+        with mock.patch.object(agent, "find_dir", return_value="/apps/com.example.demo.1"), \
+             mock.patch.object(agent.os.path, "realpath", return_value="/apps/com.example.demo.1"), \
+             mock.patch.object(agent.os, "stat", side_effect=OSError("stat failed")):
+            self.assertIn("无法确认", agent.bar_system_reason("com.example.demo"))
+
+        stat_calls = {}
+
+        class Dev(object):
+            def __init__(self, dev):
+                self.st_dev = dev
+
+        def fake_stat(path):
+            stat_calls[path] = stat_calls.get(path, 0) + 1
+            if path == "/base":
+                return Dev(4)
+            if path == "/radio":
+                raise OSError("absent")
+            return Dev(4)
+
+        with mock.patch.object(agent, "find_dir", return_value="/apps/com.example.demo.1"), \
+             mock.patch.object(agent.os.path, "realpath", return_value="/apps/com.example.demo.1"), \
+             mock.patch.object(agent.os, "stat", side_effect=fake_stat):
+            self.assertIn("系统应用", agent.bar_system_reason("com.example.demo"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            downloads = os.path.join(tmp, "downloads")
+            nested = os.path.join(downloads, "sub", "deep")
+            os.makedirs(nested)
+            os.makedirs(os.path.join(tmp, "misc"))
+            kept = []
+            for name in ("visible.bar", ".hidden.bar", "link.bar"):
+                path = os.path.join(downloads, name)
+                with open(path, "wb") as handle:
+                    handle.write(self._user_bar("com.example." + name.split(".")[0], "1.0.0.0", application_name=name))
+                kept.append(path)
+            deep = os.path.join(nested, "too-deep.bar")
+            with open(deep, "wb") as handle:
+                handle.write(self._user_bar("com.example.deep", "1.0.0.0"))
+            child = os.path.join(downloads, "sub", "child.bar")
+            with open(child, "wb") as handle:
+                handle.write(self._user_bar("com.example.child", "1.0.0.0", application_name="子层"))
+            misc_bar = os.path.join(tmp, "misc", "skip-child")
+            os.makedirs(misc_bar)
+            with open(os.path.join(misc_bar, "nested.bar"), "wb") as handle:
+                handle.write(self._user_bar("com.example.misc", "1.0.0.0"))
+            with open(os.path.join(tmp, "misc", "flat.bar"), "wb") as handle:
+                handle.write(self._user_bar("com.example.flat", "1.0.0.0", application_name="平层"))
+
+            many = os.path.join(tmp, "many")
+            os.makedirs(many)
+            opened = []
+            real_zip = zipfile.ZipFile
+
+            def tracking(path, *args, **kwargs):
+                opened.append(os.path.basename(path))
+                return real_zip(path, *args, **kwargs)
+
+            for index in range(41):
+                with open(os.path.join(many, "b%02d.bar" % index), "wb") as handle:
+                    handle.write(self._user_bar("com.example.b%02d" % index, "1.0.0.0"))
+            extra = os.path.join(tmp, "picked.bar")
+            with open(extra, "wb") as handle:
+                handle.write(self._user_bar("com.example.picked", "2.0.0.0", application_name="另选"))
+
+            orig_islink = agent.os.path.islink
+
+            def fake_islink(path):
+                return path.endswith("link.bar") or orig_islink(path)
+
+            def fake_validate(path):
+                if path == "/etc/passwd":
+                    raise agent.AgentError("路径不在共享存储或存储卡。")
+                return path
+
+            with mock.patch.object(agent.os.path, "islink", side_effect=fake_islink), \
+                 mock.patch.object(agent, "installed_version", return_value=""), \
+                 mock.patch.object(agent, "bar_system_reason", return_value=""), \
+                 mock.patch.object(agent, "validate_user_bar_path", side_effect=fake_validate), \
+                 mock.patch.object(agent.zipfile, "ZipFile", side_effect=tracking):
+                found = agent.scan_bar_candidates(
+                    [(downloads, 2), (os.path.join(tmp, "misc"), 1)],
+                    extra_path="",
+                )
+                self.assertFalse(found["truncated"])
+                names = [item["filename"] for item in found["candidates"]]
+                self.assertIn("visible.bar", names)
+                self.assertIn("child.bar", names)
+                self.assertIn("flat.bar", names)
+                self.assertNotIn(".hidden.bar", names)
+                self.assertNotIn("link.bar", names)
+                self.assertNotIn("too-deep.bar", names)
+                self.assertNotIn("nested.bar", names)
+
+                opened[:] = []
+                capped = agent.scan_bar_candidates([(many, 1)], extra_path=extra)
+                self.assertTrue(capped["truncated"])
+                self.assertEqual(len(capped["candidates"]), 41)
+                self.assertEqual(capped["candidates"][-1]["package_name"], "com.example.picked")
+                self.assertNotIn("b40.bar", opened)
+                duplicate = agent.scan_bar_candidates([(many, 1)], extra_path=os.path.join(many, "b00.bar"))
+                paths = [item["path"] for item in duplicate["candidates"]]
+                self.assertEqual(len(paths), 40)
+                self.assertEqual(paths.count(os.path.join(many, "b00.bar")), 1)
+                rejected = agent.scan_bar_candidates([(downloads, 1)], extra_path="/etc/passwd")
+                self.assertTrue(rejected["candidates"])
+                self.assertIn("路径不在共享存储或存储卡", rejected["message"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            req = os.path.join(tmp, "bar.req")
+            with open(req, "wb") as handle:
+                handle.write(" /accounts/1000/shared/downloads/a.bar \nignored\n".encode("utf-8"))
+            with mock.patch.object(agent, "BAR_REQ", req):
+                self.assertEqual(agent.consume_bar_request(), "/accounts/1000/shared/downloads/a.bar")
+            self.assertFalse(os.path.exists(req))
+            with open(req, "wb") as handle:
+                handle.write(b"/accounts/1000/shared/downloads/a.bar\n")
+            with mock.patch.object(agent, "BAR_REQ", req), \
+                 mock.patch.object(agent, "read_file", side_effect=agent.AgentError("boom")):
+                with self.assertRaises(agent.AgentError):
+                    agent.consume_bar_request()
+            self.assertFalse(os.path.exists(req))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            target = os.path.join(tmp, "user.bar")
+            payload = self._user_bar("com.example.demo", "1.2.0.0", application_name="演示")
+            with open(target, "wb") as handle:
+                handle.write(payload)
+            req = os.path.join(tmp, "bar.req")
+            with open(req, "wb") as handle:
+                handle.write((target + "\n").encode("utf-8"))
+            installed = []
+
+            def fake_install(data, package_name, version):
+                installed.append((package_name, version, data))
+
+            with mock.patch.object(agent, "BAR_REQ", req), \
+                 mock.patch.object(agent, "validate_user_bar_path", return_value=target), \
+                 mock.patch.object(agent, "installed_version", return_value="9.0.0.0"), \
+                 mock.patch.object(agent, "bar_system_reason", return_value=""), \
+                 mock.patch.object(agent, "install_user_bar", side_effect=fake_install), \
+                 mock.patch.object(agent, "emit", return_value=0) as emitted_ok:
+                self.assertEqual(agent.bar_install_action(), 0)
+            self.assertTrue(emitted_ok.call_args[0][0]["ok"])
+            self.assertFalse(os.path.exists(req))
+            self.assertEqual(installed[0][0], "com.example.demo")
+            self.assertEqual(installed[0][1], "1.2.0.0")
+            self.assertEqual(installed[0][2], payload)
+
+            system_bar = os.path.join(tmp, "system.bar")
+            with open(system_bar, "wb") as handle:
+                handle.write(self._user_bar("sys.browser", "1.0.0.0"))
+            with open(req, "wb") as handle:
+                handle.write((system_bar + "\n").encode("utf-8"))
+            with mock.patch.object(agent, "BAR_REQ", req), \
+                 mock.patch.object(agent, "validate_user_bar_path", return_value=system_bar), \
+                 mock.patch.object(agent, "install_user_bar", side_effect=AssertionError("installed")) as installer, \
+                 mock.patch.object(agent, "emit", return_value=1) as emitted:
+                self.assertEqual(agent.bar_install_action(), 1)
+            self.assertFalse(os.path.exists(req))
+            installer.assert_not_called()
+            self.assertIn("系统应用", emitted.call_args[0][0]["error"])
+
+        with mock.patch.object(agent, "find_dir", return_value=""), \
+             mock.patch.object(agent, "emit", return_value=1) as emitted:
+            self.assertEqual(agent.bar_open_action("com.example.demo"), 1)
+        self.assertIn("尚未安装", emitted.call_args[0][0]["error"])
+        with mock.patch.object(agent, "emit", return_value=1) as emitted:
+            self.assertEqual(agent.bar_open_action("com..foo"), 1)
+        self.assertIn("不允许的字符", emitted.call_args[0][0]["error"])
+        with mock.patch.object(agent, "emit", return_value=1) as emitted:
+            self.assertEqual(agent.bar_open_action("sys.browser"), 1)
+        self.assertIn("系统应用", emitted.call_args[0][0]["error"])
+
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        design = (ROOT / "DESIGN.md").read_text(encoding="utf-8")
+        self.assertIn("安装 BAR", readme)
+        self.assertIn("安装 BAR", design)
+        main_qml = (ROOT / "app" / "native" / "assets" / "main.qml").read_text(encoding="utf-8")
+        bar_qml = (ROOT / "app" / "native" / "assets" / "BarPage.qml").read_text(encoding="utf-8")
+        cpp = (ROOT / "app" / "native" / "src" / "toolscontroller.cpp").read_text(encoding="utf-8")
+        header = (ROOT / "app" / "native" / "src" / "toolscontroller.h").read_text(encoding="utf-8")
+        self.assertIn('Shortcut { key: "B" }', main_qml)
+        self.assertIn("BarPage.qml", main_qml)
+        self.assertIn("openBarPage", header)
+        self.assertIn("bar-install", cpp)
+        self.assertIn("360000", cpp)
+        self.assertIn("覆盖安装工具箱后", bar_qml)
+        self.assertIn("id == \"bar\"", cpp)
+        self.assertIn("id == \"email\" || id == \"font\" || id == \"bar\"", cpp)

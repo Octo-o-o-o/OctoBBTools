@@ -36,6 +36,8 @@ class ToolsController : public QObject {
     Q_PROPERTY(bool canInstallAll READ canInstallAll NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool refreshing READ refreshing NOTIFY changed)
+    Q_PROPERTY(QString activeAction READ activeAction NOTIFY changed)
+    Q_PROPERTY(QString activeItemId READ activeItemId NOTIFY changed)
     Q_PROPERTY(bool working READ working NOTIFY changed)
     Q_PROPERTY(QString emailStatusText READ emailStatusText NOTIFY emailChanged)
     Q_PROPERTY(QString emailAccountsText READ emailAccountsText NOTIFY emailChanged)
@@ -51,12 +53,27 @@ class ToolsController : public QObject {
     Q_PROPERTY(QVariantList fontCandidates READ fontCandidates NOTIFY fontChanged)
     Q_PROPERTY(QString fontRegularPath READ fontRegularPath NOTIFY fontChanged)
     Q_PROPERTY(QString fontBoldPath READ fontBoldPath NOTIFY fontChanged)
+    Q_PROPERTY(bb::cascades::DataModel *barItems READ barItems CONSTANT)
+    Q_PROPERTY(QString barStatusText READ barStatusText NOTIFY barChanged)
+    Q_PROPERTY(QString barNotice READ barNotice NOTIFY barChanged)
+    Q_PROPERTY(QString barName READ barName NOTIFY barChanged)
+    Q_PROPERTY(QString barPackage READ barPackage NOTIFY barChanged)
+    Q_PROPERTY(QString barVersion READ barVersion NOTIFY barChanged)
+    Q_PROPERTY(QString barInstalledVersion READ barInstalledVersion NOTIFY barChanged)
+    Q_PROPERTY(QString barSizeText READ barSizeText NOTIFY barChanged)
+    Q_PROPERTY(QString barPathText READ barPathText NOTIFY barChanged)
+    Q_PROPERTY(QString barState READ barState NOTIFY barChanged)
+    Q_PROPERTY(QString barReason READ barReason NOTIFY barChanged)
+    Q_PROPERTY(QString barSelectedPath READ barSelectedPath NOTIFY barChanged)
+    Q_PROPERTY(bool barLoaded READ barLoaded NOTIFY barChanged)
+    Q_PROPERTY(bool barCanInstall READ barCanInstall NOTIFY barChanged)
+    Q_PROPERTY(bool barCanOpen READ barCanOpen NOTIFY barChanged)
 
 public:
     explicit ToolsController(QObject *parent = 0);
 
     bb::cascades::DataModel *items() const { return m_items; }
-    QString appVersion() const { return QString::fromLatin1("1.0.0.16"); }
+    QString appVersion() const { return QString::fromLatin1("1.0.0.23"); }
     QString statusText() const { return m_statusText; }
     QString notice() const { return m_notice; }
     QString readySummary() const { return m_readySummary; }
@@ -64,6 +81,14 @@ public:
     bool canInstallAll() const { return m_canInstallAll; }
     bool busy() const { return m_busy; }
     bool refreshing() const { return m_refreshing; }
+    QString activeAction() const { return m_jobRunning ? m_activeAction : QString(); }
+    QString activeItemId() const {
+        if (m_hasPendingJob && (m_pendingAction == "install" || m_pendingAction == "reinstall"))
+            return m_pendingItemId;
+        if (m_jobRunning && (m_activeAction == "install" || m_activeAction == "reinstall" || m_activeAction == "open"))
+            return m_activeItemId;
+        return QString();
+    }
     bool working() const { return m_busy || m_refreshing; }
     QString emailStatusText() const { return m_emailStatusText; }
     QString emailAccountsText() const { return m_emailAccountsText; }
@@ -79,6 +104,21 @@ public:
     QVariantList fontCandidates() const { return m_fontCandidates; }
     QString fontRegularPath() const { return m_fontRegularPath; }
     QString fontBoldPath() const { return m_fontBoldPath; }
+    bb::cascades::DataModel *barItems() const { return m_barItems; }
+    QString barStatusText() const { return m_barStatusText; }
+    QString barNotice() const { return m_barNotice; }
+    QString barName() const { return m_barName; }
+    QString barPackage() const { return m_barPackage; }
+    QString barVersion() const { return m_barVersion; }
+    QString barInstalledVersion() const { return m_barInstalledVersion; }
+    QString barSizeText() const { return m_barSizeText; }
+    QString barPathText() const { return m_barPathText; }
+    QString barState() const { return m_barState; }
+    QString barReason() const { return m_barReason; }
+    QString barSelectedPath() const { return m_barSelectedPath; }
+    bool barLoaded() const { return m_barLoaded; }
+    bool barCanInstall() const { return m_barCanInstall; }
+    bool barCanOpen() const { return m_barCanOpen; }
 
     Q_INVOKABLE void initialize();
     Q_INVOKABLE void refresh();
@@ -103,6 +143,11 @@ public:
     Q_INVOKABLE void applyFont(bool useSeparateBold);
     Q_INVOKABLE void restoreFont();
     Q_INVOKABLE void restartFontApps();
+    Q_INVOKABLE void refreshBar();
+    Q_INVOKABLE void pickBarFile();
+    Q_INVOKABLE void selectBar(const QVariantList &indexPath);
+    Q_INVOKABLE void installSelectedBar();
+    Q_INVOKABLE void openSelectedBar();
 
 signals:
     void changed();
@@ -111,7 +156,9 @@ signals:
     void openVoicePage();
     void openEmailPage();
     void openFontPage();
+    void openBarPage();
     void openAboutPage();
+    void barChanged();
     void voiceServiceUpdated();
     void emailAdded();
     void toastMessage(const QString &text);
@@ -126,6 +173,8 @@ private slots:
     void onProcessTimeout();
     void onFontFileSelected(const QStringList &selectedFiles);
     void onFontPickerCanceled();
+    void onBarFileSelected(const QStringList &selectedFiles);
+    void onBarPickerCanceled();
     void onInvokeFinished();
 
 private:
@@ -147,6 +196,8 @@ private:
     void applyEmailAddResult(bool ok, const QByteArray &line, const QString &err);
     void applyFontSummary(const QVariantMap &summary);
     void applyFontResult(const QString &action, bool ok, const QByteArray &line, const QString &err);
+    void applyBarResult(const QString &action, bool ok, const QByteArray &line, const QString &err);
+    void applyBarSelection(const QVariantMap &row);
     void updateRowsInPlace(const QVariantList &newRows);
     void formatEmailAccounts(const QVariantList &accounts);
     void updateEmailRowSummary(int accountCount);
@@ -157,8 +208,10 @@ private:
     void dispatchPendingJob();
 
     ToolListModel *m_items;
+    ToolListModel *m_barItems;
     bb::system::InvokeManager m_invoke;
     bb::cascades::pickers::FilePicker *m_fontPicker;
+    bb::cascades::pickers::FilePicker *m_barPicker;
     bool m_fontPickIsBold;
     QProcess m_process;
     QTimer m_deadline;
@@ -209,6 +262,22 @@ private:
     QVariantList m_fontCandidates;
     QString m_fontRegularPath;
     QString m_fontBoldPath;
+    QString m_barStatusText;
+    QString m_barNotice;
+    QString m_barName;
+    QString m_barPackage;
+    QString m_barVersion;
+    QString m_barInstalledVersion;
+    QString m_barSizeText;
+    QString m_barPathText;
+    QString m_barState;
+    QString m_barReason;
+    QString m_barSelectedPath;
+    QString m_barPreferName;
+    QByteArray m_barExtraPayload;
+    bool m_barLoaded;
+    bool m_barCanInstall;
+    bool m_barCanOpen;
     bool m_allReady;
     bool m_canInstallAll;
     bool m_busy;

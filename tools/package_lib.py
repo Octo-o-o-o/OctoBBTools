@@ -19,7 +19,7 @@ SOURCES = (
         "section": "system",
         "kind": "patch",
         "bundled": True,
-        "invoke_target": "",
+        "invoke_target": "sys.weather.app",
         "path": None,
     },
     {
@@ -52,6 +52,15 @@ SOURCES = (
     {
         "id": "font",
         "title": "系统字体",
+        "section": "system",
+        "kind": "tool",
+        "bundled": True,
+        "invoke_target": "",
+        "path": None,
+    },
+    {
+        "id": "bar",
+        "title": "安装 BAR",
         "section": "system",
         "kind": "tool",
         "bundled": True,
@@ -93,7 +102,8 @@ SOURCES = (
         "bundled": False,
         "external_filename": "bb10-browser.bar",
         "invoke_target": "com.octoooo.bb10browser.open",
-        "pinned_version": "2.0.0.6",
+        "pinned_version": "2.2.0.4",
+        "pinned_sha256": "fca06878f982dce394a79c4b62519d36750308095068f4aba7476a6c47ede74e",
         "fallback_path": ROOT / "dist" / "packages" / "browser",
         "path": Path(r"C:\LifeSpace\bb10-browser-repair\dist\bb10-browser.bar"),
     },
@@ -177,39 +187,15 @@ done
 rm -rf "$BASE/service.lock"
 sleep 1
 
-# Register bounded Autoroot V4 boot hook without disturbing weather/map/font hooks
-if [ -f /var/rootdata/install.sh ]; then
+# Autoroot V4 btool natively starts /var/addons/bb10-voice-input/init/start.sh
+# AFTER unlocking pathtrust and trusting root helpers.
+# Strip any legacy /var/rootdata/install.sh hook so root helpers are never invoked early.
+if [ -f /var/rootdata/install.sh ] && grep -q "^# bb10-voice-boot-start" /var/rootdata/install.sh 2>/dev/null; then
     tmp_hook="$BASE/install.sh.new"
     if awk 'BEGIN{skip=0} {sub(/\\r$/,"")} /^# bb10-voice-boot-start/{skip=1;next} /^# bb10-voice-boot-end/{skip=0;next} !skip{print}' \\
-        /var/rootdata/install.sh > "$tmp_hook" && [ -s "$tmp_hook" ]; then
-        cat >> "$tmp_hook" << 'EOF'
-
-# bb10-voice-boot-start
-ROOTBIN=""
-for rb in /base/bin/__root /bin/__root /base/bin/u_root /bin/u_root; do
-    if [ -x "$rb" ]; then ROOTBIN="$rb"; break; fi
-done
-[ -n "$ROOTBIN" ] && "$ROOTBIN" << 'ENDHOOK'
-PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin
-export PATH
-umask 022
-export PYTHONHOME=/usr
-export PYTHONDONTWRITEBYTECODE=1
-export PYTHONPATH=/usr/lib/python32.zip:/usr/lib/python3.2/lib-dynload
-if [ ! -f /tmp/root.done ] && [ -x /base/bin/mount ]; then
-    /base/bin/mount >> /accounts/1000/sysdata/asr/btool.log 2>&1
-fi
-chmod 755 /accounts/1000/sysdata/asr 2>/dev/null
-if [ -f /var/addons/bb10-voice-input/init/start.sh ]; then
-    if ! pidin ar | grep -q "[l]ocal_gateway.py"; then
-        /proc/boot/pathtrust "!/var/addons/bb10-voice-input/init/start.sh" 2>/dev/null || true
-        on -d /bin/sh /var/addons/bb10-voice-input/init/start.sh </dev/null >> /accounts/1000/sysdata/asr/boot.log 2>&1
-    fi
-fi
-exit
-ENDHOOK
-# bb10-voice-boot-end
-EOF
+        /var/rootdata/install.sh > "$tmp_hook" \\
+        && [ -s "$tmp_hook" ] \\
+        && grep -qE "(ANDROID_PLAYER|start-android-core\\.sh)" "$tmp_hook"; then
         cat "$tmp_hook" > /var/rootdata/install.sh
         /proc/boot/pathtrust "!/var/rootdata/install.sh" 2>/dev/null || true
     fi
@@ -349,10 +335,10 @@ def weather_payload():
     for name in WEATHER_FILES:
         files[name] = read_bytes(WEATHER / name.replace("/", os.sep)).replace(b"\r\n", b"\n")
     script = files["install.sh"]
-    if script.count(b"bb10-weather-boot2") != 2:
-        raise ValueError("weather install.sh boot marker changed")
-    if b'grep -q "bb10-weather-boot2"' not in script:
-        raise ValueError("weather install.sh no longer guards the boot hook")
+    if b"/var/addons/bb10-weather/init/start.sh" not in script:
+        raise ValueError("weather install.sh missing /var/addons starter")
+    if b"__root" in script or b"u_root" in script or b'cat >> "$tmp_hook"' in script:
+        raise ValueError("weather install.sh must not inject root helper hooks into /var/rootdata/install.sh")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         for name in WEATHER_FILES:
@@ -364,10 +350,13 @@ def weather_payload():
 def map_payload():
     files = {}
     for name in MAP_FILES:
-        files[name] = read_bytes(MAPS / name.replace("/", os.sep)).replace(b"\r\n", b"\n")
+        source = ROOT / "tools/map/map_shim.py" if name == "device/map_shim.py" else MAPS / name
+        files[name] = read_bytes(source).replace(b"\r\n", b"\n")
     script = files["install.sh"]
-    if b"# bb10-map-boot-start" not in script or b"# bb10-map-boot-end" not in script:
-        raise ValueError("map install.sh boot markers missing")
+    if b"/var/addons/bb10-map/init/start.sh" not in script:
+        raise ValueError("map install.sh missing /var/addons starter")
+    if b"__root" in script or b"u_root" in script or b'cat >> "$tmp_hook"' in script:
+        raise ValueError("map install.sh must not inject root helper hooks into /var/rootdata/install.sh")
     if b"/radio/" in script:
         raise ValueError("map install.sh must not touch /radio/")
     buffer = io.BytesIO()
@@ -383,8 +372,10 @@ def voice_payload():
     for dest, src in VOICE_SOURCE_FILES:
         files[dest] = read_bytes(VOICE / src).replace(b"\r\n", b"\n")
     script = files["install.sh"]
-    if b"# bb10-voice-boot-start" not in script or b"# bb10-voice-boot-end" not in script:
-        raise ValueError("voice install.sh boot markers missing")
+    if b"/var/addons/bb10-voice-input/init/start.sh" not in script:
+        raise ValueError("voice install.sh missing /var/addons starter")
+    if b"__root" in script or b"u_root" in script or b'cat >> "$tmp_hook"' in script:
+        raise ValueError("voice install.sh must not inject root helper hooks into /var/rootdata/install.sh")
     if b"/radio/" in script:
         raise ValueError("voice install.sh must not touch /radio/")
     buffer = io.BytesIO()
@@ -450,7 +441,7 @@ def catalog_items():
                 if source["id"] in INVOKE_PATCH:
                     cand = ensure_invoke_target(cand, *INVOKE_PATCH[source["id"]])
                 cand_id = bar_identity(cand)
-                if not pinned or cand_id["version"] == pinned:
+                if not pinned or (cand_id["version"] == pinned and sha256(cand) == source["pinned_sha256"]):
                     data = cand
                     identity = cand_id
             if data is None and fallback is not None and Path(fallback).is_file():
@@ -458,7 +449,7 @@ def catalog_items():
                 if source["id"] in INVOKE_PATCH:
                     cand = ensure_invoke_target(cand, *INVOKE_PATCH[source["id"]])
                 cand_id = bar_identity(cand)
-                if not pinned or cand_id["version"] == pinned:
+                if not pinned or (cand_id["version"] == pinned and sha256(cand) == source["pinned_sha256"]):
                     data = cand
                     identity = cand_id
             if data is None:

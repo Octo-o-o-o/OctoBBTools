@@ -19,7 +19,6 @@ LEGACY_PREFIXES = (
 WEATHER_URL = b"http://127.0.0.1:8765/xxxxxxxxxxwidget/rimbb10/"
 MAP_HOST_MARKER = b"704b5c4f7e7d666d74\x00\x00"
 
-hook = open("/var/rootdata/install.sh", "rb").read() if os.path.isfile("/var/rootdata/install.sh") else b""
 
 def _dir_rx(path):
     try:
@@ -43,8 +42,7 @@ if len(folders) == 1 and os.path.isfile("/var/bb10_weather/device/weather_shim.p
     if os.path.isfile(library):
         blob = open(library, "rb").read()
         weather = (
-            b"bb10-weather-boot2" in hook
-            and blob.count(WEATHER_URL) == 3
+            blob.count(WEATHER_URL) == 3
             and _dir_rx(lib_dir)
             and _file_r(library)
         )
@@ -61,16 +59,14 @@ if (
     if os.path.isfile(mlib):
         mblob = open(mlib, "rb").read()
         maps = (
-            b"bb10-map-boot-start" in hook
-            and len(mblob) > 0x1CC8B5 + len(MAP_HOST_MARKER)
+            len(mblob) > 0x1CC8B5 + len(MAP_HOST_MARKER)
             and mblob[0x1CC8B5:0x1CC8B5 + len(MAP_HOST_MARKER)] == MAP_HOST_MARKER
             and _dir_rx("/var/bb10_map")
             and _file_r(mlib)
         )
 
 voice = (
-    b"bb10-voice-boot-start" in hook
-    and _dir_rx("/accounts/1000/sysdata/asr")
+    _dir_rx("/accounts/1000/sysdata/asr")
     and os.path.isfile("/accounts/1000/sysdata/asr/local_gateway.py")
     and os.path.isfile("/accounts/1000/sysdata/asr/edge_client.py")
     and os.path.isfile("/accounts/1000/sysdata/asr/point_dragon.py")
@@ -78,7 +74,7 @@ voice = (
     and os.path.isfile("/var/addons/bb10-voice-input/init/start.sh")
 )
 
-font = b"bb10-font-boot-start" in hook and os.path.isfile("/var/octobbtools_fonts/apply_boot.sh")
+font = os.path.isfile("/var/addons/bb10-font/init/start.sh") and os.path.isfile("/var/octobbtools_fonts/apply_boot.sh")
 
 print("WEATHER %s" % (1 if weather else 0))
 print("MAP %s" % (1 if maps else 0))
@@ -112,6 +108,7 @@ if len(self_matches) == 1:
         "native/assets/VoicePage.qml",
         "native/assets/EmailPage.qml",
         "native/assets/FontPage.qml",
+        "native/assets/BarPage.qml",
         "native/assets/AboutPage.qml",
         "native/assets/icon.png",
         "native/assets/brand-mark.png",

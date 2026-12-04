@@ -223,13 +223,6 @@ Page {
                         topMargin: 10
                     }
 
-                    Button {
-                        text: "\u4fdd\u5b58\u8bbe\u7f6e"
-                        horizontalAlignment: HorizontalAlignment.Fill
-                        topMargin: 16
-                        enabled: !voice.busy && !tools.busy
-                        onClicked: voiceRoot.submitSave()
-                    }
                 }
             }
 

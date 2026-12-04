@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OctoBBTools — 黑莓 10 一站式工具箱 · 千手实验室</title>
-  <meta name="description" content="OctoBBTools：黑莓 10 一站式工具箱。天气、地图、语音输入、系统邮箱与系统字体内置即用，通话录音、VoLTE 与两步验证器离线一键装，BB-Chromium 浏览器按需安装。采用 PolyForm Noncommercial 1.0.0 开源，个人非商业永久免费。">
+  <meta name="description" content="OctoBBTools：黑莓 10 一站式工具箱。天气、地图、语音输入、系统邮箱、字体与 BAR 安装内置即用，通话录音、VoLTE 与两步验证器离线一键装，BB-Chromium 浏览器按需安装。采用 PolyForm Noncommercial 1.0.0 开源，个人非商业永久免费。">
   <meta name="theme-color" content="#F6F3EC">
   <link rel="icon" type="image/svg+xml" href="/site-assets/favicon.svg">
   <link rel="icon" type="image/png" sizes="64x64" href="/site-assets/favicon-64-dark.png">
@@ -67,9 +67,9 @@
             <span class="copper" data-zh="常用的直接用，大的按需装。" data-en="Essentials built in, apps on demand.">常用的直接用，大的按需装。</span>
           </h1>
           <p class="hero-lead"
-             data-zh="天气、地图、语音、邮箱与系统字体开箱即用，告别反复插电脑折腾。"
-             data-en="Stock Weather, Maps, Voice, Hub Email &amp; System Font ready on-device — no PC tinkering.">
-            天气、地图、语音、邮箱与系统字体开箱即用，告别反复插电脑折腾。
+             data-zh="天气、地图、语音、邮箱、字体和 BAR 安装开箱即用，告别反复插电脑折腾。"
+             data-en="Stock Weather, Maps, Voice, Hub Email, fonts and BAR installation on-device — no PC tinkering.">
+            天气、地图、语音、邮箱、字体和 BAR 安装开箱即用，告别反复插电脑折腾。
           </p>
 
           <div class="hero-actions">
@@ -370,7 +370,7 @@
         <div class="section-head">
           <div>
             <div class="section-kicker">01 · BUILT-IN</div>
-            <h2 class="section-title" data-zh="五项常用功能，装好直接用" data-en="Five Everyday Essentials, Built Right In">五项常用功能，装好直接用</h2>
+            <h2 class="section-title" data-zh="六项常用功能，装好直接用" data-en="Six Everyday Essentials, Built Right In">六项常用功能，装好直接用</h2>
           </div>
           <p class="section-sub" data-zh="不给桌面添多余图标，在工具箱里点一下就能统一修复和配置。" data-en="No home-screen clutter — enable and configure native BB10 features in one place.">
             不给桌面添多余图标，在工具箱里点一下就能统一修复和配置。
@@ -456,6 +456,11 @@
                 <li data-zh="自动清理 BB-Chromium 旧字体缓存，支持确认弹窗一键还原原厂黑体" data-en="Clears BB-Chromium font cache automatically; one-tap restore to stock Hei">自动清理 BB-Chromium 旧字体缓存，支持确认弹窗一键还原原厂黑体</li>
               </ul>
             </div>
+          </article>
+
+          <article class="card">
+            <h3 data-zh="安装 BAR" data-en="Install a BAR">安装 BAR</h3>
+            <p data-zh="按 B 选择下载目录或存储卡中的用户 BAR，核对包名和版本后安装。系统应用受保护。" data-en="Press B to choose a user BAR from Downloads or an SD card. Review its package name and version before installation. System apps are protected.">按 B 选择下载目录或存储卡中的用户 BAR，核对包名和版本后安装。系统应用受保护。</p>
           </article>
         </div>
       </div>
@@ -543,7 +548,7 @@
               <span>v__BROWSER_VER__</span>
               <div class="card-foot-links">
                 <a href="https://github.com/Octo-o-o-o/BB-Chromium" target="_blank" rel="noopener">GitHub ↗</a>
-                <a href="https://bb10-downloads.octoooo.com/bbtools/bb10-browser.bar" download="bb10-browser.bar" data-zh="下载安装包 ↓" data-en="Download BAR ↓">下载安装包 ↓</a>
+                <a href="__BROWSER_URL__" download="bb10-browser.bar" data-zh="下载安装包 ↓" data-en="Download BAR ↓">下载安装包 ↓</a>
               </div>
             </div>
           </article>
@@ -728,7 +733,7 @@
                 需要现代浏览器时，下载 bb10-browser.bar 放进手机 downloads 目录，在工具箱点「BB-Chromium」即可校验安装。若仅需离线验证器（无需安装整套工具箱），也可单独下载 bb10-authenticator.bar 配合 AutoRoot V4 或 Debug Token 侧载。长按工具箱内任意卡片可单独重修。
               </p>
               <div class="step-downloads">
-                <a class="btn btn-secondary btn-sm" href="https://bb10-downloads.octoooo.com/bbtools/bb10-browser.bar" download="bb10-browser.bar" data-zh="下载 BB-Chromium (__BROWSER_MB__)" data-en="Download BB-Chromium (__BROWSER_MB__)">下载 BB-Chromium (__BROWSER_MB__)</a>
+                <a class="btn btn-secondary btn-sm" href="__BROWSER_URL__" download="bb10-browser.bar" data-zh="下载 BB-Chromium (__BROWSER_MB__)" data-en="Download BB-Chromium (__BROWSER_MB__)">下载 BB-Chromium (__BROWSER_MB__)</a>
                 <a class="btn btn-secondary btn-sm" href="/downloads/bb10-authenticator.bar?v=__AUTH_VER__" download="bb10-authenticator.bar" data-zh="单独下载验证器 (__AUTH_KB__)" data-en="Standalone 2FA (__AUTH_KB__)">单独下载验证器 (__AUTH_KB__)</a>
                 <a class="btn btn-secondary btn-sm" href="/downloads/release.json" target="_blank">release.json</a>
               </div>
