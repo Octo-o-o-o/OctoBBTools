@@ -32,6 +32,12 @@
 - **系统字体页 (`FontPage.qml`)**：展示当前生效字体与重启持久状态，自动扫描共享存储与 SD 卡 `.ttf` 并支持原生 `FilePicker` 浏览，可选单独指定粗体 `.ttf`，支持一键应用、重启设置/Hub/浏览器立即生效与确认弹窗一键还原原厂黑体。
 - **关于与赞赏页 (`AboutPage.qml`)**：OctoLab（千手实验室）介绍、官网 / GitHub 源码 / 主页跳转与复制、PolyForm Noncommercial 1.0.0 开源协议与个人非商业免费声明及支付宝/微信自愿赞赏码。
 
+## 发布与网盘
+
+每次发布新版本，除 GitHub Release 和官网 `https://bbtools.octoooo.com` 外，还要把这一版放到百度网盘的新文件夹，不覆盖旧版目录。文件夹名用 `OctoBBTools-<版本号>`，放在 `C:\LifeSpace\bbq10\网盘上传\` 下再上传。文件夹里保留 `octobbtools.bar`、单独的验证器包、当前配套的 `bb10-browser.bar`、`Sachesi2.0.4-Windows.zip`、`SHA256SUMS.txt` 和 `安装说明.txt`。校验与当次官网发行包一致。
+
+上传完成后，在当次回复里直接给出最新网盘地址、提取码、有效期和这一版的更新说明。不要只给 GitHub 或官网链接。分享按永久有效创建。
+
 ## Root 通信、性能与开机自启
 
 - **直连 `/bin/__root`（零常驻后台）**：`ToolsController` 使用完全异步的 `QProcess` 通过内存 stdin/stdout 管道按需调用 AutoRoot V4 提供的 `/base/bin/u_root` / `/bin/__root`，私有配置在 `umask 077` 下写入后切换 `umask 022` 执行 `agent.py` 并每次冷启重申 `pathtrust`，确保系统服务目录均为 `0755` 可遍历；无需预装 `root_helper.py` 守护进程，也无需电脑脚本引导；安装重任务期间保持屏幕常亮，结束后恢复。
