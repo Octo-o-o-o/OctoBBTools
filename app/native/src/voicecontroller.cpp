@@ -1,11 +1,13 @@
 #include "voicecontroller.h"
+#include "i18n.h"
 
 #include <bb/data/JsonDataAccess>
 #include <QUrl>
 
 using bb::data::JsonDataAccess;
 
-static const char *kProviders[] = {"edge", "deepseek", "azure", "custom"};
+static const char *kProviders[] = {"edge", "deepseek", "azure", "custom", "gemini"};
+static const int kProviderCount = 5;
 
 static void appendField(QByteArray &body, const char *name, const QString &value) {
     if (!body.isEmpty()) {
@@ -16,20 +18,38 @@ static void appendField(QByteArray &body, const char *name, const QString &value
     body += QUrl::toPercentEncoding(value);
 }
 
-VoiceController::VoiceController(QObject *parent)
+VoiceController::VoiceController(I18n *i18n, QObject *parent)
     : QObject(parent),
+      m_i18n(i18n),
       m_reply(0),
       m_providerIndex(0),
       m_busy(false),
       m_gatewayUp(false) {
-    m_language = "zh-CN";
+    m_language = m_i18n ? m_i18n->meta("default_asr_language", "en-US") : QString("en-US");
     m_model = "whisper-1";
-    m_statusText = QString::fromUtf8("正在检查语音服务…");
-    m_keyHint = QString::fromUtf8("默认使用免费 Edge，无需配置密钥。");
+    m_statusKey = "voice_status_checking";
+    m_keyHintKey = "voice_hint_edge";
+    m_statusText = trKey("voice_status_checking");
+    m_keyHint = trKey("voice_hint_edge");
     m_timer.setSingleShot(true);
     connect(&m_network, SIGNAL(finished(QNetworkReply*)),
             this, SLOT(onFinished(QNetworkReply*)));
     connect(&m_timer, SIGNAL(timeout()), this, SLOT(onTimeout()));
+    if (m_i18n) {
+        connect(m_i18n, SIGNAL(languageChanged()), this, SLOT(onLanguageChanged()));
+    }
+}
+
+QString VoiceController::trKey(const char *key) const {
+    const QString k = QString::fromLatin1(key);
+    return m_i18n ? m_i18n->tr(k) : k;
+}
+
+void VoiceController::onLanguageChanged() {
+    if (!m_statusKey.isEmpty()) m_statusText = trKey(m_statusKey.toLatin1().constData());
+    if (!m_keyHintKey.isEmpty()) m_keyHint = trKey(m_keyHintKey.toLatin1().constData());
+    if (!m_noticeKey.isEmpty()) m_notice = trKey(m_noticeKey.toLatin1().constData());
+    emit changed();
 }
 
 QNetworkRequest VoiceController::requestFor(const QString &url) const {
@@ -43,13 +63,15 @@ QNetworkRequest VoiceController::requestFor(const QString &url) const {
 void VoiceController::begin(const QString &action) {
     m_action = action;
     m_busy = true;
+    m_noticeKey = "";
     m_notice = "";
     emit changed();
 }
 
-void VoiceController::finish(const QString &notice) {
+void VoiceController::finish(const QString &noticeKey) {
     m_busy = false;
-    m_notice = notice;
+    m_noticeKey = noticeKey;
+    m_notice = noticeKey.isEmpty() ? QString() : trKey(noticeKey.toLatin1().constData());
     m_action = "";
     emit changed();
 }
@@ -64,28 +86,28 @@ void VoiceController::applyMap(const QVariantMap &map) {
         m_providerIndex = 2;
     } else if (provider == "custom") {
         m_providerIndex = 3;
+    } else if (provider == "gemini") {
+        m_providerIndex = 4;
     }
     m_endpoint = map.value("endpoint").toString();
     m_language = map.value("language").toString();
     if (m_language.isEmpty()) {
-        m_language = "zh-CN";
+        m_language = m_i18n ? m_i18n->meta("default_asr_language", "en-US") : QString("en-US");
     }
     m_model = map.value("model").toString();
     if (m_model.isEmpty()) {
         m_model = "whisper-1";
     }
     if (provider == "edge") {
-        m_keyHint = QString::fromUtf8("当前使用免费 Edge，无需填写密钥。");
+        m_keyHintKey = "voice_hint_edge";
     } else if (map.value("has_key").toBool()) {
-        m_keyHint = QString::fromUtf8("已保存密钥；如需沿用，下方密钥框留空即可。");
+        m_keyHintKey = "voice_hint_has_key";
     } else {
-        m_keyHint = QString::fromUtf8("尚未填写密钥，请在下方输入后保存。");
+        m_keyHintKey = "voice_hint_no_key";
     }
-    if (m_gatewayUp) {
-        m_statusText = QString::fromUtf8("语音输入已开启");
-    } else {
-        m_statusText = QString::fromUtf8("语音输入未开启");
-    }
+    m_keyHint = trKey(m_keyHintKey.toLatin1().constData());
+    m_statusKey = m_gatewayUp ? "voice_status_up" : "voice_status_down";
+    m_statusText = trKey(m_statusKey.toLatin1().constData());
 }
 
 void VoiceController::reload() {
@@ -104,14 +126,16 @@ void VoiceController::save(int providerIndex, const QString &apiKey,
         return;
     }
     int index = providerIndex;
-    if (index < 0 || index > 3) {
+    if (index < 0 || index >= kProviderCount) {
         index = 0;
     }
     QByteArray body;
     appendField(body, "provider", QString::fromLatin1(kProviders[index]));
     appendField(body, "api_key", apiKey);
     appendField(body, "endpoint", endpoint.trimmed());
-    appendField(body, "language", language.trimmed().isEmpty() ? QString("zh-CN") : language.trimmed());
+    appendField(body, "language", language.trimmed().isEmpty()
+        ? (m_i18n ? m_i18n->meta("default_asr_language", "en-US") : QString("en-US"))
+        : language.trimmed());
     appendField(body, "model", model.trimmed().isEmpty() ? QString("whisper-1") : model.trimmed());
     begin("save");
     QNetworkRequest request = requestFor("http://127.0.0.1:8766/settings");
@@ -140,21 +164,23 @@ void VoiceController::onFinished(QNetworkReply *reply) {
     reply->deleteLater();
     if (failed) {
         m_gatewayUp = false;
-        m_statusText = QString::fromUtf8("语音输入未开启");
-        finish(QString::fromUtf8("当前连不上本机语音服务，请点击下方“重启服务”重新启动。"));
+        m_statusKey = "voice_status_down";
+        m_statusText = trKey("voice_status_down");
+        finish("voice_err_connect");
         return;
     }
     JsonDataAccess access;
     QVariant parsed = access.loadFromBuffer(payload);
     if (access.hasError() || parsed.type() != QVariant::Map) {
         m_gatewayUp = false;
-        m_statusText = QString::fromUtf8("语音输入未开启");
-        finish(QString::fromUtf8("语音服务返回异常，请点击下方“重启服务”重试。"));
+        m_statusKey = "voice_status_down";
+        m_statusText = trKey("voice_status_down");
+        finish("voice_err_bad_reply");
         return;
     }
     applyMap(parsed.toMap());
     if (action == "save") {
-        finish(QString::fromUtf8("设置已保存。在任意输入框长按 0 键（Passport 长按语音键或点麦克风图标）说话即可转写。"));
+        finish("voice_saved_notice");
     } else {
         finish("");
     }

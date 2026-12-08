@@ -1,5 +1,7 @@
 # OctoBBTools — 黑莓 10 一站式原生工具箱
 
+**中文** · [English](README.en.md) · [多语言贡献 / Translating](TRANSLATING.md)
+
 > **常用的直接用，大的按需装。**  
 > 面向已刷入 **AutoRoot V4** 的 BlackBerry 10（OS `10.3.3.3216`，适配 Q10 / Classic Q20 / Passport）的一体化原生 Cascades 工具箱，由 **[OctoLab（千手实验室）](https://octoooo.com)** 制作与维护。
 
@@ -10,7 +12,7 @@
 
 ---
 
-## 核心能力（v1.0.0.24 · 6 项内置功能 + 4 款独立应用）
+## 核心能力（v1.0.0.25 · 6 项内置功能 + 4 款独立应用）
 
 单个 **`octobbtools.bar`（约 1.50 MB）** 即装即用，无需预装后台常驻助手，也不增加工具箱自身的开机钩子。
 
@@ -20,7 +22,7 @@
 | --- | --- | --- |
 | **系统天气** | 恢复 BB10 自带天气应用与锁屏卡片实时联网 | 免账号、国内直连必应中国 + 高德反地理 + Open-Meteo HTTPS / met.no 多源兜底，禁用代理劫持并修复室内当前位置 IP 兜底、重启自动恢复 |
 | **系统地图** | 恢复 BB10 自带地图定位、搜索与多路段路线规划 | 国内高德瓦片重采样到 WGS-84，与 GPS 蓝点、搜索和路线对齐（含台湾）；海外用 Bing。国内直连必应中国搜索 + 高德反地理 + Open-Meteo/OSRM 路线、`rimlocp` 室内定位、`localsearchservice` 联想与 `placesservice` ACL、详情页预览图，保留原版备份可还原 |
-| **语音输入** | 在任意输入框长按物理键盘 `0` 键（Passport 长按语音键或点麦克风图标）说话转写 | 默认免费 Edge 引擎免填密钥开箱即用；内置设置页可随时切换 DeepSeek / Azure / 自定义接口 |
+| **语音输入** | 在任意输入框长按物理键盘 `0` 键（Passport 长按语音键或点麦克风图标）说话转写 | 默认免费 Edge 引擎免填密钥开箱即用；内置设置页可随时切换 DeepSeek / Azure / 自定义接口 / **Google Gemini**（`gemini-3.5-transcribe` 智能听写：自动去口头禅、解析口误更正、整理标点；可填反向代理地址） |
 | **系统邮箱** | 手机端免插电脑直连 BlackBerry Hub 邮箱 | 自动识别 QQ/Foxmail、163/VIP163/188、126/VIP126、Yeah、新浪（`.com`/`.cn`/VIP）、阿里云、139、189、搜狐、iCloud（587 STARTTLS）、Gmail 及腾讯/阿里/网易企业邮与自定义 `host:端口`，自动防「已发送」重复与脱敏错误提示；授权码经 root 私有内存管道直写后立刻销毁，不落共享存储 |
 | **系统字体** | 替换系统常规与粗体中文为任意 TrueType (`.ttf`) 字体 | 自动校验 SFNT 表并对齐 `Monotype Hei GB18030` 名称表、零改只读 `/base` 分区（QNX `ln -sPf`）、支持常规双覆盖或独立粗体、开机只挂字体链接；换字体时等待系统重新拉起 Cascades 母进程，再重启设置与 Hub |
 | **安装 BAR** | 在手机上选择任意用户 `.bar` 并安装或覆盖 | 扫描 downloads、documents、misc 和 SD 卡，也可浏览文件；显示包名和版本；升版、同版、降版都可装；已安装可打开；拒绝 `sys.`、`com.tcs.maps` 以及位于 `/base`、`/radio` 的系统应用 |
@@ -32,9 +34,9 @@
 | 应用 | 包名 | 体积 / 版本 | 安装方式 |
 | --- | --- | --- | --- |
 | **通话录音** | `com.octoooo.bb10recorder` | ~289 KB · `0.1.0.3` | 随 BAR 内置，离线一键安装 / 打开（零联网权限） |
-| **BB10 VoLTE** | `com.octoooo.bb10volte` | ~678 KB · `0.2.8.0` | 随 BAR 内置，离线一键安装 / 打开（工具箱绝不私自改动 `/radio` 基带） |
+| **BB10 VoLTE** | `com.octoooo.bb10volte` | ~682 KB · `0.2.9.0` | 随 BAR 内置，离线一键安装 / 打开（工具箱绝不私自改动 `/radio` 基带） |
 | **BB10 验证器** | `com.octoooo.bb10auth` | ~107 KB · `1.0.0.3` | 随 BAR 内置，离线一键安装 / 打开（独立桌面图标，运行时零联网免 Root，支持微距扫码、谷歌迁移码互导、休眠自动锁与 AES-256 加密备份） |
-| **BB-Chromium** | `com.octoooo.bb10browser` | ~60.9 MiB · `2.2.0.4` | 按需外部大包：下载 `bb10-browser.bar` 放入手机 `downloads` 目录，工具箱校验 SHA-256 后离线安装 |
+| **BB-Chromium** | `com.octoooo.bb10browser` | ~60.9 MiB · `2.2.0.5` | 按需外部大包：下载 `bb10-browser.bar` 放入手机 `downloads` 目录，工具箱校验 SHA-256 后离线安装 |
 
 ---
 
@@ -107,7 +109,7 @@ python -m unittest discover -s tests -v
 ```powershell
 # 从已发布版本获取与目录 SHA-256 一致的浏览器包
 New-Item -ItemType Directory -Force dist/packages | Out-Null
-Invoke-WebRequest https://github.com/Octo-o-o-o/BB-Chromium/releases/download/v2.2.0-build4/bb10-browser.bar -OutFile dist/packages/browser
+Invoke-WebRequest https://github.com/Octo-o-o-o/BB-Chromium/releases/download/v2.2.0-build5/bb10-browser.bar -OutFile dist/packages/browser
 python app\build_app.py
 ```
 

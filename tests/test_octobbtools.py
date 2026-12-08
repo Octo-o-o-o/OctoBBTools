@@ -79,7 +79,7 @@ class OctoBBToolsTests(unittest.TestCase):
             self.assertIn(("Package-Name: " + by_id[app_id]["package_name"]).encode("utf-8"), manifest)
             self.assertIn(b"Entry-Point-Key: e1", manifest)
         # Verify the catalog identifies the matching browser release.
-        self.assertEqual(by_id["browser"]["version"], "2.2.0.4")
+        self.assertEqual(by_id["browser"]["version"], "2.2.0.5")
         browser_source = next(item for item in package_lib.SOURCES if item["id"] == "browser")
         self.assertEqual(package_lib.sha256(blobs["browser"]), browser_source["pinned_sha256"])
         self.assertEqual(by_id["browser"]["package_name"], "com.octoooo.bb10browser")
@@ -175,7 +175,12 @@ class OctoBBToolsTests(unittest.TestCase):
     def test_weather_map_voice_patch_zips(self):
         _catalog, blobs = package_lib.catalog_items()
         with zipfile.ZipFile(io.BytesIO(blobs["weather"])) as archive:
-            self.assertEqual(archive.namelist(), list(package_lib.WEATHER_FILES))
+            self.assertEqual(
+                [n for n in archive.namelist() if not n.startswith("device/i18n/")],
+                list(package_lib.WEATHER_FILES),
+            )
+            self.assertIn("device/i18n/en.json", archive.namelist())
+            self.assertIn("device/i18n/zh.json", archive.namelist())
             script = archive.read("install.sh")
             self.assertIn(b"/var/addons/bb10-weather/init/start.sh", script)
             self.assertNotIn(b"__root", script)
@@ -197,7 +202,12 @@ class OctoBBToolsTests(unittest.TestCase):
             self.assertIn(b'grep -q "[b]b10_weather/device/start.sh"', w_start)
 
         with zipfile.ZipFile(io.BytesIO(blobs["map"])) as archive:
-            self.assertEqual(archive.namelist(), list(package_lib.MAP_FILES))
+            self.assertEqual(
+                [n for n in archive.namelist() if not n.startswith("i18n/")],
+                list(package_lib.MAP_FILES),
+            )
+            self.assertIn("i18n/en.json", archive.namelist())
+            self.assertIn("i18n/zh.json", archive.namelist())
             script = archive.read("install.sh")
             self.assertIn(b"/var/addons/bb10-map/init/start.sh", script)
             self.assertNotIn(b"__root", script)
@@ -223,7 +233,12 @@ class OctoBBToolsTests(unittest.TestCase):
             self.assertNotIn(b"printf ", m_uninst)
 
         with zipfile.ZipFile(io.BytesIO(blobs["voice"])) as archive:
-            self.assertEqual(archive.namelist(), list(package_lib.VOICE_FILES))
+            self.assertEqual(
+                [n for n in archive.namelist() if not n.startswith("phone/i18n/")],
+                list(package_lib.VOICE_FILES),
+            )
+            self.assertIn("phone/i18n/en.json", archive.namelist())
+            self.assertIn("phone/i18n/zh.json", archive.namelist())
             script = archive.read("install.sh")
             self.assertIn(b"/var/addons/bb10-voice-input/init/start.sh", script)
             self.assertNotIn(b"__root", script)
@@ -603,7 +618,8 @@ class OctoBBToolsTests(unittest.TestCase):
             row = agent.describe(browser_item, None)
             self.assertEqual(row["state"], "upgrade")
             self.assertFalse(row["external_ready"])
-            self.assertEqual(row["action_label"], "说明")
+            self.assertEqual(row["action_label"], "Guide")
+            self.assertEqual(row["action_code"], "act_guide")
 
         # install-all error isolation: one failing item does not abort remaining items, skips unstaged browser
         fake_rows = [
@@ -659,7 +675,9 @@ class OctoBBToolsTests(unittest.TestCase):
         self.assertIn("clearEmailNotice", hdr)
         self.assertNotIn("size() != 8", cpp)
         self.assertNotIn('name + " · " + email', cpp)
-        self.assertIn('name + zh(" · ") + email', cpp)
+        self.assertNotIn('zh("', cpp)
+        self.assertIn("m_i18n->tr", cpp)
+        self.assertIn('name + " - " + email', cpp)
         self.assertIn('state == "newer_on_phone"', cpp)
         self.assertIn("umask 022\\n/usr/bin/python3.2", cpp)
         self.assertIn("fi\\n\"\n                       \"/proc/boot/pathtrust !/var/octobbtools/agent.py", cpp)
@@ -794,24 +812,32 @@ class OctoBBToolsTests(unittest.TestCase):
             with self.assertRaises(agent.AgentError):
                 agent._parse_server_endpoint(bad_srv, "imap")
 
-        # 8. Real Q10 PIM error formatting + secret redaction + Python 3 bytes-repr cleanup
+        # 8. Real Q10 PIM error formatting + secret redaction + Python 3 bytes-repr cleanup + structured i18n parts
         err_auth = agent.format_pim_error({
             "exc_type": "pim.exception.network.ServerAuthenticationError",
             "exc_value": "Auth failed with MYSECRET999",
             "exc_kwds": {"server": "imap.163.com", "port": 993, "service": "imap", "errstr": "b'Login fail MYSECRET999'"},
         }, "", "MYSECRET999")
-        self.assertIn("认证失败", err_auth)
+        self.assertIn("authentication failed", err_auth)
         self.assertIn("imap.163.com:993", err_auth)
         self.assertNotIn("MYSECRET999", err_auth)
         self.assertNotIn("b'Login", err_auth)
         self.assertIn("[Login fail (secret)]", err_auth)
+        p_msg, p_code, p_args = agent.format_pim_error_parts({
+            "exc_type": "pim.exception.network.ServerAuthenticationError",
+            "exc_value": "Auth failed",
+            "exc_kwds": {"server": "imap.163.com", "port": 993, "service": "imap", "errstr": "Login fail"},
+        }, "", "")
+        self.assertEqual(p_code, "agent_pim_auth_failed")
+        self.assertIn("authentication failed", p_msg)
+        self.assertEqual(p_args[0], "IMAP")
 
         err_dns = agent.format_pim_error({
             "exc_type": "pim.exception.network.NoAddressForHostError",
             "exc_value": "DNS failed",
             "exc_kwds": {"host": "imap.invalid", "port": 993, "service": "imap"},
         }, "", "")
-        self.assertIn("无法解析服务器地址", err_dns)
+        self.assertIn("unable to resolve host", err_dns)
         self.assertIn("imap.invalid:993", err_dns)
 
         err_eof = agent.format_pim_error({
@@ -819,16 +845,16 @@ class OctoBBToolsTests(unittest.TestCase):
             "exc_value": "无法连接服务器",
             "exc_kwds": {"server": "smtp.qq.com", "port": 465, "errstr": "Connection unexpectedly closed (EOF)"},
         }, "", "")
-        self.assertIn("连接被服务器中断", err_eof)
+        self.assertIn("connection closed by server", err_eof)
         self.assertIn("smtp.qq.com:465", err_eof)
-        self.assertIn("授权码错误", err_eof)
+        self.assertIn("auth code", err_eof)
 
         err_pop = agent.format_pim_error({
             "exc_type": "pim.exception.network.ServerAuthenticationError",
             "exc_value": "Auth failed",
             "exc_kwds": {"server": "pop.163.com", "port": 995, "service": "pop", "errstr": "-ERR Unable to log on"},
         }, "", "")
-        self.assertIn("收信(POP)", err_pop)
+        self.assertIn("POP authentication failed", err_pop)
         self.assertIn("POP/SMTP", err_pop)
 
     def test_agent_email_add_action_payloads_and_preset_parity(self):
@@ -927,7 +953,8 @@ class OctoBBToolsTests(unittest.TestCase):
             },
         )
         self.assertFalse(out_err["ok"])
-        self.assertIn("认证失败", out_err["error"])
+        self.assertIn("authentication failed", out_err["error"])
+        self.assertEqual(out_err["msg_code"], "agent_pim_auth_failed")
         self.assertNotIn("SUPER_SECRET_PW", out_err["error"])
 
         # Strict 1:1 parity across EmailPage.qml, toolscontroller.cpp, and agent.py
@@ -937,16 +964,23 @@ class OctoBBToolsTests(unittest.TestCase):
         self.assertNotIn("selectedIndex !== 7", qml_text)
         self.assertNotIn("pIdx > 7", cpp_text)
 
-        m_box = re.search(r"DropDown\s*\{\s*id:\s*presetBox(.*?)\n\s*\}", qml_text, re.S)
+        m_box = re.search(r"function rebuildPresets\(\)(.*?)\n    \}", qml_text, re.S)
         self.assertIsNotNone(m_box)
-        qml_presets = re.findall(r'Option\s*\{[^}]*value:\s*"([^"]+)"', m_box.group(1))
+        zh_list_match = re.search(r'\?\s*\[([^\]]+)\]', m_box.group(1))
+        intl_list_match = re.search(r':\s*\[([^\]]+)\]', m_box.group(1))
+        self.assertIsNotNone(zh_list_match)
+        self.assertIsNotNone(intl_list_match)
+        qml_zh_presets = re.findall(r'"([^"]+)"', zh_list_match.group(1))
+        qml_intl_presets = re.findall(r'"([^"]+)"', intl_list_match.group(1))
 
         m_cpp = re.search(r"kEmailPresets\[\]\s*=\s*\{(.*?)\};", cpp_text, re.S)
         self.assertIsNotNone(m_cpp)
         cpp_presets = re.findall(r'"([^"]+)"', m_cpp.group(1))
 
         agent_presets = ["auto"] + [p["id"] for p in agent.EMAIL_PRESETS] + ["custom"]
-        self.assertEqual(qml_presets, agent_presets)
+        self.assertEqual(qml_zh_presets, agent_presets)
+        self.assertEqual(set(qml_intl_presets), set(agent_presets))
+        self.assertEqual(qml_intl_presets[:4], ["auto", "gmail", "icloud", "custom"])
         self.assertEqual(cpp_presets, agent_presets)
 
     def test_v16_email_voice_weather_map_regressions(self):
@@ -1006,7 +1040,7 @@ class OctoBBToolsTests(unittest.TestCase):
             "exc_value": "error",
             "exc_kwds": {"server": "imap.163.com", "port": 993, "errstr": "Connection reset by peer\nline2"},
         }, "", "")
-        self.assertIn("连接被服务器中断", err_rst)
+        self.assertIn("connection closed by server", err_rst)
         self.assertNotIn("\n", err_rst)
 
         # M1: pre-session validation failure must NOT emit "accounts": []
@@ -1056,7 +1090,7 @@ class OctoBBToolsTests(unittest.TestCase):
             self.assertEqual(row_map["state"], "unavailable")
             self.assertIn("AutoRoot V4", row_map["detail"])
 
-        # 2. Dead shim daemon (port closed) makes weather_current/map_current return False and CTA show "启动"
+        # 2. Dead shim daemon (port closed) makes weather_current/map_current return False and CTA show "Start"
         with mock.patch.object(agent, "find_dir", return_value="/apps/sys.weather.test"), \
              mock.patch.object(agent, "_addon_boot_ok", return_value=True), \
              mock.patch.object(agent.os.path, "isfile", return_value=True), \
@@ -1067,7 +1101,8 @@ class OctoBBToolsTests(unittest.TestCase):
              mock.patch.object(agent, "read_file", side_effect=lambda p, _m=0: (
                  agent.WEATHER_URL * 3 if p.endswith("libweatherlib.so.1")
                  else zipfile.ZipFile(io.BytesIO(blobs["weather"])).read(
-                     "device/" + p.rsplit("/", 1)[-1]
+                     p[len("/var/bb10_weather/"):] if p.startswith("/var/bb10_weather/")
+                     else "device/" + p.rsplit("/", 1)[-1]
                  )
              )):
             self.assertFalse(agent.weather_current(blobs["weather"]))
@@ -1077,7 +1112,8 @@ class OctoBBToolsTests(unittest.TestCase):
                 blobs["weather"],
             )
             self.assertEqual(row_w["state"], "upgrade")
-            self.assertEqual(row_w["action_label"], "启动")
+            self.assertEqual(row_w["action_label"], "Start")
+            self.assertEqual(row_w["action_code"], "act_start")
 
         # 3. Unpatched QNX proxy / geoloc bytes in libweatherlib.so.1 force upgrade even when URLs are patched
         with mock.patch.object(agent, "find_dir", return_value="/apps/sys.weather.test"), \
@@ -1090,7 +1126,8 @@ class OctoBBToolsTests(unittest.TestCase):
              mock.patch.object(agent, "read_file", side_effect=lambda p, _m=0: (
                  (agent.WEATHER_URL * 3 + agent.WEATHER_PROXY_UNPATCHED) if p.endswith("libweatherlib.so.1")
                  else zipfile.ZipFile(io.BytesIO(blobs["weather"])).read(
-                     "device/" + p.rsplit("/", 1)[-1]
+                     p[len("/var/bb10_weather/"):] if p.startswith("/var/bb10_weather/")
+                     else "device/" + p.rsplit("/", 1)[-1]
                  )
              )):
             self.assertFalse(agent.weather_current(blobs["weather"]))
@@ -1128,7 +1165,8 @@ class OctoBBToolsTests(unittest.TestCase):
         # 7. Verify cache-busting on website downloads
         headers = (ROOT / "website" / "src" / "_headers").read_text(encoding="utf-8")
         idx_html = (ROOT / "website" / "src" / "index.html").read_text(encoding="utf-8")
-        self.assertNotIn("max-age=3600", headers)
+        self.assertIn("/downloads/release.json\n  Cache-Control: no-cache", headers)
+        self.assertIn("/downloads/octobbtools.bar", headers)
         self.assertIn("/downloads/octobbtools.bar?v=__VERSION__", idx_html)
         self.assertIn("/downloads/bb10-authenticator.bar?v=__AUTH_VER__", idx_html)
 
@@ -1182,7 +1220,8 @@ class OctoBBToolsTests(unittest.TestCase):
             None,
         )
         self.assertEqual(described["state"], "ready")
-        self.assertEqual(described["action_label"], "安装")
+        self.assertEqual(described["action_label"], "Install")
+        self.assertEqual(described["action_code"], "act_install")
         self.assertIn(".bar", described["detail"])
 
         self.assertFalse(agent.bar_package_name_ok(""))
@@ -1201,7 +1240,8 @@ class OctoBBToolsTests(unittest.TestCase):
             for bad in ("", "relative.bar", "/etc/passwd", "/base/apps/x.bar", "/var/octobbtools/a.bar"):
                 with self.assertRaises(agent.AgentError) as caught:
                     agent.validate_user_bar_path(bad)
-                self.assertIn("路径不在共享存储或存储卡", str(caught.exception))
+                self.assertIn("shared storage or SD card", str(caught.exception))
+                self.assertEqual(caught.exception.code, "agent_err_bar_root")
             chosen = agent.validate_user_bar_path("file:///accounts/1000/shared/downloads/Demo.BAR")
             self.assertEqual(chosen, "/accounts/1000/shared/downloads/Demo.BAR")
 
@@ -1234,9 +1274,11 @@ class OctoBBToolsTests(unittest.TestCase):
                 self.assertEqual(agent.describe_bar_file(filename_only)["name"], "plain.bar")
                 invalid = agent.describe_bar_file(missing_version)
                 self.assertEqual(invalid["status"], "invalid")
-                self.assertIn("清单缺少包名或版本", invalid["reason"])
+                self.assertIn("missing package name", invalid["reason"])
+                self.assertEqual(invalid["reason_code"], "agent_bar_reason_manifest")
                 self.assertEqual(agent.describe_bar_file(broken)["status"], "invalid")
-                self.assertIn("不是有效的 BAR", agent.describe_bar_file(broken)["reason"])
+                self.assertIn("Not a valid BAR", agent.describe_bar_file(broken)["reason"])
+                self.assertEqual(agent.describe_bar_file(broken)["reason_code"], "agent_bar_reason_invalid")
 
             real_zip = zipfile.ZipFile
             with mock.patch.object(agent.os.path, "getsize", return_value=agent.BAR_MAX_BYTES + 1), \
@@ -1259,16 +1301,16 @@ class OctoBBToolsTests(unittest.TestCase):
                 self.assertEqual(record["installed_version"], current)
                 self.assertTrue(agent.bar_install_allowed(record))
 
-        self.assertIn("系统应用", agent.bar_system_reason("sys.browser"))
-        self.assertIn("系统应用", agent.bar_system_reason("com.tcs.maps"))
+        self.assertEqual(agent.bar_system_reason("sys.browser"), "agent_bar_reason_system")
+        self.assertEqual(agent.bar_system_reason("com.tcs.maps"), "agent_bar_reason_system")
         self.assertEqual(agent.bar_system_reason("com.example.demo"), "")
         with mock.patch.object(agent, "find_dir", return_value="/apps/com.example.demo.1"), \
              mock.patch.object(agent.os.path, "realpath", return_value="/base/apps/com.example.demo.1"):
-            self.assertIn("系统应用", agent.bar_system_reason("com.example.demo"))
+            self.assertEqual(agent.bar_system_reason("com.example.demo"), "agent_bar_reason_system")
         with mock.patch.object(agent, "find_dir", return_value="/apps/com.example.demo.1"), \
              mock.patch.object(agent.os.path, "realpath", return_value="/apps/com.example.demo.1"), \
              mock.patch.object(agent.os, "stat", side_effect=OSError("stat failed")):
-            self.assertIn("无法确认", agent.bar_system_reason("com.example.demo"))
+            self.assertEqual(agent.bar_system_reason("com.example.demo"), "agent_bar_reason_unverified")
 
         stat_calls = {}
 
@@ -1287,7 +1329,7 @@ class OctoBBToolsTests(unittest.TestCase):
         with mock.patch.object(agent, "find_dir", return_value="/apps/com.example.demo.1"), \
              mock.patch.object(agent.os.path, "realpath", return_value="/apps/com.example.demo.1"), \
              mock.patch.object(agent.os, "stat", side_effect=fake_stat):
-            self.assertIn("系统应用", agent.bar_system_reason("com.example.demo"))
+            self.assertEqual(agent.bar_system_reason("com.example.demo"), "agent_bar_reason_system")
 
         with tempfile.TemporaryDirectory() as tmp:
             downloads = os.path.join(tmp, "downloads")
@@ -1336,7 +1378,7 @@ class OctoBBToolsTests(unittest.TestCase):
 
             def fake_validate(path):
                 if path == "/etc/passwd":
-                    raise agent.AgentError("路径不在共享存储或存储卡。")
+                    raise agent.AgentError("Path is not in shared storage or SD card.", "agent_err_bar_root")
                 return path
 
             with mock.patch.object(agent.os.path, "islink", side_effect=fake_islink), \
@@ -1370,7 +1412,8 @@ class OctoBBToolsTests(unittest.TestCase):
                 self.assertEqual(paths.count(os.path.join(many, "b00.bar")), 1)
                 rejected = agent.scan_bar_candidates([(downloads, 1)], extra_path="/etc/passwd")
                 self.assertTrue(rejected["candidates"])
-                self.assertIn("路径不在共享存储或存储卡", rejected["message"])
+                self.assertIn("shared storage or SD card", rejected["message"])
+                self.assertEqual(rejected["msg_code"], "agent_err_bar_root")
 
         with tempfile.TemporaryDirectory() as tmp:
             req = os.path.join(tmp, "bar.req")
@@ -1425,18 +1468,18 @@ class OctoBBToolsTests(unittest.TestCase):
                 self.assertEqual(agent.bar_install_action(), 1)
             self.assertFalse(os.path.exists(req))
             installer.assert_not_called()
-            self.assertIn("系统应用", emitted.call_args[0][0]["error"])
+            self.assertIn("System app", emitted.call_args[0][0]["error"])
 
         with mock.patch.object(agent, "find_dir", return_value=""), \
              mock.patch.object(agent, "emit", return_value=1) as emitted:
             self.assertEqual(agent.bar_open_action("com.example.demo"), 1)
-        self.assertIn("尚未安装", emitted.call_args[0][0]["error"])
+        self.assertIn("not installed", emitted.call_args[0][0]["error"])
         with mock.patch.object(agent, "emit", return_value=1) as emitted:
             self.assertEqual(agent.bar_open_action("com..foo"), 1)
-        self.assertIn("不允许的字符", emitted.call_args[0][0]["error"])
+        self.assertIn("invalid characters", emitted.call_args[0][0]["error"])
         with mock.patch.object(agent, "emit", return_value=1) as emitted:
             self.assertEqual(agent.bar_open_action("sys.browser"), 1)
-        self.assertIn("系统应用", emitted.call_args[0][0]["error"])
+        self.assertIn("System app", emitted.call_args[0][0]["error"])
 
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         design = (ROOT / "DESIGN.md").read_text(encoding="utf-8")
@@ -1451,6 +1494,75 @@ class OctoBBToolsTests(unittest.TestCase):
         self.assertIn("openBarPage", header)
         self.assertIn("bar-install", cpp)
         self.assertIn("360000", cpp)
-        self.assertIn("覆盖安装工具箱后", bar_qml)
+        self.assertIn("bar_self_reinstall_warn", bar_qml)
         self.assertIn("id == \"bar\"", cpp)
         self.assertIn("id == \"email\" || id == \"font\" || id == \"bar\"", cpp)
+
+    def test_i18n_community_extensibility_and_payloads(self):
+        i18n_dir = ROOT / "app" / "native" / "assets" / "i18n"
+        en_pack = json.loads((i18n_dir / "en.json").read_text(encoding="utf-8"))
+        zh_pack = json.loads((i18n_dir / "zh.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(en_pack["strings"].keys()), set(zh_pack["strings"].keys()))
+        self.assertEqual(en_pack["_meta"]["default_asr_language"], "en-US")
+        self.assertEqual(zh_pack["_meta"]["default_asr_language"], "zh-CN")
+
+        # Bundled payloads pack i18n JSON packs dynamically
+        for loader, prefix in (
+            (package_lib.weather_payload, "device/i18n/"),
+            (package_lib.map_payload, "i18n/"),
+            (package_lib.voice_payload, "phone/i18n/"),
+        ):
+            blob = loader()
+            with zipfile.ZipFile(io.BytesIO(blob)) as zf:
+                names = set(zf.namelist())
+            self.assertIn(prefix + "en.json", names)
+            self.assertIn(prefix + "zh.json", names)
+
+        # install_patch_archive allows safe community i18n/*.json and blocks traversal or non-json
+        agent = load_module("octobb_agent_i18n_zip", ROOT / "app" / "native" / "assets" / "agent.py")
+        good_buf = io.BytesIO()
+        with zipfile.ZipFile(good_buf, "w") as zf:
+            zf.writestr("install.sh", "#!/bin/sh\nexit 0\n")
+            zf.writestr("i18n/en.json", '{"_meta":{"code":"en"},"strings":{"ok":"OK"}}')
+            zf.writestr("i18n/vi.json", '{"_meta":{"code":"vi"},"strings":{"ok":"Duoc"}}')
+        with tempfile.TemporaryDirectory() as tmp:
+            wrote = {}
+            def fake_write(path, data, _mode):
+                wrote[path] = data
+            with mock.patch.object(agent, "BASE", tmp), \
+                 mock.patch.object(agent, "write_file", side_effect=fake_write), \
+                 mock.patch.object(agent, "mkdir"), \
+                 mock.patch.object(agent, "invalidate_caches"), \
+                 mock.patch.object(agent, "run_checked"):
+                agent.install_patch_archive(
+                    "map",
+                    good_buf.getvalue(),
+                    {"install.sh"},
+                    (),
+                    lambda _d: True,
+                    i18n_prefix="i18n/",
+                )
+            self.assertIn(tmp + "/map-src/i18n/en.json", wrote)
+            self.assertIn(tmp + "/map-src/i18n/vi.json", wrote)
+
+            for bad_member, bad_body in (
+                ("i18n/evil.sh", "#!/bin/sh\necho pwn\n"),
+                ("i18n/../escape.json", '{"bad":true}'),
+            ):
+                bad_buf = io.BytesIO()
+                with zipfile.ZipFile(bad_buf, "w") as zf:
+                    zf.writestr("install.sh", "#!/bin/sh\nexit 0\n")
+                    zf.writestr("i18n/en.json", '{"_meta":{"code":"en"},"strings":{"ok":"OK"}}')
+                    zf.writestr(bad_member, bad_body)
+                with mock.patch.object(agent, "BASE", tmp), \
+                     mock.patch.object(agent, "write_file"), \
+                     mock.patch.object(agent, "mkdir"):
+                    with self.assertRaises(agent.AgentError):
+                        agent.install_patch_archive(
+                            "map",
+                            bad_buf.getvalue(),
+                            {"install.sh"},
+                            (),
+                            lambda _d: True,
+                            i18n_prefix="i18n/",
+                        )

@@ -27,6 +27,15 @@
   }
 
   // Standard Light / Dark theme toggle with Sun / Moon icon
+  let siteUi = null;
+  const siteUiEl = document.getElementById('site-i18n');
+  if (siteUiEl) {
+    try {
+      siteUi = JSON.parse(siteUiEl.textContent || '{}');
+    } catch {
+      siteUi = null;
+    }
+  }
   const themeBtn = document.getElementById('themeToggle');
   const themeMeta = document.querySelector('meta[name="theme-color"]');
   function applyTheme(pref) {
@@ -35,8 +44,10 @@
     root.dataset.preference = pref;
     if (themeMeta) themeMeta.setAttribute('content', dark ? '#121613' : '#F6F3EC');
     if (themeBtn) {
-      const en = root.dataset.lang === 'en';
-      const label = dark ? (en ? 'Switch to Light Mode' : '切换到浅色模式') : (en ? 'Switch to Dark Mode' : '切换到深色模式');
+      const zh = root.dataset.lang === 'zh';
+      const label = siteUi
+        ? (dark ? (siteUi.theme_to_light || 'Switch to Light Mode') : (siteUi.theme_to_dark || 'Switch to Dark Mode'))
+        : (dark ? (zh ? '切换到浅色模式' : 'Switch to Light Mode') : (zh ? '切换到深色模式' : 'Switch to Dark Mode'));
       themeBtn.setAttribute('aria-label', label);
       themeBtn.setAttribute('title', label);
     }
@@ -50,23 +61,22 @@
       root.classList.add('theme-switching');
       applyTheme(next);
       requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-switching')));
-      const en = root.dataset.lang === 'en';
-      showToast(next === 'dark' ? (en ? 'Switched to Dark mode' : '已切换到深色模式') : (en ? 'Switched to Light mode' : '已切换到浅色模式'));
+      const zh = root.dataset.lang === 'zh';
+      const msg = siteUi
+        ? (next === 'dark' ? (siteUi.toast_dark || 'Switched to Dark mode') : (siteUi.toast_light || 'Switched to Light mode'))
+        : (next === 'dark' ? (zh ? '已切换到深色模式' : 'Switched to Dark mode') : (zh ? '已切换到浅色模式' : 'Switched to Light mode'));
+      showToast(msg);
     });
   }
 
-  // Bilingual toggle (中 / EN)
+  // Page language follows the static HTML route (/ for zh-CN, /en/ for en) so search crawlers index both cleanly.
   const langBtn = document.getElementById('langToggle');
   function applyLang(lang) {
     root.dataset.lang = lang;
     root.lang = lang === 'en' ? 'en' : 'zh-CN';
-    document.title = lang === 'en'
-      ? 'OctoBBTools — All-in-One BlackBerry 10 Toolkit · OctoLab'
-      : 'OctoBBTools — 黑莓 10 一站式工具箱 · 千手实验室';
     document.querySelectorAll('[data-zh][data-en]').forEach((el) => {
       el.textContent = lang === 'en' ? el.dataset.en : el.dataset.zh;
     });
-    if (langBtn) langBtn.textContent = lang === 'en' ? '中 / EN' : 'EN / 中';
     applyTheme(root.dataset.preference || 'system');
     renderLayer(activeLayer);
     syncSponsorWidgets();
@@ -291,12 +301,19 @@
     else if (sponsorModal && !sponsorModal.hidden) setSponsorModal(false);
   });
 
-  const savedLang = safeStoreGet('octobbtools-lang', 'zh');
-  applyLang(savedLang);
-  if (langBtn) {
+  const initialLang = root.dataset.lang === 'en' ? 'en' : 'zh';
+  applyLang(initialLang);
+  if (langBtn && langBtn.tagName === 'A') {
+    const syncLangHref = () => {
+      const targetPath = root.dataset.lang === 'en' ? '/' : '/en/';
+      langBtn.setAttribute('href', `${targetPath}${window.location.hash}`);
+    };
+    syncLangHref();
+    window.addEventListener('hashchange', syncLangHref);
+    langBtn.addEventListener('click', syncLangHref);
+  } else if (langBtn) {
     langBtn.addEventListener('click', () => {
       const next = root.dataset.lang === 'en' ? 'zh' : 'en';
-      safeStoreSet('octobbtools-lang', next);
       applyLang(next);
     });
   }

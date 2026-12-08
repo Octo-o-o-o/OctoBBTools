@@ -6,6 +6,7 @@
   "description": "OctoBBTools official product website (bbtools.octoooo.com)",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node --test tests/*.test.mjs",
     "deploy": "node scripts/build.mjs && npx --yes wrangler deploy"
   }
 }

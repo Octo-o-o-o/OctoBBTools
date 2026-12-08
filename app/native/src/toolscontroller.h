@@ -13,6 +13,8 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+class I18n;
+
 class ToolListModel : public bb::cascades::ArrayDataModel {
     Q_OBJECT
 public:
@@ -70,10 +72,10 @@ class ToolsController : public QObject {
     Q_PROPERTY(bool barCanOpen READ barCanOpen NOTIFY barChanged)
 
 public:
-    explicit ToolsController(QObject *parent = 0);
+    explicit ToolsController(I18n *i18n = 0, QObject *parent = 0);
 
     bb::cascades::DataModel *items() const { return m_items; }
-    QString appVersion() const { return QString::fromLatin1("1.0.0.24"); }
+    QString appVersion() const { return QString::fromLatin1("1.0.0.25"); }
     QString statusText() const { return m_statusText; }
     QString notice() const { return m_notice; }
     QString readySummary() const { return m_readySummary; }
@@ -131,7 +133,7 @@ public:
     Q_INVOKABLE void installVoice();
     Q_INVOKABLE void clearEmailNotice();
     Q_INVOKABLE void refreshEmail();
-    Q_INVOKABLE void addEmail(int presetIndex, int protocolIndex,
+    Q_INVOKABLE void addEmail(const QString &presetId, int protocolIndex,
                               const QString &email, const QString &password,
                               const QString &yourName,
                               const QString &incomingServer,
@@ -176,8 +178,17 @@ private slots:
     void onBarFileSelected(const QStringList &selectedFiles);
     void onBarPickerCanceled();
     void onInvokeFinished();
+    void onLanguageChanged();
 
 private:
+    QString trKey(const char *key) const;
+    QString trKeyS(const QString &key) const;
+    QString trFormat(const QString &key, const QStringList &args) const;
+    QString translateAgentMapMsg(const QVariantMap &map, const char *fallbackField,
+                                 const QString &defaultMsg) const;
+    QString translatedToolTitle(const QString &id, const QString &fallback) const;
+    QString barStatusLabel(const QString &state) const;
+    QVariantMap decorateBarRow(const QVariantMap &source) const;
     QString assetPath(const QString &name) const;
     QByteArray readAsset(const QString &name, QString *error) const;
     bool ensureAssetsLoaded(QString *error);
@@ -207,6 +218,7 @@ private:
     void show(const QString &status, const QString &notice);
     void dispatchPendingJob();
 
+    I18n *m_i18n;
     ToolListModel *m_items;
     ToolListModel *m_barItems;
     bb::system::InvokeManager m_invoke;
@@ -278,6 +290,15 @@ private:
     bool m_barLoaded;
     bool m_barCanInstall;
     bool m_barCanOpen;
+    QVariantMap m_lastItemsMap;
+    bool m_lastItemsFromCache;
+    QVariantList m_lastEmailAccounts;
+    QVariantMap m_lastFontSummary;
+    QVariantList m_lastBarCandidates;
+    bool m_lastBarTruncated;
+    QString m_lastBarMsg;
+    QString m_lastBarMsgCode;
+
     bool m_allReady;
     bool m_canInstallAll;
     bool m_busy;

@@ -237,7 +237,7 @@ EMAIL_PRESETS = (
     },
     {
         "id": "exmail_qq",
-        "label": "\u817e\u8baf\u4f01\u4e1a\u90ae",
+        "label": "Tencent Exmail",
         "domains": (),
         "imap_server": "imap.exmail.qq.com",
         "pop_server": "pop.exmail.qq.com",
@@ -246,7 +246,7 @@ EMAIL_PRESETS = (
     },
     {
         "id": "qiye_aliyun",
-        "label": "\u963f\u91cc\u4f01\u4e1a\u90ae",
+        "label": "Alibaba Mail",
         "domains": (),
         "imap_server": "imap.qiye.aliyun.com",
         "pop_server": "pop.qiye.aliyun.com",
@@ -255,7 +255,7 @@ EMAIL_PRESETS = (
     },
     {
         "id": "qiye_163",
-        "label": "\u7f51\u6613\u4f01\u4e1a\u90ae",
+        "label": "NetEase Mail",
         "domains": (),
         "imap_server": "imap.qiye.163.com",
         "pop_server": "pop.qiye.163.com",
@@ -275,8 +275,21 @@ AUTO_SENT_DOMAINS = (
 )
 
 
+_I18N_JSON_RE = re.compile(r"^[a-z0-9_-]+\.json\Z")
+
+
+def _i18n_member_ok(member, i18n_prefix):
+    if not i18n_prefix or not member.startswith(i18n_prefix):
+        return False
+    tail = member[len(i18n_prefix):]
+    return bool(_I18N_JSON_RE.match(tail))
+
+
 class AgentError(Exception):
-    pass
+    def __init__(self, message, code="", msg_args=()):
+        Exception.__init__(self, message)
+        self.code = code or ""
+        self.msg_args = [str(item) for item in msg_args]
 
 
 def emit(payload):
@@ -521,6 +534,13 @@ def weather_files_current(data):
             live = read_file(target, len(expected) + 1)
             if live != expected:
                 return False
+        for member in archive.namelist():
+            if _i18n_member_ok(member, "device/i18n/"):
+                target = "/var/bb10_weather/" + member
+                expected = archive.read(member)
+                live = read_file(target, len(expected) + 1)
+                if live != expected:
+                    return False
         library_bytes = read_file(library, 4000000)
     except (OSError, IOError, KeyError, zipfile.BadZipfile, AgentError):
         return False
@@ -551,7 +571,10 @@ def wait_for_weather():
     deadline = time.time() + 40
     while not weather_health():
         if time.time() >= deadline:
-            raise AgentError("天气组件已写入，但本机天气服务未就绪。请查看 /var/bb10_weather/service.log")
+            raise AgentError(
+                "Weather patch written, but weather service is not ready. Check /var/bb10_weather/service.log",
+                "agent_err_weather_service_not_ready",
+            )
         time.sleep(0.5)
 
 
@@ -645,6 +668,13 @@ def map_current(data):
             live = read_file(target, len(expected) + 1)
             if live != expected:
                 return False
+        for member in archive.namelist():
+            if _i18n_member_ok(member, "i18n/"):
+                target = "/var/bb10_map/" + member
+                expected = archive.read(member)
+                live = read_file(target, len(expected) + 1)
+                if live != expected:
+                    return False
     except (OSError, IOError, KeyError, zipfile.BadZipfile, AgentError):
         return False
     return _port_open(8768)
@@ -690,6 +720,13 @@ def voice_current(data):
             live = read_file(target, len(expected) + 1)
             if live != expected:
                 return False
+        for member in archive.namelist():
+            if _i18n_member_ok(member, "phone/i18n/"):
+                target = "/accounts/1000/sysdata/asr/i18n/" + member.split("/", 2)[-1]
+                expected = archive.read(member)
+                live = read_file(target, len(expected) + 1)
+                if live != expected:
+                    return False
     except (OSError, IOError, KeyError, zipfile.BadZipfile, AgentError):
         return False
     return True
@@ -826,7 +863,7 @@ def email_list_safe():
 def normalize_email_address(email):
     email = str(email or "").replace("\uff20", "@").strip()
     if email.count("@") != 1 or any(ch.isspace() for ch in email):
-        raise AgentError("\u90ae\u7bb1\u5730\u5740\u683c\u5f0f\u4e0d\u6b63\u786e")
+        raise AgentError("Invalid email address format", "agent_err_email_format")
     local, domain = email.split("@")
     domain = domain.lower()
     if (
@@ -837,7 +874,7 @@ def normalize_email_address(email):
         or domain.endswith(".")
         or ".." in domain
     ):
-        raise AgentError("\u90ae\u7bb1\u5730\u5740\u683c\u5f0f\u4e0d\u6b63\u786e")
+        raise AgentError("Invalid email address format", "agent_err_email_format")
     return local + "@" + domain
 
 
@@ -885,26 +922,26 @@ def _parse_server_endpoint(raw, kind):
                 default_scheme_port = def_ports.get(kind)
             break
     if "://" in text:
-        raise AgentError("\u4e0d\u652f\u6301\u7684\u670d\u52a1\u5668\u534f\u8bae\u524d\u7f00")
+        raise AgentError("Unsupported server protocol prefix", "agent_err_server_protocol")
     if kind == "pop" and scheme_ssl == "TLS":
-        raise AgentError("POP3 \u6682\u4e0d\u652f\u6301 STARTTLS\uff0c\u8bf7\u4f7f\u7528 SSL (995) \u6216\u6539\u7528 IMAP")
+        raise AgentError("POP3 does not support STARTTLS; use SSL (995) or switch to IMAP", "agent_err_pop_starttls")
     text = text.rstrip("/")
     port = None
     if ":" in text:
         if text.count(":") > 1:
-            raise AgentError("\u670d\u52a1\u5668\u5730\u5740\u683c\u5f0f\u4e0d\u6b63\u786e")
+            raise AgentError("Invalid server address format", "agent_err_server_format")
         host, port_s = text.split(":", 1)
         host = host.strip().lower()
         port_s = port_s.strip()
         if not port_s or not all("0" <= ch <= "9" for ch in port_s):
-            raise AgentError("\u670d\u52a1\u5668\u7aef\u53e3\u683c\u5f0f\u4e0d\u6b63\u786e\uff08\u5e94\u4e3a 1-65535\uff09")
+            raise AgentError("Invalid server port (expected 1-65535)", "agent_err_server_port")
         port = int(port_s)
         if port < 1 or port > 65535:
-            raise AgentError("\u670d\u52a1\u5668\u7aef\u53e3\u683c\u5f0f\u4e0d\u6b63\u786e\uff08\u5e94\u4e3a 1-65535\uff09")
+            raise AgentError("Invalid server port (expected 1-65535)", "agent_err_server_port")
     else:
         host = text.strip().lower()
     if not _is_valid_host(host):
-        raise AgentError("\u670d\u52a1\u5668\u5730\u5740\u683c\u5f0f\u4e0d\u6b63\u786e")
+        raise AgentError("Invalid server address format", "agent_err_server_format")
     if port is None and default_scheme_port is not None:
         port = default_scheme_port
     ssl_mode = scheme_ssl
@@ -969,20 +1006,26 @@ def resolve_email_config(req):
         and not smtp
     ):
         raise AgentError(
-            "Outlook / Hotmail / Live \u7b49\u5fae\u8f6f\u4e2a\u4eba\u90ae\u7bb1\u5df2\u505c\u7528\u666e\u901a\u5bc6\u7801\u4e0e\u6388\u6743\u7801\u767b\u5f55\uff08\u4ec5\u652f\u6301 OAuth2\uff09\uff0cBB10 \u539f\u751f Hub \u6682\u65e0\u6cd5\u76f4\u63a5\u6dfb\u52a0"
+            "Microsoft personal accounts (Outlook / Hotmail / Live) disabled basic passwords and app passwords (OAuth2 only) and cannot be added directly to BlackBerry Hub.",
+            "agent_err_microsoft_oauth",
         )
     if not incoming and preset:
         if protocol == "pop" and not preset.get("pop_server"):
             raise AgentError(
-                "%s \u90ae\u7bb1\u4ec5\u652f\u6301 IMAP \u534f\u8bae\uff0c\u8bf7\u5c06\u6536\u4fe1\u534f\u8bae\u5207\u6362\u4e3a IMAP" % preset["label"]
+                "%s only supports IMAP; please switch incoming protocol to IMAP." % preset["label"],
+                "agent_err_imap_only",
+                (preset["label"],),
             )
         incoming = preset["imap_server"] if protocol == "imap" else preset["pop_server"]
     if not smtp and preset:
         smtp = preset["smtp_server"]
     if not incoming or not smtp:
         if preset_id == "auto" and preset is None:
-            raise AgentError("\u672a\u81ea\u52a8\u8bc6\u522b\u8be5\u90ae\u7bb1\u57df\u540d\uff0c\u8bf7\u5207\u6362\u90ae\u7bb1\u7c7b\u578b\uff08\u5982\u4f01\u4e1a\u90ae\u6216\u81ea\u5b9a\u4e49\uff09\u5e76\u586b\u5199\u6536\u53d1\u670d\u52a1\u5668")
-        raise AgentError("\u8bf7\u586b\u5199\u6536\u4fe1\u670d\u52a1\u5668\u548c SMTP \u670d\u52a1\u5668")
+            raise AgentError(
+                "Could not auto-detect this email domain. Select a preset or Custom and fill in incoming/SMTP servers.",
+                "agent_err_unknown_domain",
+            )
+        raise AgentError("Please enter incoming and SMTP servers.", "agent_err_missing_servers")
     # Apply secure defaults (inheriting preset overrides when present) for bare hostnames
     if preset:
         port_key = "imap_port" if protocol == "imap" else "pop_port"
@@ -1006,7 +1049,7 @@ def resolve_email_config(req):
             smtp_ssl = "SSL"
     password = str(req.get("password") or "").strip()
     if not password:
-        raise AgentError("\u8bf7\u586b\u5199\u90ae\u7bb1\u6388\u6743\u7801\u6216\u5bc6\u7801")
+        raise AgentError("Please enter your email app password or auth code.", "agent_err_missing_password")
     if preset and preset["id"] == "gmail":
         parts = password.split()
         if len(parts) == 4 and all(
@@ -1108,7 +1151,7 @@ def _schema_choices(schema, key):
     return None
 
 
-def format_pim_error(created, text, secret=""):
+def format_pim_error_parts(created, text, secret=""):
     if isinstance(created, dict):
         exc_type = str(created.get("exc_type") or "")
         exc_val = str(created.get("exc_value") or created.get("exception") or "").strip()
@@ -1116,11 +1159,11 @@ def format_pim_error(created, text, secret=""):
         svc_raw = str(kwds.get("service") or "").strip().lower()
         svc_label = ""
         if svc_raw == "smtp":
-            svc_label = "\u53d1\u4fe1(SMTP) "
+            svc_label = "SMTP "
         elif svc_raw == "imap":
-            svc_label = "\u6536\u4fe1(IMAP) "
+            svc_label = "IMAP "
         elif svc_raw in ("pop", "pop3"):
-            svc_label = "\u6536\u4fe1(POP) "
+            svc_label = "POP "
         host = str(kwds.get("server") or kwds.get("host") or "").strip()
         port = kwds.get("port")
         endpoint = (host + ":" + str(port)) if (host and port) else host
@@ -1136,17 +1179,22 @@ def format_pim_error(created, text, secret=""):
             or "login" in low_type
         ):
             proto_hint = "POP/SMTP" if svc_raw in ("pop", "pop3") else "IMAP/SMTP"
+            ep_part = (" (%s)" % endpoint) if endpoint else ""
+            err_tail = (" [%s]" % errstr) if (errstr and len(errstr) <= 120) else ""
             msg = (
                 svc_label
-                + "\u8ba4\u8bc1\u5931\u8d25"
-                + ((" (" + endpoint + ")") if endpoint else "")
-                + "\uff1a\u8bf7\u786e\u8ba4\u5df2\u5728\u7f51\u9875\u90ae\u7bb1\u5f00\u542f "
+                + "authentication failed"
+                + ep_part
+                + ": verify "
                 + proto_hint
-                + " \u670d\u52a1\uff0c\u5e76\u586b\u5199\u201c\u6388\u6743\u7801/\u5e94\u7528\u4e13\u7528\u5bc6\u7801\u201d\uff08\u975e\u767b\u5f55\u5bc6\u7801\uff09\u3002"
+                + " is enabled in webmail and use an app password or authorization code."
+                + err_tail
             )
-            if errstr and len(errstr) <= 120:
-                msg += " [" + errstr + "]"
-            return email_redact(msg, secret)
+            return (
+                email_redact(msg, secret),
+                "agent_pim_auth_failed",
+                [svc_label.strip(), endpoint, proto_hint, email_redact(err_tail.strip(), secret)],
+            )
         if (
             "communication" in low_type
             and (
@@ -1156,65 +1204,55 @@ def format_pim_error(created, text, secret=""):
                 or "broken pipe" in low_err
             )
         ):
+            ep_part = (" (%s)" % endpoint) if endpoint else ""
             msg = (
                 svc_label
-                + "\u8fde\u63a5\u88ab\u670d\u52a1\u5668\u4e2d\u65ad"
-                + ((" (" + endpoint + ")") if endpoint else "")
-                + "\uff1a\u5e38\u89c1\u539f\u56e0\u4e3a\u6388\u6743\u7801\u9519\u8bef\u3001\u7f51\u9875\u7aef\u672a\u5f00\u542f IMAP/SMTP \u670d\u52a1\uff0c\u6216\u7aef\u53e3/\u52a0\u5bc6\u65b9\u5f0f\u4e0d\u5339\u914d\uff0c\u8bf7\u6838\u5bf9\u540e\u91cd\u8bd5\u3002"
+                + "connection closed by server"
+                + ep_part
+                + ": check auth code/app password, IMAP/SMTP access in webmail, or port/TLS mode."
             )
-            return email_redact(msg, secret)
+            return email_redact(msg, secret), "agent_pim_closed", [svc_label.strip(), endpoint]
         if "noaddressforhost" in low_type or "hostnotfound" in low_type or "dns" in low_type:
-            msg = (
-                svc_label
-                + "\u65e0\u6cd5\u89e3\u6790\u670d\u52a1\u5668\u5730\u5740"
-                + ((" (" + endpoint + ")") if endpoint else "")
-                + "\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u8fde\u63a5\u6216\u670d\u52a1\u5668\u57df\u540d\u3002"
-            )
-            return email_redact(msg, secret)
+            ep_part = (" (%s)" % endpoint) if endpoint else ""
+            msg = svc_label + "unable to resolve host" + ep_part + "; check network or server domain."
+            return email_redact(msg, secret), "agent_pim_dns", [svc_label.strip(), endpoint]
         if "timeout" in low_type or "timed out" in low_val or "timed out" in low_err or "timeout" in low_err:
-            msg = (
-                svc_label
-                + "\u8fde\u63a5\u670d\u52a1\u5668\u8d85\u65f6"
-                + ((" (" + endpoint + ")") if endpoint else "")
-                + "\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u3001\u7aef\u53e3\u6216\u4ee3\u7406\u8bbe\u7f6e\u3002"
-            )
-            return email_redact(msg, secret)
+            ep_part = (" (%s)" % endpoint) if endpoint else ""
+            msg = svc_label + "server connection timed out" + ep_part + "; check network, port, or proxy."
+            return email_redact(msg, secret), "agent_pim_timeout", [svc_label.strip(), endpoint]
         if (
             "certificate" in low_type or "ssl" in low_type or "tls" in low_type
             or "certificate" in low_err or "ssl" in low_err or "tls" in low_err
         ):
-            msg = (
-                svc_label
-                + "\u670d\u52a1\u5668 SSL/TLS \u63e1\u624b\u6216\u8bc1\u4e66\u6821\u9a8c\u5931\u8d25"
-                + ((" (" + endpoint + ")") if endpoint else "")
-                + "\u3002"
-            )
-            return email_redact(msg, secret)
+            ep_part = (" (%s)" % endpoint) if endpoint else ""
+            msg = svc_label + "TLS/certificate handshake failed" + ep_part + "."
+            return email_redact(msg, secret), "agent_pim_tls", [svc_label.strip(), endpoint]
         if "connect" in low_type or "socket" in low_type or "refused" in low_type or "refused" in low_err:
-            msg = (
-                svc_label
-                + "\u65e0\u6cd5\u8fde\u63a5\u670d\u52a1\u5668"
-                + ((" (" + endpoint + ")") if endpoint else "")
-                + "\uff0c\u8bf7\u68c0\u67e5\u7aef\u53e3\u4e0e\u52a0\u5bc6\u65b9\u5f0f\u8bbe\u7f6e\u3002"
-            )
-            return email_redact(msg, secret)
+            ep_part = (" (%s)" % endpoint) if endpoint else ""
+            msg = svc_label + "unable to connect to server" + ep_part + "; check port and encryption settings."
+            return email_redact(msg, secret), "agent_pim_connect", [svc_label.strip(), endpoint]
         if "alreadyexists" in low_type or "duplicate" in low_type:
-            return "\u8be5\u90ae\u7bb1\u8d26\u6237\u5df2\u5b58\u5728\u4e8e\u7cfb\u7edf\u4e2d\u3002"
+            return "This email account already exists on the device.", "agent_pim_duplicate", []
         if exc_val:
             detail = exc_val.replace("\r", " ").replace("\n", " ").strip()[:200]
             if endpoint and endpoint not in detail:
                 detail = svc_label + detail + " (" + endpoint + ")"
             elif svc_label:
                 detail = svc_label + detail
-            return email_redact(detail, secret)
+            return email_redact(detail, secret), "", []
         if exc_type:
             short_type = exc_type.rsplit(".", 1)[-1]
-            return email_redact(
-                svc_label + "\u7cfb\u7edf\u90ae\u7bb1\u670d\u52a1\u8fd4\u56de\u9519\u8bef (" + short_type + ")",
-                secret,
-            )
+            msg = email_redact(svc_label + "system email error (" + short_type + ")", secret)
+            return msg, "agent_pim_type_error", [svc_label.strip(), short_type]
     fallback = str(text or "").replace("\r", " ").replace("\n", " ").strip()[:240]
-    return email_redact(fallback or "\u6dfb\u52a0\u90ae\u7bb1\u5931\u8d25\uff0c\u8bf7\u91cd\u8bd5", secret)
+    if fallback:
+        return email_redact(fallback, secret), "", []
+    return "Failed to add email account; please retry.", "agent_pim_generic", []
+
+
+def format_pim_error(created, text, secret=""):
+    msg, _code, _args = format_pim_error_parts(created, text, secret)
+    return msg
 
 
 def email_status_action():
@@ -1268,7 +1306,9 @@ def email_add_action():
                     "created": False,
                     "already_exists": True,
                     "error": "",
-                    "message": "\u8be5\u90ae\u7bb1\u5df2\u5728\u7cfb\u7edf\u8d26\u6237\u4e2d\uff0c\u672a\u8986\u76d6\u3002\u5982\u9700\u66f4\u6362\u6388\u6743\u7801\uff0c\u8bf7\u5230\u7cfb\u7edf\u8bbe\u7f6e \u2192 \u8d26\u6237\u4fee\u6539\u3002",
+                    "message": "This email account already exists and was not overwritten. Edit it in System Settings -> Accounts.",
+                    "msg_code": "agent_email_already_exists",
+                    "msg_args": [],
                     "accounts": accounts,
                 })
         settings = {
@@ -1322,14 +1362,17 @@ def email_add_action():
             or created.get("exception")
             or created.get("exc_type")
         ):
-            raise AgentError(format_pim_error(created, text, secret))
+            p_msg, p_code, p_args = format_pim_error_parts(created, text, secret)
+            raise AgentError(p_msg, p_code, p_args)
         accounts = pim_list_mail_accounts(token)
         return emit({
             "ok": True,
             "created": True,
             "already_exists": False,
             "error": "",
-            "message": "\u5df2\u6dfb\u52a0\u5230\u7cfb\u7edf\u90ae\u7bb1\uff0c\u8bf7\u6253\u5f00 BlackBerry Hub \u6536\u53d1\u90ae\u4ef6\u3002",
+            "message": "Email account added to Hub. Open BlackBerry Hub to check mail.",
+            "msg_code": "agent_email_added",
+            "msg_args": [],
             "accounts": accounts,
         })
     except Exception as exc:
@@ -1340,13 +1383,19 @@ def email_add_action():
                 pass
             client = None
         err_msg = str(exc)
+        err_code = getattr(exc, "code", "")
+        err_args = getattr(exc, "msg_args", [])
         if not isinstance(exc, AgentError) and "timed out" in err_msg.lower():
-            err_msg = "\u8fde\u63a5\u7cfb\u7edf\u90ae\u7bb1\u670d\u52a1\u6216\u90ae\u4ef6\u670d\u52a1\u5668\u8d85\u65f6\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u540e\u91cd\u8bd5"
+            err_msg = "Timed out connecting to email service or server; check network and retry."
+            err_code = "agent_email_timeout"
+            err_args = []
         result = {
             "ok": False,
             "created": False,
             "already_exists": False,
             "error": email_redact(err_msg, secret),
+            "msg_code": err_code,
+            "msg_args": err_args,
         }
         if session_opened:
             latest = email_list_safe()
@@ -1397,20 +1446,20 @@ def sfnt_checksum(data):
 
 def parse_ttf_header(header_bytes, total_size):
     if len(header_bytes) < 12:
-        raise AgentError("\u4e0d\u662f\u6709\u6548\u7684 TrueType (.ttf) \u5b57\u4f53\u6587\u4ef6")
+        raise AgentError("Not a valid TrueType (.ttf) font file", "agent_err_ttf_invalid")
     sfnt = header_bytes[:4]
     if sfnt == b"ttcf":
-        raise AgentError("\u6682\u4e0d\u652f\u6301\u5b57\u4f53\u5408\u96c6 (.ttc)\uff0c\u8bf7\u5148\u63d0\u53d6\u4e3a\u5355\u4e2a .ttf \u6587\u4ef6")
+        raise AgentError("Font collections (.ttc) are not supported; extract a single .ttf first", "agent_err_ttf_ttc")
     if sfnt == b"OTTO":
-        raise AgentError("\u6682\u4e0d\u652f\u6301 CFF \u683c\u5f0f (.otf)\uff0c\u8bf7\u9009\u62e9 TrueType (.ttf) \u5b57\u4f53")
+        raise AgentError("OpenType CFF (.otf) fonts are not supported; choose a TrueType (.ttf) font", "agent_err_ttf_otf")
     if sfnt not in (b"\x00\x01\x00\x00", b"true"):
-        raise AgentError("\u4e0d\u662f\u6709\u6548\u7684 TrueType (.ttf) \u5b57\u4f53\u6587\u4ef6")
+        raise AgentError("Not a valid TrueType (.ttf) font file", "agent_err_ttf_invalid")
     num_tables = struct.unpack(">H", header_bytes[4:6])[0]
     if num_tables < 10 or num_tables > 256:
-        raise AgentError("\u5b57\u4f53\u8868\u76ee\u5f55\u5f02\u5e38\uff0c\u6587\u4ef6\u53ef\u80fd\u5df2\u635f\u574f")
+        raise AgentError("Font table directory invalid; file may be corrupt", "agent_err_ttf_dir")
     dir_end = 12 + num_tables * 16
     if len(header_bytes) < dir_end:
-        raise AgentError("\u5b57\u4f53\u6587\u4ef6\u4e0d\u5b8c\u6574\uff0c\u65e0\u6cd5\u89e3\u6790\u8868\u76ee\u5f55")
+        raise AgentError("Font file truncated; unable to parse table directory", "agent_err_ttf_truncated")
     tables = {}
     for idx in range(num_tables):
         rec_off = 12 + idx * 16
@@ -1418,22 +1467,23 @@ def parse_ttf_header(header_bytes, total_size):
         try:
             tag = tag_bytes.decode("ascii")
         except UnicodeDecodeError:
-            raise AgentError("\u5b57\u4f53\u8868\u6807\u7b7e\u975e\u6cd5")
+            raise AgentError("Invalid font table tag", "agent_err_ttf_tag")
         if offset < dir_end or offset + length > total_size:
-            raise AgentError("\u5b57\u4f53\u6570\u636e\u8868\u8d8a\u754c\uff0c\u6587\u4ef6\u53ef\u80fd\u5df2\u635f\u574f")
+            raise AgentError("Font table out of bounds; file may be corrupt", "agent_err_ttf_bounds")
         tables[tag] = (csum, offset, length)
     missing = [req for req in FONT_REQUIRED_TABLES if req not in tables]
     if missing:
-        raise AgentError("\u5b57\u4f53\u7f3a\u5c11\u5fc5\u8981\u6570\u636e\u8868 (%s)\uff0c\u65e0\u6cd5\u4f5c\u4e3a\u7cfb\u7edf\u5b57\u4f53" % ", ".join(missing))
+        joined = ", ".join(missing)
+        raise AgentError("Font missing required tables (%s) and cannot be used as system font" % joined, "agent_err_ttf_missing_tables", (joined,))
     return sfnt, tables
 
 
 def validate_head_table(head_bytes):
     if len(head_bytes) < 54:
-        raise AgentError("\u5b57\u4f53 head \u8868\u957f\u5ea6\u5f02\u5e38")
+        raise AgentError("Invalid font head table size", "agent_err_ttf_head_size")
     magic, _flags, upem = struct.unpack(">IHH", head_bytes[12:20])
     if magic != 0x5F0F3CF5 or upem < 16 or upem > 16384:
-        raise AgentError("\u5b57\u4f53 head \u8868\u6821\u9a8c\u5931\u8d25\uff0c\u6587\u4ef6\u53ef\u80fd\u5df2\u635f\u574f")
+        raise AgentError("Font head table check failed; file may be corrupt", "agent_err_ttf_head_magic")
     return upem
 
 
@@ -1528,12 +1578,12 @@ def probe_ttf_file(path):
     try:
         st = os.stat(path)
     except OSError:
-        raise AgentError("\u65e0\u6cd5\u8bfb\u53d6\u5b57\u4f53\u6587\u4ef6")
+        raise AgentError("Unable to read font file", "agent_err_ttf_read")
     size = int(st.st_size)
     if size < FONT_MIN_BYTES:
-        raise AgentError("\u5b57\u4f53\u6587\u4ef6\u8fc7\u5c0f\uff0c\u4e0d\u662f\u6709\u6548\u7684 .ttf \u5b57\u4f53")
+        raise AgentError("Font file too small to be a valid .ttf font", "agent_err_ttf_too_small")
     if size > FONT_MAX_BYTES:
-        raise AgentError("\u5b57\u4f53\u6587\u4ef6\u8d85\u8fc7 64 MB \u4e0a\u9650")
+        raise AgentError("Font file exceeds 64 MB limit", "agent_err_ttf_too_large")
     fp = open(path, "rb")
     try:
         prefix = fp.read(4108)
@@ -1564,9 +1614,9 @@ def probe_ttf_file(path):
 def align_ttf_bytes(raw_bytes, role="regular"):
     size = len(raw_bytes)
     if size < FONT_MIN_BYTES:
-        raise AgentError("\u5b57\u4f53\u6587\u4ef6\u8fc7\u5c0f\uff0c\u4e0d\u662f\u6709\u6548\u7684 .ttf \u5b57\u4f53")
+        raise AgentError("Font file too small to be a valid .ttf font", "agent_err_ttf_too_small")
     if size > FONT_MAX_BYTES:
-        raise AgentError("\u5b57\u4f53\u6587\u4ef6\u8d85\u8fc7 64 MB \u4e0a\u9650")
+        raise AgentError("Font file exceeds 64 MB limit", "agent_err_ttf_too_large")
     sfnt, tables = parse_ttf_header(raw_bytes[:4108], size)
     _cs, head_off, head_len = tables["head"]
     head_bytes = raw_bytes[head_off:head_off + head_len]
@@ -1630,11 +1680,11 @@ def format_size_mb(num_bytes):
 def validate_user_font_path(path):
     raw_path = str(path or "").strip()
     if not raw_path or "\x00" in raw_path:
-        raise AgentError("\u8bf7\u5148\u9009\u62e9 TrueType (.ttf) \u5b57\u4f53\u6587\u4ef6")
+        raise AgentError("Please select a TrueType (.ttf) font file first", "agent_err_font_pick")
     if raw_path.startswith("file://"):
         raw_path = urllib.parse.unquote(raw_path[7:])
     if not raw_path.startswith("/"):
-        raise AgentError("\u5b57\u4f53\u8def\u5f84\u65e0\u6548")
+        raise AgentError("Invalid font path", "agent_err_font_path")
     real = os.path.realpath(raw_path)
     allowed_roots = (
         "/accounts/1000/shared/",
@@ -1642,9 +1692,9 @@ def validate_user_font_path(path):
         FONT_STORE + "/",
     )
     if not any(real.startswith(root) for root in allowed_roots):
-        raise AgentError("\u4ec5\u5141\u8bb8\u4ece\u624b\u673a\u5171\u4eab\u5b58\u50a8\u6216\u5b58\u50a8\u5361\u9009\u62e9 .ttf \u5b57\u4f53")
+        raise AgentError("Fonts must be selected from shared storage or SD card", "agent_err_font_root")
     if not os.path.isfile(real):
-        raise AgentError("\u627e\u4e0d\u5230\u6240\u9009\u5b57\u4f53\u6587\u4ef6")
+        raise AgentError("Selected font file not found", "agent_err_font_missing")
     return real
 
 
@@ -2336,22 +2386,30 @@ def font_apply_action():
         invalidate_caches()
         summary = font_live_summary()
         if bold_family:
-            msg = "\u5df2\u5e94\u7528\u5e38\u89c4\u5b57\u4f53\u300c%s\u300d\u4e0e\u7c97\u4f53\u300c%s\u300d\u3002\u70b9\u51fb\u4e0b\u65b9\u91cd\u542f\u5e94\u7528\u5373\u53ef\u7acb\u5373\u751f\u6548\u3002" % (reg_family, bold_family)
+            msg = "Applied regular font \"%s\" and bold font \"%s\". Tap Restart Apps to take effect." % (reg_family, bold_family)
+            msg_code = "agent_font_applied_pair" if boot_ok else "agent_font_applied_pair_noboot"
+            msg_args = [reg_family, bold_family]
         else:
-            msg = "\u5df2\u5e94\u7528\u5b57\u4f53\u300c%s\u300d\uff08\u5df2\u540c\u6b65\u8986\u76d6\u5e38\u89c4\u4e0e\u7c97\u4f53\uff09\u3002\u70b9\u51fb\u4e0b\u65b9\u91cd\u542f\u5e94\u7528\u5373\u53ef\u7acb\u5373\u751f\u6548\u3002" % reg_family
+            msg = "Applied font \"%s\" (for both regular and bold CJK text). Tap Restart Apps to take effect." % reg_family
+            msg_code = "agent_font_applied_single" if boot_ok else "agent_font_applied_single_noboot"
+            msg_args = [reg_family]
         if not boot_ok:
-            msg += "\uff08\u672a\u68c0\u6d4b\u5230\u5f00\u673a\u811a\u672c\uff0c\u91cd\u542f\u624b\u673a\u540e\u9700\u91cd\u65b0\u5e94\u7528\uff09"
+            msg += " (No boot hook detected; re-apply after reboot.)"
         return emit({
             "ok": True,
             "error": "",
             "summary": summary,
             "candidates": scan_font_candidates(),
             "message": msg,
+            "msg_code": msg_code,
+            "msg_args": msg_args,
         })
     except Exception as exc:
         return emit({
             "ok": False,
             "error": str(exc),
+            "msg_code": getattr(exc, "code", ""),
+            "msg_args": getattr(exc, "msg_args", []),
             "summary": font_live_summary(),
             "candidates": scan_font_candidates(),
             "message": "",
@@ -2382,12 +2440,16 @@ def font_restore_action():
             "error": "",
             "summary": summary,
             "candidates": scan_font_candidates(),
-            "message": "\u5df2\u8fd8\u539f\u539f\u5382\u9ed1\u4f53\u5e76\u6e05\u7406\u5f00\u673a\u6302\u8f7d\u4e0e\u6d4f\u89c8\u5668\u7f13\u5b58\u3002\u70b9\u51fb\u91cd\u542f\u5e94\u7528\u6216\u91cd\u65b0\u6253\u5f00\u5e94\u7528\u5373\u53ef\u6062\u590d\u3002",
+            "message": "Restored stock system font and cleared mount hooks and browser cache. Tap Restart Apps or reopen apps.",
+            "msg_code": "agent_font_restored",
+            "msg_args": [],
         })
     except Exception as exc:
         return emit({
             "ok": False,
             "error": str(exc),
+            "msg_code": getattr(exc, "code", ""),
+            "msg_args": getattr(exc, "msg_args", []),
             "summary": font_live_summary(),
             "candidates": scan_font_candidates(),
             "message": "",
@@ -2402,7 +2464,9 @@ def font_restart_apps_action():
         if state == "missing":
             return emit({
                 "ok": False,
-                "error": "\u5b57\u4f53\u670d\u52a1\u6ca1\u6709\u88ab\u7cfb\u7edf\u91cd\u65b0\u62c9\u8d77\u3002\u8bf7\u91cd\u542f\u624b\u673a\uff0c\u4e0d\u8981\u7ee7\u7eed\u70b9\u8bbe\u7f6e\u6216\u5de5\u5177\u7bb1\u3002",
+                "error": "Font service did not respawn. Reboot the phone instead of retrying Settings or OctoBBTools.",
+                "msg_code": "agent_font_zygote_missing",
+                "msg_args": [],
                 "summary": summary,
                 "zygote_restarted": state,
                 "apps_restarted": 0,
@@ -2410,18 +2474,22 @@ def font_restart_apps_action():
             })
         if state != "respawned":
             if state == "unchanged":
-                error = "\u754c\u9762\u670d\u52a1\u4ecd\u5728\u8fd0\u884c\u3002\u8bf7\u7a0d\u540e\u518d\u70b9\u4e00\u6b21\u91cd\u542f\u5e94\u7528\u3002"
+                error = "UI runtime is still restarting; wait a moment and tap Restart Apps again."
+                err_code = "agent_font_zygote_unchanged"
             else:
-                error = "\u6ca1\u6709\u770b\u5230\u754c\u9762\u670d\u52a1\u3002\u5982\u679c\u8bbe\u7f6e\u6253\u4e0d\u5f00\uff0c\u8bf7\u91cd\u542f\u624b\u673a\uff0c\u4e0d\u8981\u5173\u6389\u5de5\u5177\u7bb1\u3002"
+                error = "UI runtime not found; reboot the phone if Settings fails to open."
+                err_code = "agent_font_zygote_unknown"
             return emit({
                 "ok": False,
                 "error": error,
+                "msg_code": err_code,
+                "msg_args": [],
                 "summary": summary,
                 "zygote_restarted": state,
                 "apps_restarted": 0,
                 "message": "",
             })
-        message = "\u7cfb\u7edf\u5df2\u91cd\u65b0\u62c9\u8d77\u754c\u9762\u670d\u52a1\uff0c\u5e76\u91cd\u542f\u4e86 %d \u4e2a\u5e94\u7528\u3002\u73b0\u5728\u6253\u5f00\u8bbe\u7f6e\u3001Hub \u6216\u6d4f\u89c8\u5668\u5373\u53ef\u770b\u5230\u65b0\u5b57\u4f53\u3002" % apps
+        message = "UI runtime respawned and %d apps were restarted. Open Settings, Hub, or Browser to see the new font." % apps
         return emit({
             "ok": True,
             "error": "",
@@ -2429,6 +2497,8 @@ def font_restart_apps_action():
             "zygote_restarted": state,
             "apps_restarted": apps,
             "message": message,
+            "msg_code": "agent_font_restarted_apps",
+            "msg_args": [str(apps)],
         })
     except Exception as exc:
         return emit({
@@ -2448,42 +2518,42 @@ def bar_package_name_ok(name):
 def validate_user_bar_path(path):
     raw_path = str(path or "").strip()
     if (not raw_path or "\x00" in raw_path or "\n" in raw_path or "\r" in raw_path):
-        raise AgentError("\u8def\u5f84\u4e0d\u5728\u5171\u4eab\u5b58\u50a8\u6216\u5b58\u50a8\u5361\u3002")
+        raise AgentError("Path is not in shared storage or SD card.", "agent_err_bar_root")
     if raw_path.startswith("file://"):
         raw_path = urllib.parse.unquote(raw_path[7:])
     if not raw_path.startswith("/"):
-        raise AgentError("\u8def\u5f84\u4e0d\u5728\u5171\u4eab\u5b58\u50a8\u6216\u5b58\u50a8\u5361\u3002")
+        raise AgentError("Path is not in shared storage or SD card.", "agent_err_bar_root")
     real = os.path.realpath(raw_path)
     allowed = ("/accounts/1000/shared/", "/accounts/1000/removable/")
     if not any(real.startswith(root) for root in allowed):
-        raise AgentError("\u8def\u5f84\u4e0d\u5728\u5171\u4eab\u5b58\u50a8\u6216\u5b58\u50a8\u5361\u3002")
+        raise AgentError("Path is not in shared storage or SD card.", "agent_err_bar_root")
     if os.path.islink(real) or not os.path.isfile(real):
-        raise AgentError("\u8def\u5f84\u4e0d\u5728\u5171\u4eab\u5b58\u50a8\u6216\u5b58\u50a8\u5361\u3002")
+        raise AgentError("Path is not in shared storage or SD card.", "agent_err_bar_root")
     if not real.lower().endswith(".bar"):
-        raise AgentError("\u8def\u5f84\u4e0d\u5728\u5171\u4eab\u5b58\u50a8\u6216\u5b58\u50a8\u5361\u3002")
+        raise AgentError("Path is not in shared storage or SD card.", "agent_err_bar_root")
     return real
 
 
 def bar_system_reason(package_name):
     if package_name.startswith("sys.") or package_name == "com.tcs.maps":
-        return "\u8fd9\u662f\u7cfb\u7edf\u5e94\u7528\uff0c\u4e0d\u80fd\u8986\u76d6\u3002"
+        return "agent_bar_reason_system"
     folder = find_dir(package_name + ".")
     if not folder:
         return ""
     try:
         real = os.path.realpath(folder)
     except OSError:
-        return "\u65e0\u6cd5\u786e\u8ba4\u5df2\u5b89\u88c5\u5e94\u7528\u662f\u4e0d\u662f\u7cfb\u7edf\u5e94\u7528\u3002"
+        return "agent_bar_reason_unverified"
     if real in ("/base", "/radio") or real.startswith("/base/") or real.startswith("/radio/"):
-        return "\u8fd9\u662f\u7cfb\u7edf\u5e94\u7528\uff0c\u4e0d\u80fd\u8986\u76d6\u3002"
+        return "agent_bar_reason_system"
     try:
         dev = os.stat(real).st_dev
     except OSError:
-        return "\u65e0\u6cd5\u786e\u8ba4\u5df2\u5b89\u88c5\u5e94\u7528\u662f\u4e0d\u662f\u7cfb\u7edf\u5e94\u7528\u3002"
+        return "agent_bar_reason_unverified"
     for root in ("/base", "/radio"):
         try:
             if os.stat(root).st_dev == dev:
-                return "\u8fd9\u662f\u7cfb\u7edf\u5e94\u7528\uff0c\u4e0d\u80fd\u8986\u76d6\u3002"
+                return "agent_bar_reason_system"
         except OSError:
             continue
     return ""
@@ -2512,7 +2582,8 @@ def describe_bar_file(path, data=None):
         "version": "",
         "installed_version": "",
         "status": "invalid",
-        "reason": "\u4e0d\u662f\u6709\u6548\u7684 BAR\u3002",
+        "reason": "Not a valid BAR package.",
+        "reason_code": "agent_bar_reason_invalid",
     }
     try:
         size = os.path.getsize(path) if data is None else len(data)
@@ -2520,7 +2591,8 @@ def describe_bar_file(path, data=None):
         return record
     record["size"] = size
     if size > BAR_MAX_BYTES:
-        record["reason"] = "\u6587\u4ef6\u8d85\u8fc7 256 MB\u3002"
+        record["reason"] = "File exceeds 256 MB."
+        record["reason_code"] = "agent_bar_reason_too_large"
         return record
     try:
         archive = zipfile.ZipFile(path if data is None else io.BytesIO(data))
@@ -2542,22 +2614,30 @@ def describe_bar_file(path, data=None):
     record["package_name"] = package_name
     record["version"] = version
     if not package_name or not version:
-        record["reason"] = "\u6e05\u5355\u7f3a\u5c11\u5305\u540d\u6216\u7248\u672c\u3002"
+        record["reason"] = "Manifest missing package name or version."
+        record["reason_code"] = "agent_bar_reason_manifest"
         return record
     if not bar_package_name_ok(package_name):
-        record["reason"] = "\u5305\u540d\u542b\u6709\u4e0d\u5141\u8bb8\u7684\u5b57\u7b26\u3002"
+        record["reason"] = "Package name contains invalid characters."
+        record["reason_code"] = "agent_bar_reason_bad_pkg"
         return record
     if not re.match(r"^[0-9]{1,10}(?:\.[0-9]{1,10}){0,3}\Z", version):
         return record
-    reason = bar_system_reason(package_name)
-    if reason:
+    reason_code = bar_system_reason(package_name)
+    if reason_code:
         record["status"] = "system"
-        record["reason"] = reason
+        record["reason_code"] = reason_code
+        record["reason"] = (
+            "System app; cannot overwrite."
+            if reason_code == "agent_bar_reason_system"
+            else "Cannot confirm whether installed app is a system app."
+        )
         return record
     current = installed_version(package_name) or ""
     record["installed_version"] = current
     record["status"] = "installed" if current else "absent"
     record["reason"] = ""
+    record["reason_code"] = ""
     return record
 
 
@@ -2606,18 +2686,21 @@ def scan_bar_candidates(scan_dirs=None, extra_path=""):
                 seen.add(real)
                 found.append(describe_bar_file(real))
     message = ""
+    msg_code = ""
     if extra_path:
         try:
             real_extra = os.path.realpath(validate_user_bar_path(extra_path))
         except AgentError as error:
             message = str(error)
+            msg_code = error.code
         except OSError:
-            message = "\u8def\u5f84\u4e0d\u5728\u5171\u4eab\u5b58\u50a8\u6216\u5b58\u50a8\u5361\u3002"
+            message = "Path is not in shared storage or SD card."
+            msg_code = "agent_err_bar_root"
         else:
             if real_extra not in seen:
                 found.append(describe_bar_file(real_extra))
                 seen.add(real_extra)
-    return {"candidates": found, "truncated": truncated, "message": message}
+    return {"candidates": found, "truncated": truncated, "message": message, "msg_code": msg_code}
 
 
 def consume_bar_request():
@@ -2638,18 +2721,27 @@ def consume_bar_request():
             pass
 
 
-def bar_public_error(error):
+def bar_public_error_parts(error):
     text = str(error)
+    code = getattr(error, "code", "")
+    args = getattr(error, "msg_args", [])
+    if code:
+        return text, code, args
     if text == "missing_installer":
-        return "\u7f3a\u5c11\u7cfb\u7edf\u5b89\u88c5\u5668\u3002"
+        return "System installer is missing.", "agent_bar_missing_installer", []
     if text == "sud_identity_mismatch":
-        return "\u5b89\u88c5\u7ed3\u679c\u548c\u6e05\u5355\u5305\u540d\u4e0d\u4e00\u81f4\u3002"
+        return "Installed package ID does not match manifest.", "agent_bar_id_mismatch", []
     if text.startswith("registered_version_"):
-        return "\u5b89\u88c5\u540e\u7248\u672c\u4e0e\u6e05\u5355\u4e0d\u4e00\u81f4\u3002"
+        return "Installed version does not match manifest.", "agent_bar_ver_mismatch", []
     if text.startswith("sud_"):
-        return "\u5b89\u88c5\u7ed3\u679c\u4e0d\u662f\u6210\u529f\uff1a" + text[4:] + "\u3002"
+        return "Install did not succeed: " + text[4:] + ".", "agent_bar_install_failed", [text[4:]]
     if text.startswith("installer_"):
-        return "\u5b89\u88c5\u7ed3\u679c\u4e0d\u662f\u6210\u529f\uff1a" + text + "\u3002"
+        return "Install did not succeed: " + text + ".", "agent_bar_install_failed", [text]
+    return text, "", []
+
+
+def bar_public_error(error):
+    text, _c, _a = bar_public_error_parts(error)
     return text
 
 
@@ -2663,11 +2755,16 @@ def bar_status_action():
             "candidates": found["candidates"],
             "truncated": bool(found["truncated"]),
             "message": found["message"],
+            "msg_code": found.get("msg_code", ""),
+            "msg_args": [],
         })
     except AgentError as error:
+        err_msg, err_code, err_args = bar_public_error_parts(error)
         return emit({
             "ok": False,
-            "error": bar_public_error(error),
+            "error": err_msg,
+            "msg_code": err_code,
+            "msg_args": err_args,
             "candidates": [],
             "truncated": False,
             "message": "",
@@ -2678,18 +2775,22 @@ def bar_install_action():
     try:
         path = consume_bar_request()
         if not path:
-            raise AgentError("\u8bf7\u5148\u9009\u62e9\u8981\u5b89\u88c5\u7684 BAR\u3002")
+            raise AgentError("Please select a BAR file to install first.", "agent_bar_select_first")
         real = validate_user_bar_path(path)
         data = read_file(real, BAR_MAX_BYTES)
         record = describe_bar_file(real, data)
         if not bar_install_allowed(record):
-            raise AgentError(record.get("reason") or "\u4e0d\u662f\u6709\u6548\u7684 BAR\u3002")
+            raise AgentError(
+                record.get("reason") or "Not a valid BAR package.",
+                record.get("reason_code") or "agent_bar_reason_invalid",
+            )
         install_user_bar(data, record["package_name"], record["version"])
         record["status"] = "installed"
         record["installed_version"] = record["version"]
         return emit({"ok": True, "error": "", "message": "", "candidate": record})
     except (AgentError, IOError, OSError) as error:
-        return emit({"ok": False, "error": bar_public_error(error), "message": ""})
+        err_msg, err_code, err_args = bar_public_error_parts(error)
+        return emit({"ok": False, "error": err_msg, "msg_code": err_code, "msg_args": err_args, "message": ""})
 
 
 def launch_installed_folder(folder):
@@ -2707,17 +2808,19 @@ def launch_installed_folder(folder):
 def bar_open_action(package_name):
     try:
         if not bar_package_name_ok(package_name):
-            raise AgentError("\u5305\u540d\u542b\u6709\u4e0d\u5141\u8bb8\u7684\u5b57\u7b26\u3002")
-        reason = bar_system_reason(package_name)
-        if reason:
-            raise AgentError(reason)
+            raise AgentError("Package name contains invalid characters.", "agent_bar_reason_bad_pkg")
+        reason_code = bar_system_reason(package_name)
+        if reason_code:
+            msg = "System app; cannot overwrite." if reason_code == "agent_bar_reason_system" else "Cannot confirm whether installed app is a system app."
+            raise AgentError(msg, reason_code)
         folder = find_dir(package_name + ".")
         if not folder:
-            raise AgentError("\u5c1a\u672a\u5b89\u88c5\u5c31\u8981\u6c42\u6253\u5f00\u3002")
+            raise AgentError("App is not installed yet.", "agent_bar_not_installed")
         launch_installed_folder(folder)
         return emit({"ok": True, "error": "", "opened": package_name})
     except AgentError as error:
-        return emit({"ok": False, "error": bar_public_error(error)})
+        err_msg, err_code, err_args = bar_public_error_parts(error)
+        return emit({"ok": False, "error": err_msg, "msg_code": err_code, "msg_args": err_args})
 
 
 def describe(item, data, email_accounts=None, font_summary=None, map_ready=None):
@@ -2733,90 +2836,138 @@ def describe(item, data, email_accounts=None, font_summary=None, map_ready=None)
     if item["kind"] == "tool" and item["id"] == "email":
         count = len(email_accounts) if isinstance(email_accounts, list) else -1
         if count > 0:
-            detail = "\u5df2\u6dfb\u52a0 %d \u4e2a Hub \u90ae\u7bb1\uff0c\u70b9\u6b64\u67e5\u770b\u6216\u6dfb\u52a0" % count
-            label = "\u7ba1\u7406"
+            detail = "%d Hub email account(s) added; tap to view or add" % count
+            label = "Manage"
+            base["detail_code"] = "tool_email_detail_count"
+            base["detail_args"] = [str(count)]
+            base["action_code"] = "act_manage"
         else:
-            detail = "\u4e00\u952e\u628a QQ / 163 \u7b49\u90ae\u7bb1\u6dfb\u52a0\u5230\u7cfb\u7edf Hub"
-            label = "\u6dfb\u52a0"
+            detail = "One-tap Hub IMAP/SMTP email wizard"
+            label = "Add"
+            base["detail_code"] = "tool_email_detail_empty"
+            base["detail_args"] = []
+            base["action_code"] = "act_add"
         base["state"] = "ready"
         base["detail"] = detail
         base["action_label"] = label
         return base
     if item["kind"] == "tool" and item["id"] == "font":
         if isinstance(font_summary, dict) and font_summary.get("active"):
-            fname = font_summary.get("regular_name") or "\u81ea\u5b9a\u4e49\u5b57\u4f53"
-            detail = "\u5df2\u542f\u7528\u300c%s\u300d\uff0c\u70b9\u6b64\u5207\u6362\u6216\u8fd8\u539f" % fname
-            label = "\u7ba1\u7406"
+            fname = font_summary.get("regular_name") or ""
+            detail = "Active font \"%s\"; tap to switch or restore" % (fname or "Custom Font")
+            label = "Manage"
+            base["detail_code"] = "tool_font_detail_active"
+            base["detail_args"] = [fname]
+            base["action_code"] = "act_manage"
         else:
-            detail = "\u66ff\u6362\u7cfb\u7edf\u4e2d\u6587\u4e3a\u81ea\u5b9a\u4e49 TrueType (.ttf) \u5b57\u4f53"
-            label = "\u8bbe\u7f6e"
+            detail = "Install a custom TrueType (.ttf) Unicode/CJK system font"
+            label = "Setup"
+            base["detail_code"] = "tool_font_detail_stock"
+            base["detail_args"] = []
+            base["action_code"] = "act_setup"
         base["state"] = "ready"
         base["detail"] = detail
         base["action_label"] = label
         return base
     if item["kind"] == "tool" and item["id"] == "bar":
         base["state"] = "ready"
-        base["detail"] = "\u4ece\u624b\u673a\u91cc\u9009\u62e9 .bar \u5e76\u5b89\u88c5"
-        base["action_label"] = "\u5b89\u88c5"
+        base["detail"] = "Pick and sideload a .bar package from device storage"
+        base["action_label"] = "Install"
+        base["detail_code"] = "tool_bar_detail"
+        base["detail_args"] = []
+        base["action_code"] = "act_install"
         return base
     if item["kind"] == "patch":
         item_id = item["id"]
-        up_label = "\u66f4\u65b0"
+        up_label = "Update"
+        up_action_code = "act_update"
         if item_id == "weather":
             if not find_dir("sys.weather.") or not os.path.isfile("/usr/lib/libweatherlib.so.1"):
                 base["state"] = "unavailable"
-                base["detail"] = "\u672a\u68c0\u6d4b\u5230\u7cfb\u7edf\u539f\u88c5\u5929\u6c14\u5e94\u7528\uff08\u82e5\u88ab\u7cbe\u7b80\u5220\u9664\u8bf7\u5148\u6062\u590d sys.weather\uff09"
-                base["action_label"] = "\u7f3a\u539f\u88c5"
+                base["detail"] = "Stock Weather app not found (restore sys.weather first)"
+                base["action_label"] = "Missing"
+                base["detail_code"] = "tool_weather_missing_stock"
+                base["detail_args"] = []
+                base["action_code"] = "act_missing_stock"
                 return base
             files_current = data is not None and weather_files_current(data)
             current = files_current and weather_health()
             present = True if current else weather_files_present()
             if map_ready is False:
-                ok_detail = "\u5df2\u4fee\u590d\u81ea\u5e26\u5929\u6c14\uff08\u542f\u7528\u7cfb\u7edf\u5730\u56fe\u53ef\u63d0\u5347\u5b9a\u4f4d\u7cbe\u5ea6\uff09\uff0c\u70b9\u6b64\u6253\u5f00"
+                ok_detail = "Stock Weather patched (enable Stock Maps for GPS accuracy); tap to open"
+                ok_code = "tool_weather_detail_ok_nomap"
             else:
-                ok_detail = "\u5df2\u4fee\u590d\u81ea\u5e26\u5929\u6c14\uff0c\u70b9\u6b64\u76f4\u63a5\u6253\u5f00"
+                ok_detail = "Stock Weather patched and active; tap to open"
+                ok_code = "tool_weather_detail_ok"
             if files_current and not current:
-                up_detail = "\u540e\u53f0\u5929\u6c14\u670d\u52a1\u672a\u8fd0\u884c\uff0c\u70b9\u6b64\u542f\u52a8\u5e76\u4fee\u590d"
-                up_label = "\u542f\u52a8"
+                up_detail = "Background weather daemon stopped; tap to start"
+                up_code = "tool_weather_detail_stopped"
+                up_label = "Start"
+                up_action_code = "act_start"
             else:
-                up_detail = "\u53d1\u73b0\u65b0\u7248\u5929\u6c14\u4fee\u590d\uff0c\u70b9\u6b64\u66f4\u65b0"
-            abs_detail = "\u4fee\u590d\u81ea\u5e26\u5929\u6c14\u5e94\u7528\uff0c\u70b9\u6b64\u4e00\u952e\u542f\u7528"
-            done_label = "\u6253\u5f00"
+                up_detail = "Updated weather patch available; tap to update"
+                up_code = "tool_weather_detail_upgrade"
+            abs_detail = "Repair stock Weather app; tap to enable"
+            abs_code = "tool_weather_detail_absent"
+            done_label = "Open"
+            done_action_code = "act_open"
         elif item_id == "map":
             if not find_dir("com.tcs.maps."):
                 base["state"] = "unavailable"
-                base["detail"] = "\u672a\u68c0\u6d4b\u5230\u539f\u88c5\u5730\u56fe\uff08AutoRoot V4 \u9ed8\u8ba4 patch.txt \u4f1a\u5220\u9664 com.tcs.maps\uff0c\u9700\u5148\u6062\u590d\u539f\u88c5\u5730\u56fe\uff09"
-                base["action_label"] = "\u7f3a\u539f\u88c5"
+                base["detail"] = "Stock Maps app not found (AutoRoot V4 default patch.txt removes com.tcs.maps)"
+                base["action_label"] = "Missing"
+                base["detail_code"] = "tool_map_missing_stock"
+                base["detail_args"] = []
+                base["action_code"] = "act_missing_stock"
                 return base
             current = map_current(data) if data is not None else map_files_present()
             present = True if current else map_files_present()
-            ok_detail = "\u5df2\u4fee\u590d\u81ea\u5e26\u5730\u56fe\uff0c\u70b9\u6b64\u76f4\u63a5\u6253\u5f00"
+            ok_detail = "Stock Maps patched and active; tap to open"
+            ok_code = "tool_map_detail_ok"
             if present and not current and not _port_open(8768):
-                up_detail = "\u540e\u53f0\u5730\u56fe\u670d\u52a1\u672a\u8fd0\u884c\uff0c\u70b9\u6b64\u542f\u52a8\u5e76\u4fee\u590d"
-                up_label = "\u542f\u52a8"
+                up_detail = "Background map daemon stopped; tap to start"
+                up_code = "tool_map_detail_stopped"
+                up_label = "Start"
+                up_action_code = "act_start"
             else:
-                up_detail = "\u53d1\u73b0\u65b0\u7248\u5730\u56fe\u4fee\u590d\uff0c\u70b9\u6b64\u66f4\u65b0"
-            abs_detail = "\u4fee\u590d\u81ea\u5e26\u5730\u56fe\u5e94\u7528\uff0c\u70b9\u6b64\u4e00\u952e\u542f\u7528"
-            done_label = "\u6253\u5f00"
+                up_detail = "Updated map patch available; tap to update"
+                up_code = "tool_map_detail_upgrade"
+            abs_detail = "Repair stock Maps app; tap to enable"
+            abs_code = "tool_map_detail_absent"
+            done_label = "Open"
+            done_action_code = "act_open"
         else:
             current = voice_current(data) if data is not None else voice_files_present()
             present = True if current else voice_files_present()
-            ok_detail = "\u957f\u6309 0 \u952e\u6216\u8bed\u97f3\u952e\u8bf4\u8bdd\u8f93\u5165\uff0c\u70b9\u6b64\u5207\u6362\u5f15\u64ce"
-            up_detail = "\u53d1\u73b0\u65b0\u7248\u8bed\u97f3\u670d\u52a1\uff0c\u70b9\u6b64\u66f4\u65b0"
-            abs_detail = "\u6062\u590d\u952e\u76d8\u8bed\u97f3\u8f93\u5165\uff0c\u70b9\u6b64\u542f\u7528"
-            done_label = "\u8bbe\u7f6e"
+            ok_detail = "Hold 0 key or Voice key to dictate; tap to configure engine"
+            ok_code = "tool_voice_detail_ok"
+            up_detail = "Updated voice service available; tap to update"
+            up_code = "tool_voice_detail_upgrade"
+            abs_detail = "Restore keyboard dictation service; tap to enable"
+            abs_code = "tool_voice_detail_absent"
+            done_label = "Setup"
+            done_action_code = "act_setup"
         if current:
             base["state"] = "installed"
             base["detail"] = ok_detail
             base["action_label"] = done_label
+            base["detail_code"] = ok_code
+            base["detail_args"] = []
+            base["action_code"] = done_action_code
         elif present:
             base["state"] = "upgrade"
             base["detail"] = up_detail
             base["action_label"] = up_label
+            base["detail_code"] = up_code
+            base["detail_args"] = []
+            base["action_code"] = up_action_code
         else:
             base["state"] = "absent"
             base["detail"] = abs_detail
-            base["action_label"] = "\u542f\u7528"
+            base["action_label"] = "Enable"
+            base["detail_code"] = abs_code
+            base["detail_args"] = []
+            base["action_code"] = "act_enable"
         return base
     current = installed_version(item["package_name"])
     installed = find_dir(item["package_name"] + ".")
@@ -2824,35 +2975,55 @@ def describe(item, data, email_accounts=None, font_summary=None, map_ready=None)
     base["external_ready"] = True if (item.get("bundled") or data is not None) else False
     if not current:
         base["state"] = "absent"
+        base["detail_args"] = []
         if item.get("bundled"):
-            base["action_label"] = "\u5b89\u88c5"
-            base["detail"] = "\u79bb\u7ebf\u5185\u7f6e\u5305\uff0c\u70b9\u6b64\u4e00\u952e\u5b89\u88c5"
+            base["action_label"] = "Install"
+            base["action_code"] = "act_install"
+            base["detail"] = "Bundled offline package; tap to install"
+            base["detail_code"] = "tool_app_bundled_absent"
         elif data is not None:
-            base["action_label"] = "\u5b89\u88c5"
-            base["detail"] = "\u5df2\u68c0\u6d4b\u5230\u5b89\u88c5\u5305\uff0c\u70b9\u6b64\u5b89\u88c5"
+            base["action_label"] = "Install"
+            base["action_code"] = "act_install"
+            base["detail"] = "Installer detected in Downloads; tap to install"
+            base["detail_code"] = "tool_app_external_ready"
         else:
             ext = item.get("external_filename") or item["id"]
-            base["action_label"] = "\u8bf4\u660e"
-            base["detail"] = "\u8bf7\u5c06 %s \u653e\u5165 downloads \u76ee\u5f55" % ext
+            base["action_label"] = "Guide"
+            base["action_code"] = "act_guide"
+            base["detail"] = "Place %s into the device downloads folder" % ext
+            base["detail_code"] = "tool_app_external_missing"
+            base["detail_args"] = [ext]
         return base
     if version_key(current) == version_key(item["version"]):
         base["state"] = "installed"
-        base["detail"] = "\u5df2\u5b89\u88c5 v" + current + "\uff0c\u70b9\u6b64\u6253\u5f00"
-        base["action_label"] = "\u6253\u5f00"
+        base["detail"] = "Installed v%s; tap to open" % current
+        base["detail_code"] = "tool_app_installed"
+        base["detail_args"] = [current]
+        base["action_label"] = "Open"
+        base["action_code"] = "act_open"
         return base
     if version_key(current) > version_key(item["version"]):
         base["state"] = "newer_on_phone"
-        base["detail"] = "\u5df2\u5b89\u88c5\u66f4\u65b0\u7248\u672c v" + current + "\uff0c\u70b9\u6b64\u6253\u5f00"
-        base["action_label"] = "\u6253\u5f00"
+        base["detail"] = "Newer version v%s installed; tap to open" % current
+        base["detail_code"] = "tool_app_newer"
+        base["detail_args"] = [current]
+        base["action_label"] = "Open"
+        base["action_code"] = "act_open"
         return base
     base["state"] = "upgrade"
     if not item.get("bundled") and data is None:
         ext = item.get("external_filename") or item["id"]
-        base["detail"] = "\u53ef\u5347\u7ea7\u5230 v%s\uff0c\u8bf7\u5c06\u65b0\u7248 %s \u653e\u5165 downloads \u76ee\u5f55" % (item["version"], ext)
-        base["action_label"] = "\u8bf4\u660e"
+        base["detail"] = "Update available v%s; place %s into downloads" % (item["version"], ext)
+        base["detail_code"] = "tool_app_upgrade_external"
+        base["detail_args"] = [item["version"], ext]
+        base["action_label"] = "Guide"
+        base["action_code"] = "act_guide"
     else:
-        base["detail"] = "\u53ef\u4ece v" + current + " \u5347\u7ea7\u5230 v" + item["version"]
-        base["action_label"] = "\u66f4\u65b0"
+        base["detail"] = "Upgrade v%s -> v%s" % (current, item["version"])
+        base["detail_code"] = "tool_app_upgrade"
+        base["detail_args"] = [current, item["version"]]
+        base["action_label"] = "Update"
+        base["action_code"] = "act_update"
     return base
 
 
@@ -3105,15 +3276,23 @@ def _install_bar_bytes(data, package_name, version, manifest_name):
         _cleanup_tree(folder)
 
 
-def install_patch_archive(name, data, allowed_members, subdirs, verify_fn, script_args=()):
+def install_patch_archive(name, data, allowed_members, subdirs, verify_fn, script_args=(), i18n_prefix=""):
     folder = BASE + "/" + name + "-src"
     mkdir(folder)
     for sub in subdirs:
         mkdir(folder + "/" + sub)
+    if i18n_prefix:
+        mkdir(folder + "/" + i18n_prefix.rstrip("/"))
     archive = zipfile.ZipFile(io.BytesIO(data))
     names = archive.namelist()
-    if set(names) != set(allowed_members):
+    allowed = set(allowed_members)
+    if len(set(names)) != len(names) or not allowed.issubset(set(names)):
         raise AgentError(name + "_package_changed")
+    if i18n_prefix and (i18n_prefix + "en.json") not in names:
+        raise AgentError(name + "_package_changed")
+    for member in names:
+        if member not in allowed and not _i18n_member_ok(member, i18n_prefix):
+            raise AgentError(name + "_package_changed")
     for member in names:
         target = folder + "/" + member
         write_file(target, archive.read(member), 0o700)
@@ -3134,6 +3313,7 @@ def install_weather(data):
         ("device",),
         weather_files_current,
         ("--toolbox-checks-health",),
+        i18n_prefix="device/i18n/",
     )
     wait_for_weather()
 
@@ -3146,6 +3326,7 @@ def install_map(data):
          "device/patch_host.py", "device/set_prefs.py", "device/start.sh"},
         ("device",),
         map_current,
+        i18n_prefix="i18n/",
     )
 
 
@@ -3157,6 +3338,7 @@ def install_voice(data):
          "phone/point_dragon.py", "phone/start_local.sh", "phone/addon-start.sh"},
         ("phone",),
         voice_current,
+        i18n_prefix="phone/i18n/",
     )
 
 
@@ -3356,7 +3538,9 @@ def main():
             extra["root_bridge_needs_reboot"] = True
         if failed_items:
             err_parts = ["%s(%s)" % (f["title"], f["error"]) for f in failed_items]
-            return result(False, rows, "\u90e8\u5206\u9879\u76ee\u672a\u5b8c\u6210\uff1a" + "\u3001".join(err_parts), accounts, font_summary, extra=extra)
+            extra["msg_code"] = "agent_install_partial"
+            extra["msg_args"] = [", ".join(err_parts)]
+            return result(False, rows, "Some items did not finish: " + ", ".join(err_parts), accounts, font_summary, extra=extra)
         return result(True, rows, "", accounts, font_summary, extra=extra)
     if action == "open" and len(sys.argv) == 3:
         return open_item(items, sys.argv[2])
@@ -3374,6 +3558,7 @@ if __name__ == "__main__":
             rows, accounts, font_summary = snapshot_full(load_catalog())
         except Exception:
             rows = []
-        sys.exit(result(False, rows, str(error), accounts, font_summary))
+        extra = {"msg_code": error.code, "msg_args": error.msg_args} if error.code else None
+        sys.exit(result(False, rows, str(error), accounts, font_summary, extra=extra))
     except Exception as error:
         sys.exit(result(False, [], "agent_failed:%s" % error))

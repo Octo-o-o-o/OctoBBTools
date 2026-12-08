@@ -8,12 +8,58 @@ NavigationPane {
     Menu.definition: MenuDefinition {
         actions: [
             ActionItem {
-                title: "\u5173\u4e8e OctoLab"
+                title: nav.t1("lang_menu", nav.currentLangLabel())
+                shortcuts: [ Shortcut { key: "L" } ]
+                onTriggered: {
+                    nav.reloadLangModel()
+                    langSheet.open()
+                }
+            },
+            ActionItem {
+                title: nav.t("about_action")
                 imageSource: "asset:///icons/ic_about.png"
                 shortcuts: [ Shortcut { key: "A" } ]
                 onTriggered: nav.showAbout()
             }
         ]
+    }
+
+    function t(key) {
+        var _r = i18n.revision
+        return i18n.tr(key)
+    }
+
+    function t1(key, a0) {
+        var _r = i18n.revision
+        return i18n.tr1(key, String(a0))
+    }
+
+    function currentLangLabel() {
+        var _r = i18n.revision
+        var list = i18n.availableLanguages
+        for (var i = 0; i < list.length; ++i) {
+            if (list[i].code === i18n.language) {
+                return list[i].name || list[i].code
+            }
+        }
+        return i18n.tr("lang_auto")
+    }
+
+    function reloadLangModel() {
+        langModel.clear()
+        var list = i18n.availableLanguages
+        var rows = []
+        for (var i = 0; i < list.length; ++i) {
+            var item = list[i]
+            var active = (item.code === i18n.language)
+            rows.push({
+                code: item.code,
+                rawName: item.name,
+                title: (active ? "* " : "") + item.name,
+                subtitle: item.code === "auto" ? "" : item.code
+            })
+        }
+        langModel.append(rows)
     }
 
     function showVoice() {
@@ -62,7 +108,7 @@ NavigationPane {
 
         actions: [
             ActionItem {
-                title: "\u4e00\u952e\u5b89\u88c5"
+                title: nav.t("btn_install_all")
                 imageSource: "asset:///icons/ic_install.png"
                 ActionBar.placement: ActionBarPlacement.OnBar
                 enabled: !tools.working && tools.canInstallAll
@@ -70,7 +116,7 @@ NavigationPane {
                 onTriggered: tools.installAll()
             },
             ActionItem {
-                title: "\u5237\u65b0\u72b6\u6001"
+                title: nav.t("btn_refresh_status")
                 imageSource: "asset:///icons/ic_refresh.png"
                 ActionBar.placement: ActionBarPlacement.OnBar
                 enabled: !tools.working
@@ -78,28 +124,28 @@ NavigationPane {
                 onTriggered: tools.refresh()
             },
             ActionItem {
-                title: "\u8bed\u97f3\u8f93\u5165"
+                title: nav.t("btn_voice_input")
                 imageSource: "asset:///icons/ic_voice.png"
                 enabled: !tools.busy
                 shortcuts: [ Shortcut { key: "V" } ]
                 onTriggered: nav.showVoice()
             },
             ActionItem {
-                title: "\u7cfb\u7edf\u90ae\u7bb1"
+                title: nav.t("btn_system_email")
                 imageSource: "asset:///icons/ic_email.png"
                 enabled: !tools.busy
                 shortcuts: [ Shortcut { key: "E" } ]
                 onTriggered: nav.showEmail()
             },
             ActionItem {
-                title: "\u7cfb\u7edf\u5b57\u4f53"
+                title: nav.t("btn_system_font")
                 imageSource: "asset:///icons/ic_font.png"
                 enabled: !tools.busy
                 shortcuts: [ Shortcut { key: "F" } ]
                 onTriggered: nav.showFont()
             },
             ActionItem {
-                title: "\u5b89\u88c5 BAR"
+                title: nav.t("btn_install_bar")
                 imageSource: "asset:///icons/ic_install.png"
                 enabled: !tools.busy
                 shortcuts: [ Shortcut { key: "B" } ]
@@ -109,9 +155,9 @@ NavigationPane {
 
         Container {
             Header {
-                title: "全部工具"
-                subtitle: tools.activeAction === "install-all" ? "正在一键安装…"
-                        : tools.activeAction === "inspect" ? "正在检测…" : tools.readySummary
+                title: nav.t("tools_all_title")
+                subtitle: tools.activeAction === "install-all" ? nav.t("tools_installing_all")
+                        : tools.activeAction === "inspect" ? nav.t("tools_inspecting") : tools.readySummary
             }
 
             Label {
@@ -130,7 +176,10 @@ NavigationPane {
                 property string activeItemId: tools.activeItemId
                 property bool busy: tools.busy
                 property bool refreshing: tools.refreshing
+                property int langRev: i18n.revision
 
+                function trKey(rev, key) { return i18n.tr(key) }
+                function tr1Key(rev, key, a0) { return i18n.tr1(key, String(a0)) }
                 function activateItem(path) { tools.activate(path) }
                 function reinstallItem(path) { tools.reinstallItem(path) }
                 onTriggered: tools.activate(indexPath)
@@ -151,7 +200,7 @@ NavigationPane {
                                 ActionSet {
                                     title: ListItemData.title
                                     ActionItem {
-                                        title: "重新修复 / 重装"
+                                        title: row.ListItem.view.trKey(row.ListItem.view.langRev, "tools_action_reinstall")
                                         imageSource: "asset:///icons/ic_restart.png"
                                         enabled: !row.isTool && !row.ListItem.view.busy && !row.ListItem.view.refreshing
                                                 && ListItemData.state !== "checking" && ListItemData.state !== "newer_on_phone"
@@ -191,8 +240,11 @@ NavigationPane {
                                         visible: !row.inProgress
                                         enabled: !row.ListItem.view.busy && ListItemData.state !== "checking"
                                                 && (!row.ListItem.view.refreshing || row.isTool || ListItemData.state === "unavailable")
-                                        text: ListItemData.state === "checking" && row.ListItem.view.refreshing ? "检测中"
-                                                : ListItemData.state === "unavailable" ? "说明" : ListItemData.action_label
+                                        text: ListItemData.state === "checking" && row.ListItem.view.refreshing
+                                                ? row.ListItem.view.trKey(row.ListItem.view.langRev, "tools_checking_detail")
+                                                : ListItemData.state === "unavailable"
+                                                ? row.ListItem.view.trKey(row.ListItem.view.langRev, "tools_guide")
+                                                : ListItemData.action_label
                                         horizontalAlignment: HorizontalAlignment.Fill
                                         verticalAlignment: VerticalAlignment.Center
                                         onClicked: row.ListItem.view.activateItem(row.ListItem.indexPath)
@@ -204,7 +256,7 @@ NavigationPane {
                                         verticalAlignment: VerticalAlignment.Center
                                         preferredWidth: ui.du(5)
                                         preferredHeight: ui.du(5)
-                                        accessibility.name: ListItemData.title + "，处理中"
+                                        accessibility.name: row.ListItem.view.tr1Key(row.ListItem.view.langRev, "tools_accessibility_busy", ListItemData.title)
                                     }
                                 }
                             }
@@ -242,10 +294,43 @@ NavigationPane {
         },
         SystemDialog {
             id: browserGuideDialog
-            title: "\u5982\u4f55\u5b89\u88c5 BB-Chromium"
-            body: "BB-Chromium \u5b89\u88c5\u5305\u7ea6 60 MB\uff0c\u4e3a\u4fdd\u6301\u5de5\u5177\u7bb1\u8f7b\u5de7\uff0c\u672a\u5185\u7f6e\u5728\u672c\u5305\u4e2d\u3002\n\n\u8bf7\u4ece\u5b98\u7f51\u4e0b\u8f7d bb10-browser.bar \u5e76\u590d\u5236\u5230\u624b\u673a\u7684 downloads \u76ee\u5f55\uff0c\u7136\u540e\u56de\u5230\u8fd9\u91cc\u70b9\u51fb\u201cBB-Chromium\u201d\u5373\u53ef\u4e00\u952e\u79bb\u7ebf\u5b89\u88c5\u3002"
-            confirmButton.label: "\u77e5\u9053\u4e86"
+            title: nav.t("browser_guide_title")
+            body: nav.t("browser_guide_body")
+            confirmButton.label: nav.t("btn_ok")
             cancelButton.label: ""
+        },
+        Sheet {
+            id: langSheet
+            Page {
+                titleBar: TitleBar {
+                    title: nav.t("lang_title")
+                    dismissAction: ActionItem {
+                        title: nav.t("btn_close")
+                        onTriggered: langSheet.close()
+                    }
+                }
+                ListView {
+                    dataModel: ArrayDataModel { id: langModel }
+                    onTriggered: {
+                        var item = langModel.data(indexPath)
+                        if (item && item.code) {
+                            i18n.setLanguage(item.code)
+                            langSheet.close()
+                            toast.body = nav.t1("lang_switched", item.rawName)
+                            toast.show()
+                        }
+                    }
+                    listItemComponents: [
+                        ListItemComponent {
+                            type: ""
+                            StandardListItem {
+                                title: ListItemData.title
+                                description: ListItemData.subtitle
+                            }
+                        }
+                    ]
+                }
+            }
         }
     ]
 
@@ -267,5 +352,7 @@ NavigationPane {
         tools.browserGuideNeeded.connect(function() {
             browserGuideDialog.show()
         })
+        i18n.languageChanged.connect(nav.reloadLangModel)
+        nav.reloadLangModel()
     }
 }

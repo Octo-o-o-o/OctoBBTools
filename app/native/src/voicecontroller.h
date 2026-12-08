@@ -8,6 +8,8 @@
 #include <QTimer>
 #include <QVariantMap>
 
+class I18n;
+
 class VoiceController : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString statusText READ statusText NOTIFY changed)
@@ -21,7 +23,7 @@ class VoiceController : public QObject {
     Q_PROPERTY(QString model READ model NOTIFY loaded)
 
 public:
-    explicit VoiceController(QObject *parent = 0);
+    explicit VoiceController(I18n *i18n = 0, QObject *parent = 0);
 
     QString statusText() const { return m_statusText; }
     QString keyHint() const { return m_keyHint; }
@@ -45,17 +47,23 @@ signals:
 private slots:
     void onFinished(QNetworkReply *reply);
     void onTimeout();
+    void onLanguageChanged();
 
 private:
+    QString trKey(const char *key) const;
     void begin(const QString &action);
-    void finish(const QString &notice);
+    void finish(const QString &noticeKey);
     void applyMap(const QVariantMap &map);
     QNetworkRequest requestFor(const QString &url) const;
 
+    I18n *m_i18n;
     QNetworkAccessManager m_network;
     QNetworkReply *m_reply;
     QTimer m_timer;
     QString m_action;
+    QString m_statusKey;
+    QString m_keyHintKey;
+    QString m_noticeKey;
     QString m_statusText;
     QString m_keyHint;
     QString m_notice;

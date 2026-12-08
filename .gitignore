@@ -4,6 +4,7 @@ app/native/assets/catalog.json
 app/native/assets/packages/
 website/dist/
 website/.wrangler/
+.wrangler/
 docs/recordings/
 __pycache__/
 *.pyc

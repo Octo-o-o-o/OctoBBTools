@@ -4,19 +4,30 @@ Page {
     id: barRoot
 
     function formatInstalled() {
+        var _r = i18n.revision
         if (!tools.barInstalledVersion || tools.barInstalledVersion.length === 0) {
-            return "\u624b\u673a\u672a\u5b89\u88c5"
+            return i18n.tr("bar_installed_none")
         }
-        return "\u624b\u673a\u5df2\u88c5 " + tools.barInstalledVersion
+        return i18n.tr1("bar_installed_ver", tools.barInstalledVersion)
+    }
+
+    function t(key) {
+        var _r = i18n.revision
+        return i18n.tr(key)
+    }
+
+    function t2(key, a0, a1) {
+        var _r = i18n.revision
+        return i18n.tr2(key, String(a0), String(a1))
     }
 
     titleBar: TitleBar {
-        title: "\u5b89\u88c5 BAR"
+        title: barRoot.t("bar_page_title")
     }
 
     actions: [
         ActionItem {
-            title: "\u5237\u65b0\u5217\u8868"
+            title: barRoot.t("btn_refresh")
             imageSource: "asset:///icons/ic_refresh.png"
             ActionBar.placement: ActionBarPlacement.OnBar
             enabled: !tools.busy
@@ -24,7 +35,7 @@ Page {
             onTriggered: tools.refreshBar()
         },
         ActionItem {
-            title: "\u6d4f\u89c8\u6587\u4ef6"
+            title: barRoot.t("bar_browse_btn")
             imageSource: "asset:///icons/ic_install.png"
             ActionBar.placement: ActionBarPlacement.OnBar
             enabled: !tools.busy
@@ -94,7 +105,7 @@ Page {
                     topMargin: 4
                 }
                 Label {
-                    text: "\u7248\u672c " + tools.barVersion + " \u00b7 " + tools.barSizeText
+                    text: barRoot.t2("bar_version_size", tools.barVersion, tools.barSizeText)
                     textFormat: TextFormat.Plain
                     textStyle.color: Color.create("#555B55")
                     textStyle.fontSize: FontSize.XXSmall
@@ -126,7 +137,7 @@ Page {
                 }
                 Label {
                     visible: tools.barPackage == "com.octoooo.octobbtools" && tools.barCanInstall
-                    text: "覆盖安装工具箱后，当前界面可能会被系统换掉。"
+                    text: barRoot.t("bar_self_reinstall_warn")
                     multiline: true
                     textFormat: TextFormat.Plain
                     textStyle.color: Color.create("#9E4B2E")
@@ -139,7 +150,7 @@ Page {
                     enabled: !tools.busy
                     horizontalAlignment: HorizontalAlignment.Fill
                     topMargin: 10
-                    text: tools.barState == "installed" ? "\u8986\u76d6\u5b89\u88c5" : "\u5b89\u88c5"
+                    text: tools.barState == "installed" ? barRoot.t("bar_btn_overwrite") : barRoot.t("bar_btn_install")
                     onClicked: tools.installSelectedBar()
                 }
                 Button {
@@ -147,7 +158,7 @@ Page {
                     enabled: !tools.busy
                     horizontalAlignment: HorizontalAlignment.Fill
                     topMargin: 8
-                    text: "\u6253\u5f00"
+                    text: barRoot.t("bar_btn_open")
                     onClicked: tools.openSelectedBar()
                 }
             }

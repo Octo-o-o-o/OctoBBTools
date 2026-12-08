@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include "supportcontroller.h"
 #include "toolscontroller.h"
 #include "voicecontroller.h"
@@ -45,9 +46,14 @@ int main(int argc, char **argv)
             bb::cascades::Color::fromARGB(0xff9E4B2E),
             bb::cascades::Color::fromARGB(0xffB76546));
     }
-    ToolsController tools(&app);
-    VoiceController voice(&app);
-    SupportController support(&app);
+    I18n i18n(QString("OctoLab"), QString("OctoBBTools"), &app);
+    const QString appI18n = QCoreApplication::applicationDirPath() + "/assets/i18n";
+    const QString altI18n = QCoreApplication::applicationDirPath() + "/../assets/i18n";
+    const QString i18nDir = QDir(appI18n).exists() ? appI18n : altI18n;
+    i18n.loadFromDirectory(i18nDir);
+    ToolsController tools(&i18n, &app);
+    VoiceController voice(&i18n, &app);
+    SupportController support(&i18n, &app);
 
     bb::cascades::QmlDocument *document = bb::cascades::QmlDocument::create("asset:///main.qml").parent(&app);
     if (!document || document->hasErrors()) {
@@ -64,6 +70,7 @@ int main(int argc, char **argv)
         }
         return 1;
     }
+    document->documentContext()->setContextProperty("i18n", &i18n);
     document->documentContext()->setContextProperty("tools", &tools);
     document->documentContext()->setContextProperty("voice", &voice);
     document->documentContext()->setContextProperty("support", &support);

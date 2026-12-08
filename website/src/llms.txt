@@ -1,0 +1,30 @@
+# OctoBBTools
+
+> All-in-one toolkit for BlackBerry 10 (Q10, Q20 / Classic, Passport on OS 10.3.3.3216 with AutoRoot V4), created by OctoLab (千手实验室).
+
+- Official Website (Chinese): https://bbtools.octoooo.com/
+- Official Website (English): https://bbtools.octoooo.com/en/
+- GitHub Repository: https://github.com/Octo-o-o-o/OctoBBTools
+- Direct BAR Download: https://bbtools.octoooo.com/downloads/octobbtools.bar
+- Release Metadata JSON: https://bbtools.octoooo.com/downloads/release.json
+- Checksums (SHA-256): https://bbtools.octoooo.com/downloads/SHA256SUMS.txt
+- License: PolyForm Noncommercial 1.0.0 (free for personal noncommercial use; commercial license via octoooo@octoooo.com)
+
+## Built-in Capabilities (Zero Extra Home-Screen Icons)
+- **Stock Weather**: Restores live forecasts and lock-screen weather cards on BlackBerry 10 across reboots without external accounts.
+- **Stock Maps**: Restores location, search autocomplete, and multi-route navigation (WGS-84 GPS-aligned Amap tiles in China; Bing Maps abroad; zero API keys; one-tap stock backup restore).
+- **Voice Input**: Hold physical keyboard key 0 (or Voice key / mic on Passport) in any text field to dictate; free Microsoft Edge backend built in, plus DeepSeek, Azure, or custom OpenAI-compatible endpoints.
+- **Hub Email**: Add mailboxes (QQ, 163, 126, Yeah, Sina, Aliyun, 139, 189, Sohu, iCloud, Gmail, major enterprise mail, custom IMAP/SMTP) straight to BlackBerry Hub on-device.
+- **System Font**: Pick any TrueType (.ttf) CJK font from internal storage or SD card with automatic SFNT alignment, zero read-only `/base` modification, and one-tap restore to stock Hei.
+- **Install BAR**: Sideload user `.bar` packages from Downloads or SD card on-device with package/version review and system-app protection.
+
+## Companion Apps
+- **BB10 Call Recorder** (bundled offline, zero network permissions): https://github.com/Octo-o-o-o/bb10-call-recorder
+- **BB10 VoLTE** (bundled offline, companion manager): https://bb10-volte.octoooo.com/
+- **BB10 Authenticator** (bundled offline, zero network & zero root at runtime, TOTP/HOTP 2FA): https://github.com/Octo-o-o-o/bb10-authenticator
+- **BB-Chromium 120** (optional external BAR, Chromium 120 browser for BB10): https://github.com/Octo-o-o-o/BB-Chromium
+
+## Related OctoLab Projects
+- **OctoLab Studio**: https://octoooo.com/
+- **BB10 VoLTE (Stock BB10 OS 10.3.3)**: https://bb10-volte.octoooo.com/
+- **Qcom VoLTE (BlackBerry Passport & Priv Android 11 / 12)**: https://qcom-volte.octoooo.com/

@@ -4,7 +4,7 @@
 
 > **常用的直接用，大的按需装。**
 
-六项系统级能力（天气、地图、语音输入、系统邮箱、系统字体、安装 BAR）全部内置在 `OctoBBTools` 中，不增加主屏幕零散图标；四款独立应用里，轻量包（通话录音、BB10 VoLTE、BB10 验证器）随 BAR 内置离线安装，仅体积约 60.9 MiB 的「BB-Chromium」浏览器（`com.octoooo.bb10browser` `2.2.0.4`）按需外部安装。安装 BAR 只处理用户应用，不覆盖系统包。
+六项系统级能力（天气、地图、语音输入、系统邮箱、系统字体、安装 BAR）全部内置在 `OctoBBTools` 中，不增加主屏幕零散图标；四款独立应用里，轻量包（通话录音、BB10 VoLTE、BB10 验证器）随 BAR 内置离线安装，仅体积约 60.9 MiB 的「BB-Chromium」浏览器（`com.octoooo.bb10browser` `2.2.0.5`）按需外部安装。安装 BAR 只处理用户应用，不覆盖系统包。
 
 ## 目录与打包策略（Schema v2）
 
@@ -19,9 +19,9 @@
 | `font` | 系统字体 | 内置功能 | `tool` | 内置 | **内置** | **内置中文系统字体引擎**：校验 `.ttf` 结构、对齐 SFNT `name` 表（`Monotype Hei GB18030`）、落盘 `/var/octobbtools_fonts` 并通过 QNX `ln -sPf` 挂载至 `MHeiM/MHeiB`（零改 `/base`），支持常规+可选独立粗体、开机只挂字体链接；已在运行时只重启 `/bin/cascades /dev/cascades` 并等待启动器拉起新进程，再重启设置与 Hub |
 | `bar` | 安装 BAR | 内置功能 | `tool` | 内置 | **内置** | 扫描本机 `.bar` 或用文件选择器另选，读取清单后经现有 Root 安装器安装。用户应用允许新装、升版、同版和降版，已安装可打开；拒绝 `sys.`、`com.tcs.maps`，以及目录位于 `/base` 或 `/radio` 的系统应用 |
 | `recorder` | 通话录音 | 扩展应用 | `app` | ~289 KB | **内置** | 离线一键安装/升级/打开 `com.octoooo.bb10recorder`（`0.1.0.3`） |
-| `volte` | BB10 VoLTE | 扩展应用 | `app` | ~678 KB | **内置** | 离线一键安装/升级/打开 `com.octoooo.bb10volte`（`0.2.8.0`，仅登记应用，不修改 `/radio`） |
+| `volte` | BB10 VoLTE | 扩展应用 | `app` | ~682 KB | **内置** | 离线一键安装/升级/打开 `com.octoooo.bb10volte`（`0.2.9.0`，仅登记应用，不修改 `/radio`） |
 | `auth` | BB10 验证器 | 扩展应用 | `app` | ~107 KB | **内置** | 离线一键安装/升级/打开 `com.octoooo.bb10auth`（`1.0.0.3`，独立桌面图标、零联网/运行时免 Root 两步验证客户端，兼容谷歌验证器迁移码与休眠锁定） |
-| `browser` | BB-Chromium | 扩展应用 | `app` | ~60.9 MiB | **外部大包** | `com.octoooo.bb10browser`（`2.2.0.4`，完整多媒体/全屏视频/下载管理/原生文件上传），放入 `/accounts/1000/shared/downloads/bb10-browser.bar` 后校验 SHA-256 安装 |
+| `browser` | BB-Chromium | 扩展应用 | `app` | ~60.9 MiB | **外部大包** | `com.octoooo.bb10browser`（`2.2.0.5`，完整多媒体/全屏视频/下载管理/原生文件上传），放入 `/accounts/1000/shared/downloads/bb10-browser.bar` 后校验 SHA-256 安装 |
 
 ## 页面结构（Cascades 1.4 · `VisualStyle::Bright`）
 

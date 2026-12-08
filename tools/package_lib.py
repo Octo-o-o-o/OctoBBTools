@@ -4,6 +4,7 @@ from __future__ import print_function
 import hashlib
 import io
 import os
+import re
 import zipfile
 from pathlib import Path
 
@@ -102,8 +103,8 @@ SOURCES = (
         "bundled": False,
         "external_filename": "bb10-browser.bar",
         "invoke_target": "com.octoooo.bb10browser.open",
-        "pinned_version": "2.2.0.4",
-        "pinned_sha256": "fca06878f982dce394a79c4b62519d36750308095068f4aba7476a6c47ede74e",
+        "pinned_version": "2.2.0.5",
+        "pinned_sha256": "5dd3bb9b371fae13ffafabcfa277ac0ea681a6538f75e4b59bf8c5e8ffef20ec",
         "fallback_path": ROOT / "dist" / "packages" / "browser",
         "path": Path(r"C:\LifeSpace\bb10-browser-repair\dist\bb10-browser.bar"),
     },
@@ -159,17 +160,18 @@ if [ ! -x /proc/boot/pathtrust ]; then
     exit 1
 fi
 
-mkdir -p "$BASE" /var/addons/bb10-voice-input/init
-chmod 755 "$BASE" /var/addons /var/addons/bb10-voice-input /var/addons/bb10-voice-input/init
+mkdir -p "$BASE" "$BASE/i18n" /var/addons/bb10-voice-input/init
+chmod 755 "$BASE" "$BASE/i18n" /var/addons /var/addons/bb10-voice-input /var/addons/bb10-voice-input/init
 chmod 644 "$BASE"/prompts-*.cfg 2>/dev/null || true
 
 cp "$HERE/phone/local_gateway.py" "$BASE/local_gateway.py"
 cp "$HERE/phone/edge_client.py" "$BASE/edge_client.py"
 cp "$HERE/phone/point_dragon.py" "$BASE/point_dragon.py"
 cp "$HERE/phone/start_local.sh" "$BASE/start_local.sh"
+cp "$HERE/phone/i18n/"*.json "$BASE/i18n/"
 cp "$HERE/phone/addon-start.sh" /var/addons/bb10-voice-input/init/start.sh
 
-chmod 644 "$BASE/local_gateway.py" "$BASE/edge_client.py" "$BASE/point_dragon.py"
+chmod 644 "$BASE/local_gateway.py" "$BASE/edge_client.py" "$BASE/point_dragon.py" "$BASE/i18n/"*.json
 chmod 755 "$BASE/start_local.sh" /var/addons/bb10-voice-input/init/start.sh
 
 /proc/boot/pathtrust "!$BASE/local_gateway.py" || exit 1
@@ -287,11 +289,11 @@ def ensure_invoke_target(data, entry_name, target_key, label, icon, uri_filter):
                     text = payload.decode("utf-8")
                     newline = "\r\n" if "\r\n" in text else "\n"
                     text = text.replace("\r\n", "\n")
-                    entry = "Entry-Point-Name: %s\n" % entry_name
-                    if entry not in text or "\nArchive-Asset-Name:" not in text:
+                    entry_match = re.search(r"^Entry-Point-Name:[^\n]*\n", text, re.M)
+                    if not entry_match or "\nArchive-Asset-Name:" not in text:
                         raise ValueError("manifest has no entry point: %s" % entry_name)
                     if "Entry-Point-Key: e1\n" not in text:
-                        text = text.replace(entry, entry + "Entry-Point-Key: e1\n", 1)
+                        text = text.replace(entry_match.group(0), entry_match.group(0) + "Entry-Point-Key: e1\n", 1)
                     invoke = (
                         "\nInvoke-Target-Key: %s\n"
                         "Invoke-Target-Label: %s\n"
@@ -332,8 +334,13 @@ def zip_entry(name, data):
 
 def weather_payload():
     files = {}
+    ordered = list(WEATHER_FILES)
     for name in WEATHER_FILES:
         files[name] = read_bytes(WEATHER / name.replace("/", os.sep)).replace(b"\r\n", b"\n")
+    for p in sorted((WEATHER / "device" / "i18n").glob("*.json")):
+        arc = "device/i18n/%s" % p.name
+        ordered.append(arc)
+        files[arc] = read_bytes(p).replace(b"\r\n", b"\n")
     script = files["install.sh"]
     if b"/var/addons/bb10-weather/init/start.sh" not in script:
         raise ValueError("weather install.sh missing /var/addons starter")
@@ -341,7 +348,7 @@ def weather_payload():
         raise ValueError("weather install.sh must not inject root helper hooks into /var/rootdata/install.sh")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        for name in WEATHER_FILES:
+        for name in ordered:
             info, data = zip_entry(name, files[name])
             archive.writestr(info, data)
     return buffer.getvalue()
@@ -349,9 +356,14 @@ def weather_payload():
 
 def map_payload():
     files = {}
+    ordered = list(MAP_FILES)
     for name in MAP_FILES:
         source = ROOT / "tools/map/map_shim.py" if name == "device/map_shim.py" else MAPS / name
         files[name] = read_bytes(source).replace(b"\r\n", b"\n")
+    for p in sorted((ROOT / "tools" / "map" / "i18n").glob("*.json")):
+        arc = "i18n/%s" % p.name
+        ordered.append(arc)
+        files[arc] = read_bytes(p).replace(b"\r\n", b"\n")
     script = files["install.sh"]
     if b"/var/addons/bb10-map/init/start.sh" not in script:
         raise ValueError("map install.sh missing /var/addons starter")
@@ -361,7 +373,7 @@ def map_payload():
         raise ValueError("map install.sh must not touch /radio/")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        for name in MAP_FILES:
+        for name in ordered:
             info, data = zip_entry(name, files[name])
             archive.writestr(info, data)
     return buffer.getvalue()
@@ -369,8 +381,13 @@ def map_payload():
 
 def voice_payload():
     files = {"install.sh": VOICE_INSTALL_SH.replace("\r\n", "\n").encode("utf-8")}
+    ordered = list(VOICE_FILES)
     for dest, src in VOICE_SOURCE_FILES:
         files[dest] = read_bytes(VOICE / src).replace(b"\r\n", b"\n")
+    for p in sorted((VOICE / "i18n").glob("*.json")):
+        arc = "phone/i18n/%s" % p.name
+        ordered.append(arc)
+        files[arc] = read_bytes(p).replace(b"\r\n", b"\n")
     script = files["install.sh"]
     if b"/var/addons/bb10-voice-input/init/start.sh" not in script:
         raise ValueError("voice install.sh missing /var/addons starter")
@@ -380,7 +397,7 @@ def voice_payload():
         raise ValueError("voice install.sh must not touch /radio/")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        for name in VOICE_FILES:
+        for name in ordered:
             info, data = zip_entry(name, files[name])
             archive.writestr(info, data)
     return buffer.getvalue()

@@ -99,62 +99,223 @@ GLQ_CACHE = {}
 GLQ_LAST_CELL_FIX_TS = 0.0
 GLQ_MAX_CACHE = 512
 
-# BB10 Maps POICategory codes (from native/fileset/en-US/n1.dat) -> search keywords
-CATEGORY_KEYWORDS = {
-    "AE": "餐厅",
-    "AEA": "西餐",
-    "AEC": "酒吧",
-    "AED": "中餐",
-    "AEE": "咖啡",
-    "AEF": "快餐",
-    "AEG": "印度菜",
-    "AEH": "意大利菜",
-    "AEI": "日料",
-    "AEJ": "墨西哥菜",
-    "AEK": "披萨",
-    "AEL": "海鲜",
-    "AEM": "素食",
-    "AEYJ": "韩国料理",
-    "AEYP": "泰国菜",
-    "ACC": "加油站",
-    "AIRPORTS": "机场",
-    "AH": "酒店",
-    "AHA": "民宿",
-    "AHB": "露营地",
-    "AHC": "酒店",
-    "AHD": "度假村",
-    "AK": "商场",
-    "AKA": "书店",
-    "AKB": "便利店",
-    "AKC": "百货商场",
-    "AKD": "超市",
-    "AKE": "药店",
-    "AKF": "商店",
-    "AID": "医院",
-    "AIE": "医院",
-    "AIC": "牙科",
-    "AIH": "诊所",
-    "AB": "景点",
-    "ABA": "酒吧",
-    "ABE": "电影院",
-    "ABF": "博物馆",
-    "ABG": "公园",
-    "ABH": "剧院",
-    "ABI": "体育场",
-    "AA": "银行",
-    "AAA": "ATM",
-    "AAB": "银行",
-    "AAC": "银行",
-    "AF": "政府",
-    "AFA": "法院",
-    "AFB": "图书馆",
-    "AFC": "派出所",
-    "AFD": "邮局",
-    "AFE": "学校",
-    "AC": "汽车服务",
-    "ACA": "汽车维修",
-    "ACB": "汽车销售",
+# Built-in English fallback if i18n JSON files are absent.
+_FALLBACK_PACK = {
+    "_meta": {
+        "code": "en",
+        "name": "English",
+        "native_name": "English",
+        "direction": "ltr",
+        "bing_mkt": "en-US",
+        "open_meteo_lang": "en",
+        "arcgis_lang": "EN",
+    },
+    "categories": {
+        "AE": "Restaurant",
+        "AEA": "Western Restaurant",
+        "AEC": "Bar",
+        "AED": "Chinese Restaurant",
+        "AEE": "Coffee",
+        "AEF": "Fast Food",
+        "AEG": "Indian Food",
+        "AEH": "Italian Food",
+        "AEI": "Japanese Food",
+        "AEJ": "Mexican Food",
+        "AEK": "Pizza",
+        "AEL": "Seafood",
+        "AEM": "Vegetarian",
+        "AEYJ": "Korean Food",
+        "AEYP": "Thai Food",
+        "ACC": "Gas Station",
+        "AIRPORTS": "Airport",
+        "AH": "Hotel",
+        "AHA": "Guesthouse",
+        "AHB": "Campground",
+        "AHC": "Hotel",
+        "AHD": "Resort",
+        "AK": "Shopping Mall",
+        "AKA": "Bookstore",
+        "AKB": "Convenience Store",
+        "AKC": "Department Store",
+        "AKD": "Supermarket",
+        "AKE": "Pharmacy",
+        "AKF": "Shop",
+        "AID": "Hospital",
+        "AIE": "Hospital",
+        "AIC": "Dentist",
+        "AIH": "Clinic",
+        "AB": "Attraction",
+        "ABA": "Bar",
+        "ABE": "Cinema",
+        "ABF": "Museum",
+        "ABG": "Park",
+        "ABH": "Theater",
+        "ABI": "Stadium",
+        "AA": "Bank",
+        "AAA": "ATM",
+        "AAB": "Bank",
+        "AAC": "Bank",
+        "AF": "Government",
+        "AFA": "Courthouse",
+        "AFB": "Library",
+        "AFC": "Police Station",
+        "AFD": "Post Office",
+        "AFE": "School",
+        "AC": "Auto Service",
+        "ACA": "Auto Repair",
+        "ACB": "Car Dealer",
+    },
+    "strings": {
+        "location": "Location",
+        "origin": "Origin",
+        "destination": "Destination",
+        "route": "Route",
+        "country_cn": "China",
+    },
 }
+
+I18N_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "i18n")
+_I18N_PACKS = None
+_I18N_LOCK = threading.Lock()
+
+
+def _load_i18n_packs(i18n_dir=None):
+    target_dir = i18n_dir or I18N_DIR
+    packs = {"en": _FALLBACK_PACK}
+    if os.path.isdir(target_dir):
+        for name in sorted(os.listdir(target_dir)):
+            if not name.endswith(".json"):
+                continue
+            path = os.path.join(target_dir, name)
+            if not os.path.isfile(path):
+                continue
+            try:
+                handle = open(path, "rb")
+                try:
+                    data = json.loads(handle.read().decode("utf-8"))
+                finally:
+                    handle.close()
+                if not isinstance(data, dict):
+                    continue
+                meta = data.get("_meta")
+                if not isinstance(meta, dict):
+                    continue
+                code = str(meta.get("code") or name[:-5]).strip().lower().replace("_", "-")
+                if code:
+                    packs[code] = data
+            except Exception:
+                pass
+    return packs
+
+
+def _get_i18n_packs():
+    global _I18N_PACKS
+    with _I18N_LOCK:
+        if _I18N_PACKS is None:
+            _I18N_PACKS = _load_i18n_packs()
+        return _I18N_PACKS
+
+
+def reload_i18n(i18n_dir=None):
+    global _I18N_PACKS
+    with _I18N_LOCK:
+        _I18N_PACKS = _load_i18n_packs(i18n_dir)
+        return _I18N_PACKS
+
+
+def resolve_language_tag(tag, available=None):
+    packs = available if available is not None else _get_i18n_packs()
+    if not tag:
+        return "en"
+    raw = str(tag).strip().split(":", 1)[0].split(".", 1)[0].split("@", 1)[0]
+    norm = raw.replace("_", "-").lower()
+    if not norm or norm in ("c", "posix", "und", "unknown"):
+        return "en"
+    if norm in packs:
+        return norm
+    if norm in ("zh-hant", "zh-tw", "zh-hk", "zh-mo"):
+        if "zh-hant" in packs:
+            return "zh-hant"
+        if "zh" in packs:
+            return "zh"
+    primary = norm.split("-", 1)[0]
+    if primary in ("zh", "zho", "chi", "cmn", "yue"):
+        return "zh" if "zh" in packs else "en"
+    if primary in packs:
+        return primary
+    return "en"
+
+
+def _extract_pps_locale(text):
+    for line in str(text).splitlines():
+        s = line.strip()
+        if not s or s.startswith("@"):
+            continue
+        for prefix in ("language::", "locale::", "language=", "locale="):
+            if s.startswith(prefix):
+                val = s[len(prefix):].strip()
+                if val:
+                    return val
+    for token in str(text).replace(":", " ").replace("=", " ").split():
+        low = token.lower()
+        if low.startswith(("zh", "en", "vi", "fr", "de", "es", "ja", "ko", "ru", "id", "pt", "it", "th")):
+            return token
+    return ""
+
+
+def device_language(pps_path="/pps/services/locale/settings"):
+    try:
+        handle = open(pps_path, "rb")
+        try:
+            text = handle.read().decode("utf-8", "replace")
+        finally:
+            handle.close()
+    except Exception:
+        return "en"
+    return resolve_language_tag(_extract_pps_locale(text))
+
+
+def _pack_for(language=None):
+    packs = _get_i18n_packs()
+    key = resolve_language_tag(language if language is not None else device_language(), packs)
+    return packs.get(key) or packs.get("en") or _FALLBACK_PACK
+
+
+def _pack_meta(key, default="", language=None):
+    pack = _pack_for(language)
+    meta = pack.get("_meta") or {}
+    val = meta.get(key)
+    if val:
+        return val
+    return (_pack_for("en").get("_meta") or {}).get(key) or default
+
+
+def _pack_str(key, default="", language=None):
+    pack = _pack_for(language)
+    strings = pack.get("strings") or {}
+    val = strings.get(key)
+    if val:
+        return val
+    return (_pack_for("en").get("strings") or {}).get(key) or default
+
+
+def _category_keyword(cat, language=None):
+    if not cat:
+        return ""
+    cat_up = cat.upper()
+    cats = _pack_for(language).get("categories") or {}
+    en_cats = _pack_for("en").get("categories") or _FALLBACK_PACK["categories"]
+    return cats.get(cat_up) or cats.get(cat) or en_cats.get(cat_up) or en_cats.get(cat) or cat
+
+
+def _all_category_values():
+    vals = set()
+    for pack in _get_i18n_packs().values():
+        cats = pack.get("categories") or {}
+        for v in cats.values():
+            if v:
+                vals.add(v)
+    return vals
 
 
 BING_CN_PLACES = "https://cn.bing.com/api/v6/Places/AutoSuggest"
@@ -975,7 +1136,7 @@ def _format_arcgis_candidate(cand):
     state = attrs.get("Region") or ""
     postal = attrs.get("Postal") or ""
     country = (attrs.get("Country") or "").upper()[:3]
-    country_name = "中国" if country == "CHN" else (country or "")
+    country_name = _pack_str("country_cn", "China") if country == "CHN" else (country or "")
     parts = []
     for p in (state, city, county, street):
         if p and p not in parts and p != name:
@@ -1044,7 +1205,7 @@ def _search_bing_cn(query_text, glat, glon, limit=10, mkt="zh-CN"):
         region = (addr.get("addressRegion") or "").strip()
         text_addr = (addr.get("text") or "").strip()
         country = "CHN" if iso_raw == "CN" else iso_raw[:3]
-        country_name = "中国" if iso_raw == "CN" else (addr.get("countryRegion") or iso_raw)
+        country_name = _pack_str("country_cn", "China") if iso_raw == "CN" else (addr.get("countryRegion") or iso_raw)
         city = locality or region
         county = locality if (region and locality and region != locality) else ""
         parts = []
@@ -1084,13 +1245,14 @@ def _search_bing_cn(query_text, glat, glon, limit=10, mkt="zh-CN"):
 
 def _search_arcgis(query_text, wlat, wlon, limit=10, arcgis_cat=None):
     fetch_limit = min(int(limit) * 2, 20)
+    ag_lang = _pack_meta("arcgis_lang", "EN")
     params = (
         "outFields=City,Region,Country,PlaceName,Match_addr,StAddr,Subregion,Postal"
-        "&maxLocations=%d&langCode=ZH&f=pjson" % fetch_limit
+        "&maxLocations=%d&langCode=%s&f=pjson" % (fetch_limit, ag_lang)
     )
     if arcgis_cat:
         params += "&category=%s" % quote(arcgis_cat.encode("utf-8"))
-        if query_text and query_text not in CATEGORY_KEYWORDS.values():
+        if query_text and query_text not in _all_category_values():
             params += "&SingleLine=%s" % quote(query_text.encode("utf-8"))
     else:
         params += "&SingleLine=%s" % quote(query_text.encode("utf-8"))
@@ -1158,11 +1320,12 @@ def _search_openmeteo(query_text, limit=10):
                 break
         if not q.endswith("市") and len(q) >= 2:
             variants.append(q + "市")
+    om_lang = _pack_meta("open_meteo_lang", "en")
     out = []
     for variant in variants:
         url = (
             "https://geocoding-api.open-meteo.com/v1/search"
-            "?name=%s&count=%d&language=zh" % (quote(variant.encode("utf-8")), int(limit))
+            "?name=%s&count=%d&language=%s" % (quote(variant.encode("utf-8")), int(limit), om_lang)
         )
         js = http_get_json(url, timeout=5, retries=1)
         rows = js.get("results") or []
@@ -1271,7 +1434,13 @@ def search_places_upstream(query_text, ref_lat=None, ref_lon=None, ref_is_wgs84=
     has_cjk = _has_cjk(effective_query)
     # 1. China-direct Bing Places (domestic IP, TLS 1.2). Results are converted to WGS-84.
     if effective_query:
-        mkts = ("zh-CN",) if has_cjk else ("zh-CN", "en-US")
+        pref_mkt = _pack_meta("bing_mkt", "en-US")
+        if has_cjk:
+            mkts = ("zh-CN",)
+        elif pref_mkt == "en-US":
+            mkts = ("en-US", "zh-CN")
+        else:
+            mkts = (pref_mkt, "en-US")
         for mkt in mkts:
             try:
                 results = _search_bing_cn(effective_query, glat, glon, limit=limit, mkt=mkt)
@@ -1325,7 +1494,7 @@ def _rgc_amap(glat, glon):
     roads = d.get("road_list") or []
     street = (roads[0].get("name") or "").strip() if (roads and isinstance(roads[0], dict)) else ""
     hn = (d.get("hn") or "").strip()
-    country_name = (d.get("country") or "中国").strip()
+    country_name = (d.get("country") or _pack_str("country_cn", "China")).strip()
     cc = (d.get("countrycode") or "CN").upper()
     country = "CHN" if cc == "CN" else cc[:3]
     name = (street + hn).strip() if street else (county or city or state)
@@ -1353,7 +1522,8 @@ def _rgc_amap(glat, glon):
 
 
 def _rgc_arcgis(wlat, wlon, glat, glon):
-    url = "%s?location=%.6f,%.6f&langCode=ZH&f=pjson" % (ARCGIS_RGC, wlon, wlat)
+    ag_lang = _pack_meta("arcgis_lang", "EN")
+    url = "%s?location=%.6f,%.6f&langCode=%s&f=pjson" % (ARCGIS_RGC, wlon, wlat, ag_lang)
     js = http_get_json(url, timeout=3.5, retries=1)
     addr = js.get("address") or {}
     if not addr:
@@ -1364,7 +1534,7 @@ def _rgc_arcgis(wlat, wlon, glat, glon):
     state = addr.get("Region") or ""
     postal = addr.get("Postal") or ""
     country = (addr.get("CountryCode") or "").upper()[:3]
-    country_name = addr.get("CntryName") or ("中国" if country == "CHN" else "")
+    country_name = addr.get("CntryName") or (_pack_str("country_cn", "China") if country == "CHN" else "")
     name = addr.get("PlaceName") or street or county or city or state or addr.get("Match_addr") or ""
     parts = []
     for p in (state, city, county, street):
@@ -1751,7 +1921,7 @@ def handle_search_query(inner, is_proxpoi=False, include_formatted=False):
         cat = pairs.get("category") or _attr_str(inner, "category")
         if cat:
             cat_up = cat.upper()
-            q = CATEGORY_KEYWORDS.get(cat_up, CATEGORY_KEYWORDS.get(cat, cat))
+            q = _category_keyword(cat)
             arcgis_cat = ARCGIS_CATEGORIES.get(cat_up, ARCGIS_CATEGORIES.get(cat))
 
     ref_lat, ref_lon, ref_is_wgs84 = _extract_point_with_source(inner)
@@ -1768,7 +1938,7 @@ def handle_search_query(inner, is_proxpoi=False, include_formatted=False):
             if ref_lat is not None and ref_lon is not None:
                 dist = haversine_m(ref_lat, ref_lon, slat, slon)
             items = [{
-                "name": pairs.get("name") or q or "位置",
+                "name": pairs.get("name") or q or _pack_str("location", "Location"),
                 "street": pairs.get("octo_street") or "",
                 "sa": "",
                 "city": pairs.get("octo_city") or "",
@@ -1993,13 +2163,13 @@ def handle_nav_query(inner):
     mid_pt = all_pts[len(all_pts) // 2]
 
     orig_item = {
-        "name": (_attr_str(orig_nd, "str") if orig_nd else "") or "起点",
+        "name": (_attr_str(orig_nd, "str") if orig_nd else "") or _pack_str("origin", "Origin"),
         "street": "", "sa": "", "city": "", "county": "", "state": "",
         "postal": "", "country": "", "country_name": "", "freeform": "",
         "lat": orig_wgs[0], "lon": orig_wgs[1],
     }
     dest_item = {
-        "name": (_attr_str(dest_nd, "str") if dest_nd else "") or "终点",
+        "name": (_attr_str(dest_nd, "str") if dest_nd else "") or _pack_str("destination", "Destination"),
         "street": "", "sa": "", "city": "", "county": "", "state": "",
         "postal": "", "country": "", "country_name": "", "freeform": "",
         "lat": dest_wgs[0], "lon": dest_wgs[1],
@@ -2032,7 +2202,7 @@ def handle_nav_query(inner):
     major_road_node = (
         "first-major-road",
         {},
-        [("roadinfo", {"primary": first_major_road or "路线"}, [])],
+        [("roadinfo", {"primary": first_major_road or _pack_str("route", "Route")}, [])],
     )
     route_style_node = (
         "route-style",
@@ -2749,9 +2919,10 @@ def fetch_map_tile(z, x, y):
     if data is None:
         qk = tile_to_quadkey(z, x, y)
         bshard = (x + y) % 4
+        bing_mkt = _pack_meta("bing_mkt", "en-US")
         bing_url = (
-            "http://ecn.t%d.tiles.virtualearth.net/tiles/r%s.png?g=1&mkt=zh-CN"
-        ) % (bshard, qk)
+            "http://ecn.t%d.tiles.virtualearth.net/tiles/r%s.png?g=1&mkt=%s"
+        ) % (bshard, qk, bing_mkt)
         try:
             d = _fetch_url_bytes(bing_url, timeout=10)
             if d[:4] == b"\x89PNG":

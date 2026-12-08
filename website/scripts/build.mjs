@@ -194,4 +194,263 @@ if (leaked) {
   throw new Error(`Unreplaced placeholder(s) in index.html: ${[...new Set(leaked)].join(', ')}`);
 }
 fs.writeFileSync(indexPath, html, 'utf-8');
-console.log(`Built website v${appVersion} -> ${distDir} (octobbtools.bar ${barBytes.length} bytes, sha256=${barSha.slice(0, 12)}...)`);
+
+// Build static English page (/en/index.html) from the same source so Google/Bing index both languages without JS.
+const enJsonLd = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': 'https://octoooo.com/#organization',
+      name: 'OctoLab',
+      alternateName: 'OctoLab Studio',
+      url: 'https://octoooo.com',
+      email: 'mailto:octoooo@octoooo.com',
+      sameAs: ['https://github.com/Octo-o-o-o'],
+    },
+    {
+      '@type': 'WebSite',
+      '@id': 'https://bbtools.octoooo.com/en/#website',
+      name: 'OctoBBTools',
+      alternateName: 'All-in-One BlackBerry 10 Toolkit',
+      url: 'https://bbtools.octoooo.com/en/',
+      inLanguage: 'en',
+      publisher: { '@id': 'https://octoooo.com/#organization' },
+    },
+    {
+      '@type': 'SoftwareApplication',
+      '@id': 'https://bbtools.octoooo.com/en/#software',
+      name: 'OctoBBTools',
+      alternateName: 'All-in-One BlackBerry 10 Toolkit',
+      url: 'https://bbtools.octoooo.com/en/',
+      downloadUrl: 'https://bbtools.octoooo.com/downloads/octobbtools.bar',
+      softwareVersion: appVersion,
+      applicationCategory: 'UtilitiesApplication',
+      operatingSystem: 'BlackBerry 10 (OS 10.3.3.3216)',
+      softwareRequirements: 'BlackBerry 10 OS 10.3.3.3216, AutoRoot V4',
+      license: 'https://github.com/Octo-o-o-o/OctoBBTools/blob/main/LICENSE',
+      isAccessibleForFree: true,
+      inLanguage: ['en', 'zh-CN'],
+      description: 'All-in-one toolkit for BlackBerry 10 (Q10, Q20 / Classic, Passport): built-in stock Weather, Maps, Voice Input, Hub Email, custom TrueType CJK system fonts, and BAR installer, plus offline Call Recorder, BB10 VoLTE, 2FA Authenticator, and optional BB-Chromium 120.',
+      featureList: [
+        'Stock Weather live forecast & lock-screen card restoration',
+        'Stock Maps location, search autocomplete, and GPS-aligned routing',
+        'Hold key 0 or Voice key dictation (free Edge built in, plus DeepSeek/Azure/custom APIs)',
+        'On-device BlackBerry Hub IMAP/SMTP email wizard',
+        'Custom TrueType (.ttf) CJK system font installer with one-tap stock restore',
+        'On-device user BAR package sideloader with system-app protection',
+        'Bundled offline companion apps: Call Recorder, BB10 VoLTE, zero-network BB10 Authenticator (2FA)',
+        'Optional SHA-256 verified BB-Chromium 120 modern browser',
+      ],
+      screenshot: 'https://bbtools.octoooo.com/site-assets/og-card-en.png',
+      author: { '@id': 'https://octoooo.com/#organization' },
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    },
+    {
+      '@type': 'HowTo',
+      '@id': 'https://bbtools.octoooo.com/en/#install-guide',
+      name: 'Install OctoBBTools on BlackBerry 10 in Three Steps',
+      description: 'Install and enable OctoBBTools on a BlackBerry 10.3.3.3216 (Q10, Q20, Passport) phone with AutoRoot V4.',
+      inLanguage: 'en',
+      step: [
+        {
+          '@type': 'HowToStep',
+          position: 1,
+          name: 'Download OctoBBTools.bar',
+          text: 'Download the latest octobbtools.bar containing Weather, Maps, Voice Input, Hub Email, System Font, Call Recorder, BB10 VoLTE, and BB10 Authenticator, and verify its SHA-256 checksum.',
+          url: 'https://bbtools.octoooo.com/en/#install',
+        },
+        {
+          '@type': 'HowToStep',
+          position: 2,
+          name: 'Install onto Your Phone',
+          text: 'Install on-device using BARinstaller or drag octobbtools.bar into Sachesi over USB.',
+          url: 'https://bbtools.octoooo.com/en/#install',
+        },
+        {
+          '@type': 'HowToStep',
+          position: 3,
+          name: 'Open and Tap Install All',
+          text: 'Wait for the Root Ready notice after reboot, allow the initial permission prompt, and tap Install All to enable built-in tools and companion apps.',
+          url: 'https://bbtools.octoooo.com/en/#install',
+        },
+      ],
+    },
+    {
+      '@type': 'VideoObject',
+      '@id': 'https://bbtools.octoooo.com/en/#walkthrough-video',
+      name: 'OctoBBTools Full Video Walkthrough',
+      description: '1 minute 58 second walkthrough covering stock Weather, Maps, Voice Input, Hub Email, companion apps, and installation on BlackBerry 10.',
+      thumbnailUrl: 'https://bbtools.octoooo.com/site-assets/media/octobbtools-demo-poster.png',
+      contentUrl: 'https://bb10-downloads.octoooo.com/bbtools/media/octobbtools-demo.mp4',
+      uploadDate: '2026-12-01T00:00:00+08:00',
+      duration: 'PT1M58S',
+      inLanguage: 'zh-CN',
+      hasPart: [
+        { '@type': 'Clip', name: 'Overview', startOffset: 0, endOffset: 20, url: 'https://bbtools.octoooo.com/en/#top' },
+        { '@type': 'Clip', name: 'Weather & Maps', startOffset: 20, endOffset: 38, url: 'https://bbtools.octoooo.com/en/#system' },
+        { '@type': 'Clip', name: 'Voice Input', startOffset: 38, endOffset: 56, url: 'https://bbtools.octoooo.com/en/#system' },
+        { '@type': 'Clip', name: 'Hub Email', startOffset: 56, endOffset: 74, url: 'https://bbtools.octoooo.com/en/#system' },
+        { '@type': 'Clip', name: 'Apps', startOffset: 74, endOffset: 95, url: 'https://bbtools.octoooo.com/en/#apps' },
+        { '@type': 'Clip', name: 'Install', startOffset: 95, endOffset: 118, url: 'https://bbtools.octoooo.com/en/#install' },
+      ],
+    },
+  ],
+}, null, 2);
+
+let enHtml = html
+  .replace('<html lang="zh-CN" data-lang="zh" data-theme="light">', '<html lang="en" data-lang="en" data-theme="light">')
+  .replace(/<title>[\s\S]*?<\/title>/, '<title>OctoBBTools — All-in-One BlackBerry 10 Toolkit (Q10 / Q20 / Passport) · OctoLab</title>')
+  .replace(/<meta name="description" content="[^"]*">/, '<meta name="description" content="All-in-one BlackBerry 10 (10.3.3) toolkit for Q10, Q20 &amp; Passport: stock Weather, Maps, Voice Input, Hub Email, CJK Fonts, BAR installer, Call Recorder, VoLTE &amp; 2FA.">')
+  .replace(/<meta name="keywords" content="[^"]*">/, '<meta name="keywords" content="OctoBBTools,BlackBerry 10,BB10 toolkit,BlackBerry Q10,BlackBerry Q20,BlackBerry Classic,BlackBerry Passport,AutoRoot V4,BB10 weather fix,BB10 maps fix,BB10 voice input,BlackBerry Hub email,BB10 system font,BB10 call recorder,BB10 VoLTE,BB10 authenticator,BB-Chromium,OctoLab">')
+  .replace(/<meta name="author" content="[^"]*">/, '<meta name="author" content="OctoLab">')
+  .replace('<link rel="canonical" href="https://bbtools.octoooo.com/">', '<link rel="canonical" href="https://bbtools.octoooo.com/en/">')
+  .replace('<meta property="og:site_name" content="OctoBBTools · 千手实验室">', '<meta property="og:site_name" content="OctoBBTools · OctoLab">')
+  .replace(/<meta property="og:title" content="[^"]*">/, '<meta property="og:title" content="OctoBBTools — All-in-One BlackBerry 10 Toolkit (Q10 / Q20 / Passport)">')
+  .replace(/<meta property="og:description" content="[^"]*">/, '<meta property="og:description" content="Built-in stock Weather, Maps, Voice Input, Hub Email, CJK Fonts &amp; BAR installer, plus offline Call Recorder, BB10 VoLTE, 2FA &amp; optional BB-Chromium. Free noncommercial OSS.">')
+  .replace('<meta property="og:url" content="https://bbtools.octoooo.com/">', '<meta property="og:url" content="https://bbtools.octoooo.com/en/">')
+  .replace('<meta property="og:locale" content="zh_CN">', '<meta property="og:locale" content="en_US">')
+  .replace('<meta property="og:locale:alternate" content="en_US">', '<meta property="og:locale:alternate" content="zh_CN">')
+  .replace('<meta property="og:image" content="https://bbtools.octoooo.com/site-assets/og-card.png">', '<meta property="og:image" content="https://bbtools.octoooo.com/site-assets/og-card-en.png">')
+  .replace(/<meta property="og:image:alt" content="[^"]*">/, '<meta property="og:image:alt" content="OctoBBTools all-in-one BlackBerry 10 toolkit overview and device UI preview">')
+  .replace(/<meta name="twitter:title" content="[^"]*">/, '<meta name="twitter:title" content="OctoBBTools — All-in-One BlackBerry 10 Toolkit">')
+  .replace(/<meta name="twitter:description" content="[^"]*">/, '<meta name="twitter:description" content="Stock Weather, Maps, Voice Input, Hub Email, CJK Fonts &amp; BAR installer built in, plus offline Call Recorder, BB10 VoLTE, 2FA &amp; BB-Chromium.">')
+  .replace('<meta name="twitter:image" content="https://bbtools.octoooo.com/site-assets/og-card.png">', '<meta name="twitter:image" content="https://bbtools.octoooo.com/site-assets/og-card-en.png">')
+  .replace(/<meta name="twitter:image:alt" content="[^"]*">/, '<meta name="twitter:image:alt" content="OctoBBTools all-in-one BlackBerry 10 toolkit overview and device UI preview">')
+  .replace(/<!-- seo:jsonld:start -->[\s\S]*?<!-- seo:jsonld:end -->/, `<!-- seo:jsonld:start -->\n  <script type="application/ld+json">\n${enJsonLd}\n  </script>\n  <!-- seo:jsonld:end -->`)
+  .replace(
+    '<a id="langToggle" class="tool-btn" href="/en/" hreflang="en" lang="en" aria-label="Switch to English">EN</a>',
+    '<a id="langToggle" class="tool-btn" href="/" hreflang="zh-CN" lang="zh-CN" aria-label="切换为中文">中文</a>'
+  )
+  .replace('aria-label="GitHub 源码仓库"', 'aria-label="GitHub Repository"')
+  .replace('aria-label="切换深浅色主题" title="切换深浅色主题"', 'aria-label="Toggle color theme" title="Toggle color theme"')
+  .replace('title="查看视频说明 (01:58)"', 'title="Watch video walkthrough (01:58)"')
+  .replace('// 单包执行通道', '// Single-BAR Execution Bridge')
+  .replace('alt="给作者买些Token收款二维码"', 'alt="Sponsor QR code for Alipay and WeChat Pay"')
+  .replace('<span class="sponsor-qr-badge" data-sponsor-label>支付宝 · 自选金额</span>', '<span class="sponsor-qr-badge" data-sponsor-label>Alipay · Custom</span>')
+  .replace('<p class="sponsor-qr-hint" data-sponsor-hint>请用支付宝扫码，自行填写金额，并在支付应用中核对收款人。</p>', '<p class="sponsor-qr-hint" data-sponsor-hint>Scan with Alipay and enter any amount. Please verify recipient in your payment app.</p>')
+  .replaceAll('href="https://bb10-volte.octoooo.com"', 'href="https://bb10-volte.octoooo.com/en/"')
+  .replaceAll('href="https://bb10-volte.octoooo.com/"', 'href="https://bb10-volte.octoooo.com/en/"')
+  .replaceAll('href="https://bb10-volte.octoooo.com/guide.html#prepare"', 'href="https://bb10-volte.octoooo.com/en/guide.html#prepare"')
+  .replaceAll('href="https://qcom-volte.octoooo.com/"', 'href="https://qcom-volte.octoooo.com/en/"')
+  .replace(
+    /<([a-z0-9]+)\b([^>]*\bdata-zh="([^"]*)"[^>]*\bdata-en="([^"]*)"[^>]*)>([^<]*)<\/\1>/gi,
+    (_m, tag, attrs, _zh, en) => `<${tag}${attrs}>${en}</${tag}>`
+  );
+
+const enDir = path.join(distDir, 'en');
+fs.mkdirSync(enDir, { recursive: true });
+fs.writeFileSync(path.join(enDir, 'index.html'), enHtml, 'utf-8');
+
+// Auto-generate community language pages (/<code >/index.html) from website/i18n/*.json
+const i18nDir = path.join(siteRoot, 'i18n');
+const escapeHtmlText = (s) => String(s)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;');
+const escapeAttr = (s) => escapeHtmlText(s).replace(/"/g, '&quot;');
+const unescapeHtmlText = (s) => String(s)
+  .replace(/&amp;/g, '&')
+  .replace(/&lt;/g, '<')
+  .replace(/&gt;/g, '>')
+  .replace(/&quot;/g, '"')
+  .replace(/&#39;/g, "'");
+
+const extraLangs = [];
+let enPack = { meta: {}, ui: {}, strings: {} };
+if (fs.existsSync(i18nDir)) {
+  const enPackPath = path.join(i18nDir, 'en.json');
+  if (fs.existsSync(enPackPath)) {
+    enPack = JSON.parse(fs.readFileSync(enPackPath, 'utf-8'));
+  }
+  const files = fs.readdirSync(i18nDir).filter((n) => n.endsWith('.json')).sort();
+  for (const name of files) {
+    const code = name.slice(0, -5);
+    if (code === 'en' || code === 'zh') continue;
+    const pack = JSON.parse(fs.readFileSync(path.join(i18nDir, name), 'utf-8'));
+    const metaInfo = pack._meta || {};
+    const htmlLang = metaInfo.html_lang || code;
+    const dir = metaInfo.direction || 'ltr';
+    const ogLocale = metaInfo.og_locale || code;
+    const m = { ...(enPack.meta || {}), ...(pack.meta || {}) };
+    const uiStrings = { ...(enPack.ui || {}), ...(pack.ui || {}) };
+    const strings = { ...(enPack.strings || {}), ...(pack.strings || {}) };
+
+    const commJsonLd = enJsonLd
+      .replaceAll('https://bbtools.octoooo.com/en/', `https://bbtools.octoooo.com/${code}/`)
+      .replaceAll('"inLanguage": "en"', `"inLanguage": ${JSON.stringify(htmlLang)}`);
+
+    let pageHtml = enHtml
+      .replace('<html lang="en" data-lang="en" data-theme="light">', `<html lang="${escapeAttr(htmlLang)}" data-lang="${escapeAttr(code)}" dir="${escapeAttr(dir)}" data-theme="light">`)
+      .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtmlText(m.title)}</title>`)
+      .replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${escapeAttr(m.description)}">`)
+      .replace(/<meta name="keywords" content="[^"]*">/, `<meta name="keywords" content="${escapeAttr(m.keywords)}">`)
+      .replace('<link rel="canonical" href="https://bbtools.octoooo.com/en/">', `<link rel="canonical" href="https://bbtools.octoooo.com/${escapeAttr(code)}/">`)
+      .replace(/<meta property="og:site_name" content="[^"]*">/, `<meta property="og:site_name" content="${escapeAttr(m.og_site_name)}">`)
+      .replace(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${escapeAttr(m.og_title)}">`)
+      .replace(/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${escapeAttr(m.og_description)}">`)
+      .replace('<meta property="og:url" content="https://bbtools.octoooo.com/en/">', `<meta property="og:url" content="https://bbtools.octoooo.com/${escapeAttr(code)}/">`)
+      .replace('<meta property="og:locale" content="en_US">', `<meta property="og:locale" content="${escapeAttr(ogLocale)}">`)
+      .replace(/<meta property="og:image:alt" content="[^"]*">/, `<meta property="og:image:alt" content="${escapeAttr(m.og_image_alt)}">`)
+      .replace(/<meta name="twitter:title" content="[^"]*">/, `<meta name="twitter:title" content="${escapeAttr(m.twitter_title)}">`)
+      .replace(/<meta name="twitter:description" content="[^"]*">/, `<meta name="twitter:description" content="${escapeAttr(m.twitter_description)}">`)
+      .replace(/<meta name="twitter:image:alt" content="[^"]*">/, `<meta name="twitter:image:alt" content="${escapeAttr(m.og_image_alt)}">`)
+      .replace(/<!-- seo:jsonld:start -->[\s\S]*?<!-- seo:jsonld:end -->/, `<!-- seo:jsonld:start -->\n  <script type="application/ld+json">\n${commJsonLd}\n  </script>\n  <!-- seo:jsonld:end -->`)
+      .replace('aria-label="GitHub Repository"', `aria-label="${escapeAttr(m.aria_github)}"`)
+      .replace('aria-label="Toggle color theme" title="Toggle color theme"', `aria-label="${escapeAttr(m.aria_theme)}" title="${escapeAttr(m.aria_theme)}"`)
+      .replace('title="Watch video walkthrough (01:58)"', `title="${escapeAttr(m.video_title)}"`)
+      .replace('// Single-BAR Execution Bridge', m.code_comment_bridge)
+      .replace('alt="Sponsor QR code for Alipay and WeChat Pay"', `alt="${escapeAttr(m.sponsor_qr_alt)}"`)
+      .replace('<span class="sponsor-qr-badge" data-sponsor-label>Alipay · Custom</span>', `<span class="sponsor-qr-badge" data-sponsor-label>${escapeHtmlText(m.sponsor_label_default)}</span>`)
+      .replace('<p class="sponsor-qr-hint" data-sponsor-hint>Scan with Alipay and enter any amount. Please verify recipient in your payment app.</p>', `<p class="sponsor-qr-hint" data-sponsor-hint>${escapeHtmlText(m.sponsor_hint_default)}</p>`)
+      .replace(
+        /<([a-z0-9]+)\b([^>]*\bdata-zh="([^"]*)"[^>]*\bdata-en="([^"]*)"[^>]*)>([^<]*)<\/\1>/gi,
+        (_m, tag, attrs, _zh, enAttr) => {
+          const decodedKey = unescapeHtmlText(enAttr);
+          const translated = Object.prototype.hasOwnProperty.call(strings, decodedKey) ? strings[decodedKey] : decodedKey;
+          return `<${tag}${attrs}>${escapeHtmlText(translated)}</${tag}>`;
+        }
+      )
+      .replace('</body>', `<script id="site-i18n" type="application/json">${JSON.stringify(uiStrings).replace(/</g, '\\u003c')}</script>\n</body>`);
+
+    extraLangs.push({ code, htmlLang, pageHtml });
+  }
+}
+
+if (extraLangs.length > 0) {
+  const extraHreflangs = extraLangs
+    .map((l) => `  <link rel="alternate" hreflang="${escapeAttr(l.htmlLang)}" href="https://bbtools.octoooo.com/${escapeAttr(l.code)}/">`)
+    .join('\n') + '\n';
+  const injectHreflangs = (doc) => doc.replace(
+    '  <link rel="alternate" hreflang="x-default"',
+    `${extraHreflangs}  <link rel="alternate" hreflang="x-default"`
+  );
+
+  fs.writeFileSync(indexPath, injectHreflangs(html), 'utf-8');
+  fs.writeFileSync(path.join(enDir, 'index.html'), injectHreflangs(enHtml), 'utf-8');
+  for (const lang of extraLangs) {
+    const langDir = path.join(distDir, lang.code);
+    fs.mkdirSync(langDir, { recursive: true });
+    fs.writeFileSync(path.join(langDir, 'index.html'), injectHreflangs(lang.pageHtml), 'utf-8');
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const altLines = [
+    '    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://bbtools.octoooo.com/"/>',
+    '    <xhtml:link rel="alternate" hreflang="en" href="https://bbtools.octoooo.com/en/"/>',
+    ...extraLangs.map((l) => `    <xhtml:link rel="alternate" hreflang="${escapeAttr(l.htmlLang)}" href="https://bbtools.octoooo.com/${escapeAttr(l.code)}/"/>`),
+    '    <xhtml:link rel="alternate" hreflang="x-default" href="https://bbtools.octoooo.com/"/>',
+  ].join('\n');
+  const locs = [
+    'https://bbtools.octoooo.com/',
+    'https://bbtools.octoooo.com/en/',
+    ...extraLangs.map((l) => `https://bbtools.octoooo.com/${l.code}/`),
+  ];
+  const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n        xmlns:xhtml="http://www.w3.org/1999/xhtml">\n` +
+    locs.map((loc) => `  <url>\n    <loc>${loc}</loc>\n    <lastmod>${today}</lastmod>\n${altLines}\n  </url>`).join('\n') +
+    '\n</urlset>\n';
+  fs.writeFileSync(path.join(distDir, 'sitemap.xml'), sitemapXml, 'utf-8');
+}
+
+const langSummary = ['zh', 'en', ...extraLangs.map((l) => l.code)].join(' + ');
+console.log(`Built website v${appVersion} -> ${distDir} (${langSummary}, octobbtools.bar ${barBytes.length} bytes, sha256=${barSha.slice(0, 12)}...)`);
