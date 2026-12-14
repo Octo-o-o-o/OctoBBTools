@@ -177,7 +177,7 @@ const replacements = {
   '__BAR_MB__': barMb,
   '__BAR_SHA256__': barSha,
   '__RECORDER_VER__': byId.recorder?.version || '0.1.0.3',
-  '__VOLTE_VER__': byId.volte?.version || '0.2.8.0',
+  '__VOLTE_VER__': byId.volte?.version || '0.2.10.0',
   '__AUTH_VER__': byId.auth?.version || '1.0.0.3',
   '__AUTH_KB__': authKb,
   '__AUTH_SHA256__': authSha || actualAuthSha,
